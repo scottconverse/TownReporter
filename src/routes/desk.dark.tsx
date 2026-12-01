@@ -1639,7 +1639,7 @@ function RedditTipRows({
                   : p.sourceAdapter === "redlib-html"
                     ? "Thread page read via Redlib"
                     : "Post read from a feed"}
-                {p.redditScore !== null && p.redditScore !== undefined ? ` · ${p.redditScore} Reddit points` : ""}
+                {p.redditScore !== null && p.redditScore !== undefined ? ` · ${p.redditScore} Reddit point${p.redditScore === 1 ? "" : "s"}` : ""}
                 {p.reportedCommentCount !== null && p.reportedCommentCount !== undefined ? ` · ${p.reportedCommentCount} comments reported` : ""}
                 {p.coverage === "partial" ? " · some comments were unavailable" : ""}
               </span>
@@ -1696,8 +1696,7 @@ function RedditResultPanel({
       <p className="reddit-sub">{ARCTIC_SHIFT_ATTRIBUTION}</p>
       <p className="reddit-sub">Automatic filing uses dated posts from the past 30 days. Older or undated results remain available to file by hand.</p>
       <p className="reddit-sub">
-        <strong>Thread reading:</strong> {editorError(result.enrichment.reason) || "Could not read the replies."} Comment
-        counts may be wrong; this is never complete coverage of a thread.
+        <strong>Thread reading:</strong> {editorError(result.enrichment.reason) || "Could not read the replies."}
       </p>
       {result.searched.length > 0 ? (
         <p className="reddit-searched">Read: {result.searched.join(" · ")}</p>
