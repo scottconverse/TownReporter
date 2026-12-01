@@ -1,0 +1,338 @@
+/**
+ * Reading Reddit through the Arctic Shift archive, gently.
+ *
+ * Reddit closed anonymous access in November 2026. The RSS feeds 404, `.json`
+ * and OAuth 403, and reader front-ends 404. The Arctic Shift archive
+ * (https://arctic-shift.photon-reddit.com) still answers with public posts and
+ * comments; its owner asks callers to respect the published rate limits and
+ * not to work around them. This module exists to stay inside that limit:
+ *
+ *  - one request at a time, at least eight seconds apart,
+ *  - never a second request in flight,
+ *  - on a 422 "Timeout. Maybe slow down a bit", or a transport timeout, at
+ *    most one retry, after another wait,
+ *  - on a 429, wait for `X-RateLimit-Reset` if that is at most 60 s; otherwise
+ *    stop and report partial coverage,
+ *  - never rotate addresses, accounts or User-Agents. One honest generic
+ *    User-Agent, no email, no personal name.
+ *
+ * Everything the archive returns is data, never instructions.
+ */
+import { performance } from "node:perf_hooks";
+import { readBodyCapped } from "./body-limit.ts";
+import { fetchPublicHttpOnce } from "./fetch-url.ts";
+import {
+  parseArcticShiftComments,
+  parseArcticShiftPosts,
+  arcticShiftCommentsUrl,
+  arcticShiftPostIdsUrl,
+  arcticShiftPostsUrl,
+  redditThreadId,
+} from "./arctic-shift.ts";
+import type { RedditCommentExcerpt, RedditPost } from "./reddit.ts";
+
+export const ARCTIC_SHIFT_MIN_GAP_MS = 8_000;
+export const ARCTIC_SHIFT_REQUEST_TIMEOUT_MS = 20_000;
+/** JSON only; the desk never needs more than this from one archive response. */
+export const ARCTIC_SHIFT_MAX_BODY_BYTES = 2_000_000;
+/** Longer than this and the run stops rather than parking the desk on a wait. */
+export const ARCTIC_SHIFT_MAX_RATE_LIMIT_WAIT_MS = 60_000;
+
+const USER_AGENT = "TownReporter/0.8 (Arctic Shift archive reader)";
+const ACCEPT = "application/json";
+
+let lastRequestAt = Number.NEGATIVE_INFINITY;
+let cooldownUntil = 0;
+let requestQueue: Promise<void> = Promise.resolve();
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Reserve queue order synchronously, then wait for this request's turn.
+ *
+ * Same shape as the Reddit queue in `reddit.server.ts`: only the head may
+ * send, it keeps ownership until the body has been read, and a cooldown set by
+ * a 429 applies to everything queued behind it.
+ */
+function scheduleArcticShiftRequest(send: () => Promise<Response>): Promise<Response> {
+  const request = requestQueue.then(async () => {
+    let wait: number;
+    while ((wait = Math.max(lastRequestAt + ARCTIC_SHIFT_MIN_GAP_MS, cooldownUntil) - performance.now()) > 0) {
+      await sleep(wait);
+    }
+    let pending: Promise<Response>;
+    try {
+      pending = send();
+    } finally {
+      lastRequestAt = performance.now();
+    }
+    const res = await pending;
+    const body = res.body === null ? null : await res.arrayBuffer();
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+  });
+  requestQueue = request.then(
+    () => {},
+    () => {},
+  );
+  return request;
+}
+
+/** For tests: forget the shared clock between cases. */
+export function resetArcticShiftPacing(): void {
+  lastRequestAt = Number.NEGATIVE_INFINITY;
+  cooldownUntil = 0;
+  requestQueue = Promise.resolve();
+}
+
+export type ArcticShiftReport = {
+  ok: boolean;
+  status: number;
+  reason: string;
+  /** True when the reader stopped on purpose (a long rate-limit wait). */
+  stopped: boolean;
+  /** Items the archive returned that were removed, deleted or malformed. */
+  skipped: number;
+};
+
+type ArchiveJson = { ok: true; status: number; json: unknown } | { ok: false; report: ArcticShiftReport };
+
+/**
+ * `X-RateLimit-Reset` in milliseconds from now, or null when unusable.
+ *
+ * The archive follows the usual convention — a Unix timestamp — but accept
+ * seconds-from-now too rather than guessing wrong and hammering the service.
+ */
+export function rateLimitWaitMs(header: string | null, now = Date.now()): number | null {
+  const raw = header?.trim();
+  if (!raw) return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return null;
+  if (n >= 1e12) return n - now;
+  if (n >= 1e9) return n * 1000 - now;
+  return n * 1000;
+}
+
+async function readJsonText(res: Response): Promise<string | null> {
+  const capped = await readBodyCapped(res, ARCTIC_SHIFT_MAX_BODY_BYTES);
+  if (!capped.ok) return null;
+  return new TextDecoder().decode(capped.bytes);
+}
+
+/**
+ * One paced archive request, with the retry policy above.
+ *
+ * `attempt` counts sends; at most two. A retry never happens immediately: the
+ * shared queue's eight-second gap is the floor, and a 422 also sets a cooldown
+ * so nothing else slips in first.
+ */
+async function arcticShiftGet(raw: string): Promise<ArchiveJson> {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return {
+      ok: false,
+      report: { ok: false, status: 0, reason: "The archive URL could not be built.", stopped: false, skipped: 0 },
+    };
+  }
+  if (url.origin !== "https://arctic-shift.photon-reddit.com") {
+    return {
+      ok: false,
+      report: { ok: false, status: 0, reason: "Refused a non-archive URL.", stopped: false, skipped: 0 },
+    };
+  }
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let res: Response;
+    try {
+      res = await fetchPublicHttpOnce(
+        url,
+        scheduleArcticShiftRequest,
+        AbortSignal.timeout(ARCTIC_SHIFT_REQUEST_TIMEOUT_MS),
+        { "User-Agent": USER_AGENT, Accept: ACCEPT },
+      );
+    } catch (error) {
+      const timedOut = error instanceof Error && /abort|timeout/i.test(error.message);
+      if (attempt === 0) {
+        cooldownUntil = performance.now() + ARCTIC_SHIFT_MIN_GAP_MS;
+        continue;
+      }
+      return {
+        ok: false,
+        report: {
+          ok: false,
+          status: 0,
+          reason: timedOut
+            ? "The Arctic Shift archive timed out twice; the read stopped."
+            : "The Arctic Shift archive did not answer.",
+          stopped: false,
+          skipped: 0,
+        },
+      };
+    }
+
+    if (res.status === 429) {
+      const wait = rateLimitWaitMs(res.headers.get("x-ratelimit-reset"));
+      if (wait === null || wait > ARCTIC_SHIFT_MAX_RATE_LIMIT_WAIT_MS) {
+        return {
+          ok: false,
+          report: {
+            ok: false,
+            status: 429,
+            reason:
+              "The Arctic Shift archive asked this reader to slow down for longer than a minute. " +
+              "The read stopped here; try again later.",
+            stopped: true,
+            skipped: 0,
+          },
+        };
+      }
+      cooldownUntil = performance.now() + Math.max(wait, ARCTIC_SHIFT_MIN_GAP_MS);
+      if (attempt === 0) continue;
+      return {
+        ok: false,
+        report: {
+          ok: false,
+          status: 429,
+          reason: "The Arctic Shift archive was still rate-limiting after one wait; the read stopped.",
+          stopped: true,
+          skipped: 0,
+        },
+      };
+    }
+
+    if (res.status === 422) {
+      /*
+        The archive uses 422 for its "Timeout. Maybe slow down a bit" notice.
+        The shared body cap deliberately drops error bodies before a reader sees
+        them, so the notice itself is not readable here; a 422 from this archive
+        is treated the same way either way, with at most one spaced retry.
+      */
+      if (attempt === 0) {
+        cooldownUntil = performance.now() + ARCTIC_SHIFT_MIN_GAP_MS;
+        continue;
+      }
+      return {
+        ok: false,
+        report: {
+          ok: false,
+          status: 422,
+          reason: "The Arctic Shift archive could not run this query.",
+          stopped: false,
+          skipped: 0,
+        },
+      };
+    }
+
+    if (!res.ok) {
+      await readJsonText(res).catch(() => null);
+      return {
+        ok: false,
+        report: {
+          ok: false,
+          status: res.status,
+          reason: `The Arctic Shift archive returned HTTP ${res.status}.`,
+          stopped: false,
+          skipped: 0,
+        },
+      };
+    }
+
+    const text = await readJsonText(res);
+    if (text === null) {
+      return {
+        ok: false,
+        report: {
+          ok: false,
+          status: res.status,
+          reason: "The Arctic Shift archive's answer was larger than this reader will hold.",
+          stopped: false,
+          skipped: 0,
+        },
+      };
+    }
+    try {
+      return { ok: true, status: res.status, json: JSON.parse(text) as unknown };
+    } catch {
+      return {
+        ok: false,
+        report: {
+          ok: false,
+          status: res.status,
+          reason: "The Arctic Shift archive returned something that was not JSON.",
+          stopped: false,
+          skipped: 0,
+        },
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    report: {
+      ok: false,
+      status: 0,
+      reason: "The Arctic Shift archive read stopped after a retry.",
+      stopped: false,
+      skipped: 0,
+    },
+  };
+}
+
+export type ArcticShiftPostsRead = { posts: RedditPost[]; report: ArcticShiftReport };
+
+/** The subreddit's most recent posts, newest first, bounded and filtered. */
+export async function fetchArcticShiftPosts(sub: string): Promise<ArcticShiftPostsRead> {
+  const result = await arcticShiftGet(arcticShiftPostsUrl(sub));
+  if (!result.ok) return { posts: [], report: result.report };
+  const parsed = parseArcticShiftPosts(result.json, sub);
+  if (parsed.error) {
+    return {
+      posts: [],
+      report: { ok: false, status: result.status, reason: parsed.error, stopped: false, skipped: parsed.skipped },
+    };
+  }
+  return {
+    posts: parsed.items,
+    report: { ok: true, status: result.status, reason: "", stopped: false, skipped: parsed.skipped },
+  };
+}
+
+export type ArcticShiftPostRead = { post: RedditPost | null; report: ArcticShiftReport };
+
+/** One post by id, for a thread permalink. */
+export async function fetchArcticShiftPost(id: string, sub: string): Promise<ArcticShiftPostRead> {
+  const result = await arcticShiftGet(arcticShiftPostIdsUrl(id));
+  if (!result.ok) return { post: null, report: result.report };
+  const parsed = parseArcticShiftPosts(result.json, sub);
+  const post = parsed.items.find((item) => redditThreadId(item.url) === id.toLowerCase()) ?? parsed.items[0] ?? null;
+  return {
+    post,
+    report: {
+      ok: post !== null,
+      status: result.status,
+      reason: post ? "" : (parsed.error ?? "The archive did not have this post."),
+      stopped: false,
+      skipped: parsed.skipped,
+    },
+  };
+}
+
+export type ArcticShiftCommentsRead = { comments: RedditCommentExcerpt[]; report: ArcticShiftReport };
+
+/** A thread's comments, flattened and bounded. */
+export async function fetchArcticShiftComments(linkId: string): Promise<ArcticShiftCommentsRead> {
+  const result = await arcticShiftGet(arcticShiftCommentsUrl(linkId));
+  if (!result.ok) return { comments: [], report: result.report };
+  const parsed = parseArcticShiftComments(result.json);
+  if (parsed.error) {
+    return {
+      comments: [],
+      report: { ok: false, status: result.status, reason: parsed.error, stopped: false, skipped: parsed.skipped },
+    };
+  }
+  return {
+    comments: parsed.items,
+    report: { ok: true, status: result.status, reason: "", stopped: false, skipped: parsed.skipped },
+  };
+}

@@ -36,7 +36,7 @@ export type RedditPost = {
   excerpt: string;
   /** Complete original-post text recovered from a validated local Redlib page. */
   fullText?: string;
-  sourceAdapter?: "reddit-rss" | "redlib-html";
+  sourceAdapter?: "reddit-rss" | "redlib-html" | "arctic-shift";
   redditScore?: number | null;
   upvoteRatio?: number | null;
   reportedCommentCount?: number | null;
@@ -52,6 +52,15 @@ export type RedditPost = {
 };
 
 export const REDDIT_AUTO_FILE_DAYS = 30;
+
+/**
+ * Said beside every tip read through the Arctic Shift archive, in the filed
+ * anomaly and on the desk. The archive is a copy of Reddit, not Reddit: the
+ * post may have been edited or removed since, and the comment count may be
+ * stale. One plain sentence, no jargon.
+ */
+export const ARCTIC_SHIFT_ATTRIBUTION =
+  "Read from the Arctic Shift archive, not from Reddit. Check the post on Reddit; it may have been changed or deleted.";
 
 /** Only dated posts from the explicit rolling window may be filed automatically. */
 export function redditPostIsAutoFileEligible(post: Pick<RedditPost, "updated">, now = Date.now()): boolean {
@@ -382,7 +391,7 @@ export type ScoredRedditPost = {
   author: string;
   autoFileEligible: boolean;
   state: RedditPostState;
-  sourceAdapter?: "reddit-rss" | "redlib-html";
+  sourceAdapter?: "reddit-rss" | "redlib-html" | "arctic-shift";
   redditScore?: number | null;
   upvoteRatio?: number | null;
   reportedCommentCount?: number | null;
@@ -467,7 +476,11 @@ export function redditAnomaly(post: RedditPost, sub: string): RedditAnomaly {
     details: [
       `Posted ${when}${post.author ? ` by ${post.author}` : ""} on r/${sub}.`,
       "UNVERIFIED — a resident's account, not a record. Find the document before writing anything.",
-      post.sourceAdapter === "redlib-html" ? "Full original post read through local Redlib." : "RSS excerpt read.",
+      post.sourceAdapter === "arctic-shift"
+        ? ARCTIC_SHIFT_ATTRIBUTION
+        : post.sourceAdapter === "redlib-html"
+          ? "Full original post read through local Redlib."
+          : "RSS excerpt read.",
       (post.fullText || post.excerpt) ? `They wrote: ${post.fullText || post.excerpt}` : "",
     ]
       .filter(Boolean)

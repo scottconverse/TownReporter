@@ -202,6 +202,7 @@ export async function fetchPublicHttpOnce(
   url: URL,
   schedule: (send: () => Promise<Response>, url: URL) => Promise<Response> = (send) => send(),
   signal?: AbortSignal,
+  headers?: Record<string, string>,
 ): Promise<Response> {
   await assertPublicHttpUrl(url.toString());
   const doFetch = await resolveFetch();
@@ -214,6 +215,7 @@ export async function fetchPublicHttpOnce(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 TownReporter/1.0",
           Accept:
             "text/html,application/xhtml+xml,application/xml,text/plain,application/pdf;q=0.8,*/*;q=0.1",
+          ...(headers ?? {}),
         },
         signal: signal
           ? AbortSignal.any([signal, AbortSignal.timeout(10000)])
