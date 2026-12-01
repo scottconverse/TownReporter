@@ -314,38 +314,22 @@ describe("TR-001 shared Reddit request queue", () => {
     spaced(observed.starts, 60150);
   });
 
-  it("resolves redd.it to the canonical thread, then reads it from the archive", async () => {
+  it("reads a redd.it short link by its path id, contacting no Reddit host", async () => {
     const urls: string[] = [];
     const starts: number[] = [];
     setFetchImplForTests(async (url) => {
       urls.push(url.toString());
       starts.push(Date.now());
-      if (url.hostname === "redd.it") return new Response(null, { status: 302, headers: { location: THREAD } });
       return archiveResponse(url.toString()) ?? new Response("not archive", { status: 500 });
     });
     const doc = await finish(fetchRedditDocument(new URL("https://redd.it/abc123")));
     assert.equal(doc.ok, true, doc.text);
     assert.equal(doc.extractionMethod, "arctic-shift");
-    assert.deepEqual(urls, ["https://redd.it/abc123", ARCHIVE_POSTS_IDS, ARCHIVE_COMMENTS]);
+    assert.deepEqual(urls, [ARCHIVE_POSTS_IDS, ARCHIVE_COMMENTS]);
     assert.ok(doc.redirectChain.includes(THREAD));
     // The archive's own queue paces its two reads 8s apart.
-    assert.ok(starts[2]! - starts[1]! >= 8_000);
+    assert.ok(starts[1]! - starts[0]! >= 8_000);
   });
-
-  for (const canonical of [`${THREAD}#comments`, `${RSS}?context=3#comments`]) {
-    it(`normalizes canonical short-link routing: ${canonical}`, async () => {
-      const calls: string[] = [];
-      setFetchImplForTests(async (url) => {
-        calls.push(url.toString());
-        if (url.hostname === "redd.it")
-          return new Response(null, { status: 302, headers: { location: canonical } });
-        return archiveResponse(url.toString()) ?? new Response("not archive", { status: 500 });
-      });
-      const doc = await finish(fetchRedditDocument(new URL("https://redd.it/abc123")));
-      assert.equal(doc.ok, true, doc.text);
-      assert.deepEqual(calls, ["https://redd.it/abc123", ARCHIVE_POSTS_IDS, ARCHIVE_COMMENTS]);
-    });
-  }
 
   it("paces redirects from a listing request too", async () => {
     const starts: number[] = [];
@@ -364,23 +348,17 @@ describe("TR-001 shared Reddit request queue", () => {
     spaced(starts);
   });
 
-  for (const destination of [
-    "http://127.0.0.1/private",
-    "https://example.com/",
-    "https://reddit.com.evil.example/",
-    "ftp://www.reddit.com/file",
-  ]) {
-    it(`rejects unsafe or non-Reddit short-link redirect: ${destination}`, async () => {
-      let calls = 0;
-      setFetchImplForTests(async () => {
-        calls++;
-        return new Response(null, { status: 302, headers: { location: destination } });
-      });
-      const doc = await finish(fetchRedditDocument(new URL("https://redd.it/abc123")));
-      assert.equal(doc.ok, false);
-      assert.equal(calls, 1, "must reject before sending to redirect destination");
+  it("returns an honest cannot-read result for an unknown redd.it path shape", async () => {
+    let calls = 0;
+    setFetchImplForTests(async () => {
+      calls++;
+      return new Response("{}");
     });
-  }
+    const doc = await finish(fetchRedditDocument(new URL("https://redd.it/r/longmont")));
+    assert.equal(doc.ok, false);
+    assert.match(doc.text, /permalink/i);
+    assert.equal(calls, 0, "an unreadable shape sends nothing");
+  });
 
   it("rejects an archive host resolving privately before the transport sends", async () => {
     mock.restoreAll();
@@ -397,19 +375,20 @@ describe("TR-001 shared Reddit request queue", () => {
     assert.equal(calls, 0, "the DNS guard must refuse before the transport sends");
   });
 
-  it("limits a chain of distinct Reddit redirects to five sends", async () => {
-    let calls = 0;
-    setFetchImplForTests(async () => {
-      calls++;
-      return new Response(null, {
-        status: 302,
-        headers: { location: `https://redd.it/hop${calls}` },
-      });
+  it("contacts no Reddit host for a redd.it link whose post the archive lacks", async () => {
+    const urls: string[] = [];
+    setFetchImplForTests(async (url) => {
+      urls.push(url.toString());
+      return new Response(JSON.stringify({ data: [] }), { status: 200 });
     });
     const doc = await finish(fetchRedditDocument(new URL("https://redd.it/abc123")));
     assert.equal(doc.ok, false);
-    assert.match(doc.text, /Too many Reddit redirects/);
-    assert.equal(calls, 5);
+    assert.equal(urls.length, 1, "only the archive post lookup, then it stops");
+    const hitRedditHost = (u: string) => {
+      const h = new URL(u).hostname;
+      return h === "redd.it" || h === "reddit.com" || h.endsWith(".reddit.com");
+    };
+    assert.equal(urls.some(hitRedditHost), false);
   });
 
   it("caps repeated 429 slowdown at sixty seconds", async () => {
@@ -423,20 +402,6 @@ describe("TR-001 shared Reddit request queue", () => {
       observed.starts[5]! - observed.starts[4]! < 61000,
       "pace must stop doubling at sixty seconds",
     );
-  });
-
-  it("bounds short-link loops and rejects a non-thread destination", async () => {
-    let calls = 0;
-    setFetchImplForTests(async () => {
-      calls++;
-      return new Response(null, { status: 302, headers: { location: "https://redd.it/abc123" } });
-    });
-    const loop = await finish(fetchRedditDocument(new URL("https://redd.it/abc123")));
-    assert.equal(loop.ok, false);
-    assert.ok(calls <= 5);
-    setFetchImplForTests(async () => new Response("not a canonical thread"));
-    const missing = await finish(fetchRedditDocument(new URL("https://redd.it/abc123")));
-    assert.equal(missing.ok, false);
   });
 
   const LISTING_XML =

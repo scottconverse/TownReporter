@@ -17,7 +17,7 @@ import {
   fetchArcticShiftPost,
   fetchArcticShiftPosts,
 } from "./arctic-shift.server.ts";
-import { redditThreadId } from "./arctic-shift.ts";
+import { redditShortLinkId, redditThreadId } from "./arctic-shift.ts";
 import { ARCTIC_SHIFT_ATTRIBUTION } from "./reddit.ts";
 
 /**
@@ -113,33 +113,6 @@ async function pacedRedditGet(
     if (!location) throw new Error("Reddit redirect with no location");
     url = new URL(location, url);
   }
-}
-
-/**
- * Follow a redd.it short link to its canonical thread permalink.
- *
- * Only redd.it is contacted, and only to learn where the thread lives; the
- * thread itself is read from the archive. Every hop is re-checked as a public
- * Reddit HTTP(S) URL and goes through the shared Reddit queue.
- */
-async function resolveRedditShortLink(raw: string): Promise<string> {
-  let url = new URL(raw);
-  const seen = new Set<string>();
-  for (let hops = 0; hops <= 4; hops++) {
-    if (!isRedditUrl(url) || !["https:", "http:"].includes(url.protocol) || url.username || url.password) {
-      throw new Error("Reddit short link must use a public Reddit HTTP(S) URL");
-    }
-    if (url.hostname !== "redd.it" && isRedditThreadUrl(url)) return url.toString();
-    if (seen.has(url.toString())) throw new Error("Reddit redirect loop");
-    seen.add(url.toString());
-    const res = await fetchPublicHttpOnce(url, scheduleRedditRequest);
-    const location = res.headers.get("location");
-    if (![301, 302, 303, 307, 308].includes(res.status) || !location) {
-      throw new Error("Reddit short link did not resolve to a thread");
-    }
-    url = new URL(location, url);
-  }
-  throw new Error("Too many Reddit redirects");
 }
 
 export type RedditFetchLog = {
@@ -554,46 +527,33 @@ function redditListingTitle(url: URL): string {
  * `.rss` endpoint wherever one exists, paced through the same shared queue
  * and cooldown as `sweepRedditFeeds`, shared within this process.
  *
- * A thread permalink (`/r/<sub>/comments/<id>/...`) gets its `.rss` feed
- * parsed into post title + top comment excerpts. Everything else
- * reddit-shaped that `redditFeedUrl` can map — a subreddit front page or
- * sort, a subreddit or site search, a user page — gets its own `.rss`
- * listing feed, parsed the same way, one entry per post. Only a page
- * `redditFeedUrl` returns `null` for (a wiki page, `/about`, the reddit.com
- * home page, and similar pages with no feed) falls back to
- * `old.reddit.com`, which still serves plain server-rendered HTML
- * reddit.com does not. Short links resolve through paced, guarded Reddit
- * redirects to a canonical thread before fetching its RSS.
+ * A thread permalink (`/r/<sub>/comments/<id>/...`) is read through the
+ * Arctic Shift archive (see below). Everything else reddit-shaped that
+ * `redditFeedUrl` can map — a subreddit front page or sort, a subreddit or
+ * site search, a user page — gets its own `.rss` listing feed, parsed one
+ * entry per post. Only a page `redditFeedUrl` returns `null` for (a wiki page,
+ * `/about`, the reddit.com home page, and similar pages with no feed) falls
+ * back to `old.reddit.com`, which still serves plain server-rendered HTML
+ * reddit.com does not. A redd.it short link's id is read from its path, so no
+ * Reddit host is contacted for it.
  */
 /**
  * A single thread permalink, read through the Arctic Shift archive.
  *
  * Reddit's own thread `.rss` no longer answers anonymous requests, so the
- * archive is the reader here too. A redd.it short link is resolved first
- * (only redd.it is contacted, only to learn the canonical permalink), then the
- * post and its comments come from the archive, paced eight seconds apart.
+ * archive is the reader here too. A redd.it short link's id comes from its
+ * path; the post and its comments come from the archive, paced eight seconds
+ * apart. A removed, deleted or missing post returns nothing, and no comments
+ * are requested.
  */
-async function fetchRedditThreadDocument(url: URL, isShortLink: boolean): Promise<RedditDocument> {
+async function fetchRedditThreadDocument(url: URL): Promise<RedditDocument> {
   const redirectChain = [url.toString()];
-  let threadUrl: string;
-  try {
-    threadUrl = isShortLink ? await resolveRedditShortLink(url.toString()) : url.toString();
-  } catch (err) {
-    return {
-      ok: false,
-      status: 0,
-      text: err instanceof Error ? err.message : "network error",
-      title: url.toString(),
-      extras: [],
-      contentType: "",
-      extractionMethod: "arctic-shift",
-      redirectChain,
-    };
-  }
-  redirectChain.push(threadUrl);
 
   try {
-    const thread = await readThreadThroughArchive(threadUrl);
+    // No Reddit host is contacted. A redd.it link's id comes from its path; a
+    // canonical permalink carries its own. The stored permalink is the one the
+    // archive returned.
+    const thread = await readThreadThroughArchive(url.toString());
     if (!thread.post) {
       return {
         ok: false,
@@ -605,6 +565,9 @@ async function fetchRedditThreadDocument(url: URL, isShortLink: boolean): Promis
         extractionMethod: "arctic-shift",
         redirectChain,
       };
+    }
+    if (thread.post.url && thread.post.url !== url.toString()) {
+      redirectChain.push(thread.post.url);
     }
     const title = thread.post.title || "Reddit thread";
     const author = thread.post.author ? `${thread.post.author}: ` : "";
@@ -649,7 +612,7 @@ async function fetchRedditThreadDocument(url: URL, isShortLink: boolean): Promis
 
 export async function fetchRedditDocument(url: URL): Promise<RedditDocument> {
   if (url.hostname === "redd.it" || isRedditThreadUrl(url)) {
-    return fetchRedditThreadDocument(url, url.hostname === "redd.it");
+    return fetchRedditThreadDocument(url);
   }
 
   const listingFeedUrl = redditFeedUrl(url);
@@ -875,9 +838,15 @@ export async function readSubredditThroughArchive(
       posts: commentsRead.comments.length,
       ...(commentsRead.report.reason ? { note: commentsRead.report.reason.slice(0, 200) } : {}),
     });
-    if (!commentsRead.report.ok || stopped) {
+    if (commentsRead.report.stopped) {
+      // A long rate-limit answer stops the run. Do not send the next threads,
+      // and do not count them as attempted: nothing was asked of them.
+      stopped = true;
       lastFailure = commentsRead.report.reason;
-      if (commentsRead.report.stopped) stopped = true;
+      break;
+    }
+    if (!commentsRead.report.ok) {
+      lastFailure = commentsRead.report.reason;
       continue;
     }
     // Attached in place: `posts` is the desk's own array, already ordered.
@@ -924,61 +893,48 @@ export type ArcticShiftThreadRead = {
   reason: string;
 };
 
-/** The post from a permalink's slug, when the archive no longer has the post. */
-function postFromPermalink(permalink: string): RedditPost | null {
-  try {
-    const url = new URL(permalink);
-    const segments = url.pathname.split("/").filter(Boolean);
-    const slug = segments[4] ?? "";
-    if (!segments[3]) return null;
-    const title = slug
-      ? slug.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
-      : "Reddit thread";
-    return {
-      title: title.slice(0, 300),
-      url: `https://www.reddit.com${url.pathname.replace(/\/?$/, "/")}`,
-      updated: "",
-      author: "",
-      excerpt: "",
-      sourceAdapter: "arctic-shift",
-    };
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Read one thread through the archive: its post, then its comments.
  *
- * Two requests, paced at least eight seconds apart by `arctic-shift.server.ts`.
- * The post read comes from `/api/posts/ids`; if the archive no longer holds the
- * post, the title is rebuilt from the permalink slug and the comments alone are
- * still useful. Either way the coverage is partial.
+ * `permalink` is a canonical reddit.com thread link or a redd.it short link.
+ * A short link's id comes from its path, so no Reddit host is contacted.
+ *
+ * The post read comes from `/api/posts/ids`. If the archive no longer holds the
+ * post — removed, deleted, or absent — there is nothing honest to report: no
+ * post, no comments, and no comments request. Only a post the archive actually
+ * returned is read further.
  */
 export async function readThreadThroughArchive(permalink: string): Promise<ArcticShiftThreadRead> {
-  const id = redditThreadId(permalink);
-  const sub = subredditFromRedditUrl(new URL(permalink)) ?? "";
+  let shortLink = false;
+  try {
+    shortLink = new URL(permalink).hostname === "redd.it";
+  } catch {
+    shortLink = false;
+  }
+  const id = shortLink ? redditShortLinkId(permalink) : redditThreadId(permalink);
   const log: RedditFetchLog[] = [{ url: permalink, ok: false, status: 0, posts: 0 }];
 
   if (!id) {
+    const reason = "That link is not a Reddit thread permalink this reader can read.";
     return {
       post: null,
       comments: [],
       log,
       incomplete: true,
-      reason: "That link is not a Reddit thread permalink.",
+      reason,
       report: {
         adapter: "arctic-shift",
         attempted: 0,
         enriched: 0,
         coverage: "unavailable",
-        reason: "That link is not a Reddit thread permalink.",
+        reason,
         version: null,
         instance: "arctic-shift",
       },
     };
   }
 
+  const sub = shortLink ? "" : (subredditFromRedditUrl(new URL(permalink)) ?? "");
   const postRead = await fetchArcticShiftPost(id, sub);
   log[0] = {
     url: `https://arctic-shift.photon-reddit.com/api/posts/ids?ids=t3_${id}`,
@@ -987,6 +943,35 @@ export async function readThreadThroughArchive(permalink: string): Promise<Arcti
     posts: postRead.post ? 1 : 0,
     ...(postRead.report.reason ? { note: postRead.report.reason.slice(0, 200) } : {}),
   };
+
+  if (!postRead.post) {
+    // No post means no thread. Do not ask for comments, and do not rebuild a
+    // title from the link slug: that would bring a removed post back to life.
+    const detail = postRead.report.reason || "The archive did not have this post.";
+    const reason =
+      "The Arctic Shift archive did not have this post — it may be removed or deleted. " +
+      `No post and no comments were read. ${detail}`;
+    return {
+      post: null,
+      comments: [],
+      log,
+      incomplete: true,
+      reason,
+      report: {
+        adapter: "arctic-shift",
+        attempted: 1,
+        enriched: 0,
+        coverage: "unavailable",
+        reason,
+        version: null,
+        instance: "arctic-shift",
+      },
+    };
+  }
+
+  const post = postRead.post;
+  post.sourceAdapter = "arctic-shift";
+
   const commentsRead = await fetchArcticShiftComments(id);
   log.push({
     url: `https://arctic-shift.photon-reddit.com/api/comments/tree?link_id=${id}`,
@@ -996,22 +981,14 @@ export async function readThreadThroughArchive(permalink: string): Promise<Arcti
     ...(commentsRead.report.reason ? { note: commentsRead.report.reason.slice(0, 200) } : {}),
   });
 
-  // The slug is only a fallback when the archive answered at least one of the
-  // two reads. If nothing answered, there is no thread to report.
-  const archiveAnswered = postRead.report.ok || commentsRead.report.ok;
-  const post = postRead.post ?? (archiveAnswered ? postFromPermalink(permalink) : null);
-  if (post) post.sourceAdapter = "arctic-shift";
+  post.comments = commentsRead.comments;
+  post.retrievedCommentCount = commentsRead.comments.length;
+  post.coverage = "partial";
 
-  if (post) {
-    post.comments = commentsRead.comments;
-    post.retrievedCommentCount = commentsRead.comments.length;
-    post.coverage = "partial";
-  }
-
-  const incomplete = !postRead.report.ok || !commentsRead.report.ok;
+  const incomplete = !commentsRead.report.ok;
   const reason =
-    `The Arctic Shift archive read this thread${post ? "" : " (its post was not available)"} ` +
-    `and ${commentsRead.comments.length} comment${commentsRead.comments.length === 1 ? "" : "s"}. ` +
+    `The Arctic Shift archive read this thread and ${commentsRead.comments.length} ` +
+    `comment${commentsRead.comments.length === 1 ? "" : "s"}. ` +
     "Comment counts may be wrong and are never complete." +
     (commentsRead.report.reason ? ` ${commentsRead.report.reason}` : "");
 
@@ -1049,17 +1026,9 @@ export async function fetchRedditSourceText(
   const extractionMethod = "arctic-shift" as const;
 
   if (isThreadSource) {
-    const threadUrl = url.hostname === "redd.it" ? await resolveRedditShortLink(url.toString()).catch(() => null) : url.toString();
-    if (!threadUrl) {
-      return {
-        ok: false,
-        status: 0,
-        title: redditListingTitle(url),
-        text: "The short Reddit link could not be resolved to a thread.",
-        extractionMethod,
-      };
-    }
-    const thread = await readThreadThroughArchive(threadUrl);
+    // A redd.it id comes from its path; the stored permalink comes from the
+    // archive post. No Reddit host is contacted.
+    const thread = await readThreadThroughArchive(url.toString());
     if (!thread.post) {
       return {
         ok: false,
@@ -1073,7 +1042,13 @@ export async function fetchRedditSourceText(
       ok: true,
       status: 200,
       title: thread.post.title,
-      text: renderRedditSourceText(new URL(threadUrl), "the Arctic Shift archive", [thread.post], thread.report, true),
+      text: renderRedditSourceText(
+        new URL(thread.post.url),
+        "the Arctic Shift archive",
+        [thread.post],
+        thread.report,
+        true,
+      ),
       extractionMethod,
     };
   }

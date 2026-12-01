@@ -43,6 +43,9 @@ const ACCEPT = "application/json";
 
 let lastRequestAt = Number.NEGATIVE_INFINITY;
 let cooldownUntil = 0;
+/** Set when a 429 asked for a wait longer than this reader will sit through. */
+let haltUntil = 0;
+let haltReason = "";
 let requestQueue: Promise<void> = Promise.resolve();
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -81,6 +84,8 @@ function scheduleArcticShiftRequest(send: () => Promise<Response>): Promise<Resp
 export function resetArcticShiftPacing(): void {
   lastRequestAt = Number.NEGATIVE_INFINITY;
   cooldownUntil = 0;
+  haltUntil = 0;
+  haltReason = "";
   requestQueue = Promise.resolve();
 }
 
@@ -126,6 +131,15 @@ async function readJsonText(res: Response): Promise<string | null> {
  * so nothing else slips in first.
  */
 async function arcticShiftGet(raw: string): Promise<ArchiveJson> {
+  // A long rate-limit answer already told every later call to wait. Fail at
+  // once, with the same honest message, instead of sending anything.
+  if (haltUntil > performance.now() && haltReason) {
+    return {
+      ok: false,
+      report: { ok: false, status: 429, reason: haltReason, stopped: true, skipped: 0 },
+    };
+  }
+
   let url: URL;
   try {
     url = new URL(raw);
@@ -145,11 +159,16 @@ async function arcticShiftGet(raw: string): Promise<ArchiveJson> {
   for (let attempt = 0; attempt < 2; attempt++) {
     let res: Response;
     try {
+      // No pre-built signal: `fetchPublicHttpOnce` starts the clock inside the
+      // send, after the queue wait, so a long wait cannot abort the request
+      // before it is sent. The archive gets its own 20 s cap; other callers
+      // keep the shared 10 s.
       res = await fetchPublicHttpOnce(
         url,
         scheduleArcticShiftRequest,
-        AbortSignal.timeout(ARCTIC_SHIFT_REQUEST_TIMEOUT_MS),
+        undefined,
         { "User-Agent": USER_AGENT, Accept: ACCEPT },
+        ARCTIC_SHIFT_REQUEST_TIMEOUT_MS,
       );
     } catch (error) {
       const timedOut = error instanceof Error && /abort|timeout/i.test(error.message);
@@ -174,17 +193,17 @@ async function arcticShiftGet(raw: string): Promise<ArchiveJson> {
     if (res.status === 429) {
       const wait = rateLimitWaitMs(res.headers.get("x-ratelimit-reset"));
       if (wait === null || wait > ARCTIC_SHIFT_MAX_RATE_LIMIT_WAIT_MS) {
+        const reason =
+          "The Arctic Shift archive asked this reader to slow down for longer than a minute. " +
+          "The read stopped here; try again later.";
+        // Remember the wait so every later call fails at once, and sends
+        // nothing, until it ends. Unknown reset means the one-minute floor;
+        // never more than an hour.
+        haltUntil = performance.now() + Math.min(3_600_000, Math.max(wait ?? 60_000, 1_000));
+        haltReason = reason;
         return {
           ok: false,
-          report: {
-            ok: false,
-            status: 429,
-            reason:
-              "The Arctic Shift archive asked this reader to slow down for longer than a minute. " +
-              "The read stopped here; try again later.",
-            stopped: true,
-            skipped: 0,
-          },
+          report: { ok: false, status: 429, reason, stopped: true, skipped: 0 },
         };
       }
       cooldownUntil = performance.now() + Math.max(wait, ARCTIC_SHIFT_MIN_GAP_MS);
@@ -300,12 +319,19 @@ export async function fetchArcticShiftPosts(sub: string): Promise<ArcticShiftPos
 
 export type ArcticShiftPostRead = { post: RedditPost | null; report: ArcticShiftReport };
 
-/** One post by id, for a thread permalink. */
+/**
+ * One post by id, for a thread permalink.
+ *
+ * `sub` may be "" when the id came from a redd.it short link and the subreddit
+ * is not yet known; the archive's own permalink then supplies it. Only an
+ * exact id match is accepted — never the first item, which can be another post.
+ */
 export async function fetchArcticShiftPost(id: string, sub: string): Promise<ArcticShiftPostRead> {
   const result = await arcticShiftGet(arcticShiftPostIdsUrl(id));
   if (!result.ok) return { post: null, report: result.report };
   const parsed = parseArcticShiftPosts(result.json, sub);
-  const post = parsed.items.find((item) => redditThreadId(item.url) === id.toLowerCase()) ?? parsed.items[0] ?? null;
+  const wanted = id.toLowerCase();
+  const post = parsed.items.find((item) => redditThreadId(item.url) === wanted) ?? null;
   return {
     post,
     report: {

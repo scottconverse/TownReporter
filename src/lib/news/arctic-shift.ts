@@ -81,7 +81,37 @@ export function redditThreadId(permalink: string): string | null {
   }
 }
 
-const REMOVED_TEXT = /^\[(removed|deleted)\]$/i;
+/**
+ * The id in a redd.it short link: `https://redd.it/<id>`.
+ *
+ * The id is in the path, so the archive can be asked directly and no Reddit
+ * host is contacted. Only the plain one-segment shape is accepted; anything
+ * else returns null so the caller can say plainly that it cannot be read.
+ */
+export function redditShortLinkId(shortUrl: string): string | null {
+  try {
+    const url = new URL(shortUrl);
+    if (url.hostname !== "redd.it") return null;
+    const m = /^\/([A-Za-z0-9]{4,12})\/?$/.exec(url.pathname);
+    return m && isSafeRedditId(m[1]) ? m[1]!.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Subreddit and id from an archive `permalink`, or null when it is not thread-shaped. */
+function permalinkSubAndId(raw: string): { sub: string; id: string } | null {
+  const m = /^\/r\/([A-Za-z0-9_]+)\/comments\/([a-z0-9]+)(?:\/|$)/i.exec(raw);
+  return m ? { sub: m[1]!, id: m[2]!.toLowerCase() } : null;
+}
+
+/**
+ * `[removed]`, `[deleted]`, and the longer markers Reddit leaves behind:
+ * `[ Removed by Reddit ]`, `[ Removed by moderator ]`, `[deleted by user ]`,
+ * in any case and with extra spaces. Anchored to the whole value, so a body
+ * that merely mentions the word is kept.
+ */
+const REMOVED_MARKER = /^\[\s*(?:removed|deleted)(?:\s+by\s+(?:reddit|moderator|user))?\s*\]$/i;
 
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -121,8 +151,14 @@ function isoFromEpochSeconds(value: unknown): string {
 export function isRemovedOrDeleted(item: Record<string, unknown>): boolean {
   const author = boundedString(item.author, 80);
   const text = boundedString(item.selftext, 200) || boundedString(item.body, 200);
+  const title = boundedString(item.title, 300);
   const removedBy = boundedString(item.removed_by_category, 80);
-  return REMOVED_TEXT.test(author) || REMOVED_TEXT.test(text) || removedBy.length > 0;
+  return (
+    REMOVED_MARKER.test(author) ||
+    REMOVED_MARKER.test(text) ||
+    REMOVED_MARKER.test(title) ||
+    removedBy.length > 0
+  );
 }
 
 export type ArcticShiftEnvelope = { data: unknown[] | null; error: string | null };
@@ -153,13 +189,18 @@ export function parseArcticShiftEnvelope(input: unknown): ArcticShiftEnvelope {
 
 export type ArcticShiftParseResult<T> = { items: T[]; error: string | null; skipped: number };
 
-/** A post's permalink is the durable citation; anything else is rebuilt from the id. */
+/**
+ * A post's permalink is the durable citation; anything else is rebuilt from the
+ * id. Returns "" when neither the archive nor the caller's subreddit can form a
+ * real permalink (an id-only read with no subreddit and no archive permalink).
+ */
 function postPermalink(item: Record<string, unknown>, sub: string, id: string): string {
   const raw = boundedString(item.permalink, 300);
-  if (/^\/r\/[A-Za-z0-9_]+\/comments\/[a-z0-9]+\//i.test(raw)) {
+  if (permalinkSubAndId(raw)) {
     const path = raw.split("?")[0]!.split("#")[0]!;
     return `https://www.reddit.com${path}`;
   }
+  if (!sub) return "";
   return `https://www.reddit.com/r/${sub}/comments/${id}/`;
 }
 
@@ -173,12 +214,15 @@ function postPermalink(item: Record<string, unknown>, sub: string, id: string): 
  */
 export function parseArcticShiftPosts(input: unknown, sub: string): ArcticShiftParseResult<RedditPost> {
   const { data, error } = parseArcticShiftEnvelope(input);
+  // A non-empty error means the read failed, even when data came back too.
+  if (error) return { items: [], error, skipped: 0 };
   if (!data) {
-    return { items: [], error: error ?? "The archive returned no post data.", skipped: 0 };
+    return { items: [], error: "The archive returned no post data.", skipped: 0 };
   }
   const out: RedditPost[] = [];
   const seen = new Set<string>();
   let skipped = 0;
+  const wantedSub = sub ? sub.toLowerCase() : "";
   for (const raw of data) {
     const item = record(raw);
     if (!item || isRemovedOrDeleted(item)) {
@@ -191,8 +235,23 @@ export function parseArcticShiftPosts(input: unknown, sub: string): ArcticShiftP
       skipped += 1;
       continue;
     }
-    const url = postPermalink(item, sub, id.toLowerCase());
-    if (seen.has(url)) {
+    const lowered = id.toLowerCase();
+    // The archive's permalink is the authority on where the post belongs. A
+    // listing item from another subreddit, or a permalink naming a different
+    // id, is not the post that was asked for.
+    const link = permalinkSubAndId(boundedString(item.permalink, 300));
+    if (link) {
+      if (wantedSub && link.sub.toLowerCase() !== wantedSub) {
+        skipped += 1;
+        continue;
+      }
+      if (link.id !== lowered) {
+        skipped += 1;
+        continue;
+      }
+    }
+    const url = postPermalink(item, sub, lowered);
+    if (!url || seen.has(url)) {
       skipped += 1;
       continue;
     }
@@ -230,8 +289,10 @@ const MAX_COMMENTS_RETURNED = 200;
  */
 export function parseArcticShiftComments(input: unknown): ArcticShiftParseResult<RedditCommentExcerpt> {
   const { data, error } = parseArcticShiftEnvelope(input);
+  // A non-empty error means the read failed, even when data came back too.
+  if (error) return { items: [], error, skipped: 0 };
   if (!data) {
-    return { items: [], error: error ?? "The archive returned no comment data.", skipped: 0 };
+    return { items: [], error: "The archive returned no comment data.", skipped: 0 };
   }
   const out: RedditCommentExcerpt[] = [];
   let skipped = 0;

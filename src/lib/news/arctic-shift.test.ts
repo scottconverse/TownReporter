@@ -9,6 +9,7 @@ import {
   arcticShiftCommentsUrl,
   arcticShiftPostIdsUrl,
   arcticShiftPostsUrl,
+  isRemovedOrDeleted,
   isSafeSubredditName,
   parseArcticShiftComments,
   parseArcticShiftPosts,
@@ -16,11 +17,16 @@ import {
 } from "./arctic-shift.ts";
 import {
   fetchArcticShiftComments,
+  fetchArcticShiftPost,
   fetchArcticShiftPosts,
   rateLimitWaitMs,
   resetArcticShiftPacing,
 } from "./arctic-shift.server.ts";
-import { readSubredditThroughArchive } from "./reddit.server.ts";
+import {
+  fetchRedditDocument,
+  readSubredditThroughArchive,
+  readThreadThroughArchive,
+} from "./reddit.server.ts";
 import { ARCTIC_SHIFT_ATTRIBUTION, redditAnomaly } from "./reddit.ts";
 import { redditSourceNote } from "./desk-copy.ts";
 
@@ -188,6 +194,33 @@ describe("arctic-shift pure parsing", () => {
     assert.equal(parsed.items.length, 0);
     assert.match(parsed.error ?? "", /slow down/);
   });
+
+  it("treats a non-empty error as a failed posts read even when data is an array", () => {
+    const parsed = parseArcticShiftPosts({ data: [CIVIC_POST], error: "Timeout. Maybe slow down a bit" }, SUB);
+    assert.equal(parsed.items.length, 0);
+    assert.match(parsed.error ?? "", /slow down/);
+  });
+
+  it("skips a listing item from another subreddit or one whose permalink names a different id", () => {
+    const otherSub = { ...CIVIC_POST, id: "aaa111", permalink: "/r/elsewhere/comments/aaa111/x/" };
+    const mismatchedId = { ...SMALL_TALK, id: "bbb222", permalink: "/r/inventedtown/comments/ccc333/y/" };
+    const parsed = parseArcticShiftPosts(
+      JSON.parse(postsPayload([otherSub, mismatchedId, CIVIC_POST])),
+      SUB,
+    );
+    assert.equal(parsed.items.length, 1);
+    assert.match(parsed.items[0]!.url, /\/comments\/abc123\//);
+    assert.equal(parsed.skipped, 2);
+  });
+
+  it("matches the longer removal markers in text or title, but keeps a passing mention", () => {
+    assert.equal(isRemovedOrDeleted({ selftext: "[ Removed by Reddit ]" }), true);
+    assert.equal(isRemovedOrDeleted({ selftext: "[ Removed by moderator ]" }), true);
+    assert.equal(isRemovedOrDeleted({ body: "[deleted by user]" }), true);
+    assert.equal(isRemovedOrDeleted({ title: "[ REMOVED  BY  REDDIT ]" }), true);
+    assert.equal(isRemovedOrDeleted({ selftext: "The council removed by the moderator vote failed." }), false);
+    assert.equal(isRemovedOrDeleted({ body: "This comment was removed by reddit, apparently." }), false);
+  });
 });
 
 describe("arctic-shift reader pacing and retries", () => {
@@ -290,6 +323,118 @@ describe("arctic-shift reader pacing and retries", () => {
     const read = await finish(fetchArcticShiftComments("abc123"));
     assert.equal(read.report.ok, true);
     assert.deepEqual(read.comments.map((c) => c.bodyText), ["a reply"]);
+  });
+
+  it("starts its request timeout at send, so a queue wait over twenty seconds does not abort it", async () => {
+    // Tie AbortSignal.timeout to the fake clock so a signal built before the
+    // wait would fire during it.
+    mock.method(AbortSignal, "timeout", (ms: number) => {
+      const controller = new AbortController();
+      globalThis.setTimeout(() => controller.abort(), ms);
+      return controller.signal;
+    });
+    let call = 0;
+    setFetchImplForTests(async (_url, init) => {
+      call += 1;
+      starts.push(Date.now());
+      if (init?.signal?.aborted) throw new Error("The operation was aborted");
+      return call === 1
+        ? new Response("{}", { status: 429, headers: { "x-ratelimit-reset": "30" } })
+        : new Response(postsPayload([CIVIC_POST]), { status: 200 });
+    });
+    const read = await finish(fetchArcticShiftPosts(SUB));
+    assert.equal(read.report.ok, true);
+    assert.equal(call, 2);
+    assert.ok(starts[1]! - starts[0]! >= 30_000, "the retry waited out the reset");
+  });
+
+  it("accepts only an exact post id, never the first item", async () => {
+    setFetchImplForTests(
+      async () =>
+        new Response(
+          postsPayload([{ ...SMALL_TALK, id: "zzz999", permalink: "/r/inventedtown/comments/zzz999/other/" }]),
+        ),
+    );
+    const read = await finish(fetchArcticShiftPost("abc123", SUB));
+    assert.equal(read.post, null);
+    assert.equal(read.report.ok, false);
+  });
+
+  it("returns no post and no comments for a removed post, and sends no comment request", async () => {
+    const requested: string[] = [];
+    setFetchImplForTests(async (url) => {
+      requested.push(url.toString());
+      return new Response(postsPayload([{ ...CIVIC_POST, author: "[deleted]" }]));
+    });
+    const read = await finish(
+      readThreadThroughArchive("https://www.reddit.com/r/inventedtown/comments/abc123/council_votes/"),
+    );
+    assert.equal(read.post, null);
+    assert.deepEqual(read.comments, []);
+    assert.equal(requested.length, 1, "only the post lookup");
+    assert.equal(requested.filter((u) => u.includes("/api/comments/tree")).length, 0);
+    assert.match(read.reason, /removed or deleted|did not have this post/i);
+  });
+
+  it("stops sending after a long 429 and holds a shared cooldown for later calls", async () => {
+    const requested: string[] = [];
+    setFetchImplForTests(async (url) => {
+      const href = url.toString();
+      requested.push(href);
+      if (href.includes("/api/posts/search")) return new Response(postsPayload([CIVIC_POST, SMALL_TALK]));
+      return new Response("{}", { status: 429, headers: { "x-ratelimit-reset": "120" } });
+    });
+    const read = await finish(readSubredditThroughArchive(SUB, 2));
+    assert.equal(requested.length, 2, "posts, then the first comments request only");
+    assert.equal(read.incomplete, true);
+    assert.equal(read.report.attempted, 1, "an unsent thread is not attempted");
+    assert.match(read.reason ?? "", /slow down|try again later/i);
+
+    const later = await finish(fetchArcticShiftPosts(SUB));
+    assert.equal(later.report.ok, false);
+    assert.equal(later.report.stopped, true);
+    assert.match(later.report.reason, /slow down|try again later/i);
+    assert.equal(requested.length, 2, "the cooldown sends nothing");
+
+    mock.timers.tick(130_000);
+    await finish(fetchArcticShiftPosts(SUB));
+    assert.equal(requested.length, 3, "the halt ends and sends resume");
+  });
+
+  it("reads a redd.it short link by its path id, contacting no Reddit host", async () => {
+    const requested: string[] = [];
+    setFetchImplForTests(async (url) => {
+      const href = url.toString();
+      requested.push(href);
+      if (href.includes("/api/posts/ids")) return new Response(postsPayload([CIVIC_POST]));
+      if (href.includes("/api/comments/tree")) return new Response(commentsPayload([{ author: "one", score: 1, body: "hi" }]));
+      return new Response("not archive", { status: 500 });
+    });
+    const doc = await finish(fetchRedditDocument(new URL("https://redd.it/abc123")));
+    assert.equal(doc.ok, true, doc.text);
+    const hitRedditHost = (u: string) => {
+      const h = new URL(u).hostname;
+      return h === "redd.it" || h === "reddit.com" || h.endsWith(".reddit.com");
+    };
+    assert.equal(requested.some(hitRedditHost), false);
+    assert.match(requested[0]!, /\/api\/posts\/ids\?ids=t3_abc123/);
+    // The stored permalink comes from the archive post, not the short link.
+    assert.ok(
+      doc.redirectChain.includes("https://www.reddit.com/r/inventedtown/comments/abc123/council_votes_on_contract/"),
+      doc.redirectChain.join(" -> "),
+    );
+  });
+
+  it("returns an honest cannot-read result for an unknown redd.it path shape", async () => {
+    let calls = 0;
+    setFetchImplForTests(async () => {
+      calls += 1;
+      return new Response("{}");
+    });
+    const doc = await finish(fetchRedditDocument(new URL("https://redd.it/r/inventedtown")));
+    assert.equal(doc.ok, false);
+    assert.equal(calls, 0, "an unreadable shape sends nothing");
+    assert.match(doc.text, /permalink/i);
   });
 });
 
