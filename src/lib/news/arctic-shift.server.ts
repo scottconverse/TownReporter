@@ -50,12 +50,34 @@ let requestQueue: Promise<void> = Promise.resolve();
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+const HALT_REASON =
+  "The Arctic Shift archive asked this reader to slow down for longer than a minute. " +
+  "The read stopped here; try again later.";
+
+/**
+ * A live halt stopped this request. Thrown from the scheduler, before a send or
+ * in place of the answer that set the halt, and caught by `arcticShiftGet`
+ * ahead of its ordinary retry branch: a halt is never retried.
+ */
+class ArcticShiftHalted extends Error {
+  readonly reason: string;
+  constructor(reason: string) {
+    super(reason);
+    this.name = "ArcticShiftHalted";
+    this.reason = reason;
+  }
+}
+
 /**
  * Reserve queue order synchronously, then wait for this request's turn.
  *
  * Same shape as the Reddit queue in `reddit.server.ts`: only the head may
- * send, it keeps ownership until the body has been read, and a cooldown set by
- * a 429 applies to everything queued behind it.
+ * send, it keeps ownership until the body has been read, and a cooldown or halt
+ * set by a 429 applies to everything queued behind it.
+ *
+ * The pacing is recorded HERE, before the queue is handed to the next request.
+ * A body that took longer than the eight-second gap would otherwise let the
+ * request behind it send at once, before `arcticShiftGet` ever sees the answer.
  */
 function scheduleArcticShiftRequest(send: () => Promise<Response>): Promise<Response> {
   const request = requestQueue.then(async () => {
@@ -63,14 +85,37 @@ function scheduleArcticShiftRequest(send: () => Promise<Response>): Promise<Resp
     while ((wait = Math.max(lastRequestAt + ARCTIC_SHIFT_MIN_GAP_MS, cooldownUntil) - performance.now()) > 0) {
       await sleep(wait);
     }
+    // A halt can arrive while this request waited its turn. Send nothing then:
+    // the clock is left alone, so the next request is paced as usual.
+    if (haltUntil > performance.now() && haltReason) {
+      throw new ArcticShiftHalted(haltReason);
+    }
     let pending: Promise<Response>;
     try {
       pending = send();
     } finally {
       lastRequestAt = performance.now();
     }
-    const res = await pending;
+    let res: Response;
+    try {
+      res = await pending;
+    } catch (error) {
+      cooldownUntil = performance.now() + ARCTIC_SHIFT_MIN_GAP_MS;
+      throw error;
+    }
     const body = res.body === null ? null : await res.arrayBuffer();
+    if (res.status === 429) {
+      const wait = rateLimitWaitMs(res.headers.get("x-ratelimit-reset"));
+      if (wait === null || wait > ARCTIC_SHIFT_MAX_RATE_LIMIT_WAIT_MS) {
+        // Unknown reset means the one-minute floor; never more than an hour.
+        haltReason = HALT_REASON;
+        haltUntil = performance.now() + Math.min(3_600_000, Math.max(wait ?? 60_000, 1_000));
+        throw new ArcticShiftHalted(haltReason);
+      }
+      cooldownUntil = performance.now() + Math.max(wait, ARCTIC_SHIFT_MIN_GAP_MS);
+    } else if (res.status === 422) {
+      cooldownUntil = performance.now() + ARCTIC_SHIFT_MIN_GAP_MS;
+    }
     return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
   });
   requestQueue = request.then(
@@ -171,9 +216,16 @@ async function arcticShiftGet(raw: string): Promise<ArchiveJson> {
         ARCTIC_SHIFT_REQUEST_TIMEOUT_MS,
       );
     } catch (error) {
+      // A halt is decided and recorded by the scheduler. It is never retried,
+      // even on the first attempt: report it exactly as the 429 did.
+      if (error instanceof ArcticShiftHalted) {
+        return {
+          ok: false,
+          report: { ok: false, status: 429, reason: error.reason, stopped: true, skipped: 0 },
+        };
+      }
       const timedOut = error instanceof Error && /abort|timeout/i.test(error.message);
       if (attempt === 0) {
-        cooldownUntil = performance.now() + ARCTIC_SHIFT_MIN_GAP_MS;
         continue;
       }
       return {
@@ -191,22 +243,8 @@ async function arcticShiftGet(raw: string): Promise<ArchiveJson> {
     }
 
     if (res.status === 429) {
-      const wait = rateLimitWaitMs(res.headers.get("x-ratelimit-reset"));
-      if (wait === null || wait > ARCTIC_SHIFT_MAX_RATE_LIMIT_WAIT_MS) {
-        const reason =
-          "The Arctic Shift archive asked this reader to slow down for longer than a minute. " +
-          "The read stopped here; try again later.";
-        // Remember the wait so every later call fails at once, and sends
-        // nothing, until it ends. Unknown reset means the one-minute floor;
-        // never more than an hour.
-        haltUntil = performance.now() + Math.min(3_600_000, Math.max(wait ?? 60_000, 1_000));
-        haltReason = reason;
-        return {
-          ok: false,
-          report: { ok: false, status: 429, reason, stopped: true, skipped: 0 },
-        };
-      }
-      cooldownUntil = performance.now() + Math.max(wait, ARCTIC_SHIFT_MIN_GAP_MS);
+      // A wait longer than a minute never gets here: the scheduler records the
+      // halt and throws. What is left is a short wait, already in the cooldown.
       if (attempt === 0) continue;
       return {
         ok: false,
@@ -228,7 +266,7 @@ async function arcticShiftGet(raw: string): Promise<ArchiveJson> {
         is treated the same way either way, with at most one spaced retry.
       */
       if (attempt === 0) {
-        cooldownUntil = performance.now() + ARCTIC_SHIFT_MIN_GAP_MS;
+        // The scheduler's cooldown paces the retry; nothing to set here.
         continue;
       }
       return {

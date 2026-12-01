@@ -413,6 +413,39 @@ describe("arctic-shift reader pacing and retries", () => {
     assert.equal(requested.length, 3, "the halt ends and sends resume");
   });
 
+  it("stops a queued read when the read ahead of it hit a long 429", async () => {
+    transport(() => new Response("{}", { status: 429, headers: { "x-ratelimit-reset": "120" } }));
+    const [first, second] = await finish(Promise.all([fetchArcticShiftPosts(SUB), fetchArcticShiftPosts(SUB)]));
+    assert.equal(starts.length, 1, "the queued read must not send");
+    assert.equal(first.report.stopped, true);
+    assert.equal(second.report.stopped, true);
+    assert.equal(second.report.status, 429);
+  });
+
+  it("stops a queued read even when the 429 body outlasted the gap", async () => {
+    // A body that lands 9 s after the send: the gap has already passed, so a
+    // halt recorded only after the body is read would be too late.
+    transport(
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              setTimeout(() => {
+                controller.enqueue(new TextEncoder().encode("{}"));
+                controller.close();
+              }, 9_000);
+            },
+          }),
+          { status: 429, headers: { "x-ratelimit-reset": "120" } },
+        ),
+    );
+    const [first, second] = await finish(Promise.all([fetchArcticShiftPosts(SUB), fetchArcticShiftPosts(SUB)]));
+    assert.equal(starts.length, 1, "the queued read must not send");
+    assert.equal(first.report.stopped, true);
+    assert.equal(second.report.stopped, true);
+    assert.equal(second.report.status, 429);
+  });
+
   it("reads a redd.it short link by its path id, contacting no Reddit host", async () => {
     const requested: string[] = [];
     setFetchImplForTests(async (url) => {
