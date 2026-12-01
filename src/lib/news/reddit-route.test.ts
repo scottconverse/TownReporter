@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { getSql } from "../db.ts";
 import { setFetchImplForTests } from "./fetch-url.ts";
 import { ingestDocument } from "./ingest.ts";
-import { isRedditThreadUrl, isRedditUrl, threadFeed } from "./reddit.ts";
+import { isRedditThreadUrl, isRedditUrl } from "./reddit.ts";
 import { resetRedditPacing } from "./reddit.server.ts";
+import { resetArcticShiftPacing } from "./arctic-shift.server.ts";
 import {
   REDDIT_FETCHES_PER_HOP_CAP,
   emptyPlan,
@@ -30,23 +31,26 @@ const THREAD_URL = "https://www.reddit.com/r/longmont/comments/abc123/interestin
 
 const APP_SHELL_HTML = `<!doctype html><html><head><title>reddit</title></head><body><div id="2x-container"></div><script src="/shell.js"></script></body></html>`;
 
-const THREAD_RSS = `<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom">
-  <entry>
-    <title>Interesting budget situation</title>
-    <link href="${THREAD_URL}" />
-    <updated>2026-08-28T12:00:00+00:00</updated>
-    <author><name>a_longmont_resident</name></author>
-    <content type="html">&lt;div&gt;The city budget packet shows a $2.1M shortfall in the general fund, see agenda item 7&lt;/div&gt;</content>
-  </entry>
-  <entry>
-    <title>comment</title>
-    <link href="${THREAD_URL}comment123/" />
-    <updated>2026-08-28T13:00:00+00:00</updated>
-    <author><name>another_user</name></author>
-    <content type="html">&lt;div&gt;Confirmed, saw it in the packet on page 14&lt;/div&gt;</content>
-  </entry>
-</feed>`;
+const POSTS_IDS_URL = "https://arctic-shift.photon-reddit.com/api/posts/ids?ids=t3_abc123";
+const COMMENTS_URL = "https://arctic-shift.photon-reddit.com/api/comments/tree?link_id=abc123&limit=9999";
+
+const ARCHIVE_POST = JSON.stringify({
+  data: [
+    {
+      id: "abc123",
+      title: "Interesting budget situation",
+      permalink: "/r/longmont/comments/abc123/interesting_budget_situation/",
+      author: "a_longmont_resident",
+      created_utc: 1_790_000_000,
+      score: 10,
+      num_comments: 1,
+      selftext: "The city budget packet shows a $2.1M shortfall in the general fund, see agenda item 7",
+    },
+  ],
+});
+const ARCHIVE_COMMENTS = JSON.stringify({
+  data: [{ author: "another_user", score: 3, body: "Confirmed, saw it in the packet on page 14" }],
+});
 
 describe("reddit URL detection (Dark Desk F5)", () => {
   it("recognizes reddit.com/redd.it hosts and thread permalinks", () => {
@@ -67,27 +71,28 @@ describe("generic ingest routes reddit through the .rss/browser-UA technique (Da
     resetRedditPacing();
   });
 
-  it("fetches a reddit thread URL via its .rss feed, not the plain page", async () => {
+  it("fetches a reddit thread URL through the Arctic Shift archive, not the plain page", async () => {
     resetRedditPacing();
-    const expectedRss = threadFeed(THREAD_URL);
+    resetArcticShiftPacing();
     const calls: string[] = [];
     setFetchImplForTests(async (url) => {
-      calls.push(url.toString());
-      if (url.toString() === expectedRss) {
-        return new Response(THREAD_RSS, {
-          status: 200,
-          headers: { "content-type": "application/atom+xml" },
-        });
+      const href = url.toString();
+      calls.push(href);
+      if (href === POSTS_IDS_URL) {
+        return new Response(ARCHIVE_POST, { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (href === COMMENTS_URL) {
+        return new Response(ARCHIVE_COMMENTS, { status: 200, headers: { "content-type": "application/json" } });
       }
       // If the generic (non-reddit) path were taken instead, it would land
-      // here — the app shell, not the .rss feed.
+      // here — the app shell, not the archive.
       return new Response(APP_SHELL_HTML, { status: 200, headers: { "content-type": "text/html" } });
     });
 
     const doc = await ingestDocument(THREAD_URL);
 
-    assert.equal(calls.includes(expectedRss), true, `expected a request to ${expectedRss}, got: ${calls.join(", ")}`);
-    assert.equal(doc.extractionMethod, "reddit-rss");
+    assert.equal(calls.includes(POSTS_IDS_URL), true, `expected a request to ${POSTS_IDS_URL}, got: ${calls.join(", ")}`);
+    assert.equal(doc.extractionMethod, "arctic-shift");
     assert.equal(doc.ok, true);
     assert.match(doc.text, /\$2\.1M shortfall/);
     assert.match(doc.text, /page 14/);

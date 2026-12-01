@@ -109,7 +109,6 @@ import { officialDomains, pressDomains as pressDomainsOf } from "./absence-gate.
 import { getPaperConfig, paperSetupWarning } from "./paper-settings.ts";
 import { offSubjectMarkerFor } from "./frontier-relevance.ts";
 import { DEFAULT_NEWSROOM_ID } from "./membership.ts";
-import { TIP_SUBREDDIT_QUERY_GROUPS } from "../paper.ts";
 import {
   BRIEF_SYSTEM,
   briefIsUseful,
@@ -4593,9 +4592,29 @@ export async function readTipSubreddit(newsroomId: number): Promise<string | nul
   }>`select url from sources where newsroom_id=${newsroomId} and status='accepted'`;
   return subredditFromSources(rows.map((row) =>row.url));
 }
+/**
+ * The tip subreddit, and whether a subreddit source exists but is paused.
+ *
+ * The desk's note used to say "add a subreddit URL" whenever no *accepted*
+ * subreddit was found, which was wrong for an editor who had one and paused
+ * it. This distinguishes the two without changing any source row.
+ */
+export async function readTipSubredditState(
+  newsroomId: number,
+): Promise<{ subreddit: string | null; pausedSubreddit: string | null }> {
+  const sql = await getSql();
+  const rows = await sql<{ url: string; status: string }>`
+    select url, status from sources
+    where newsroom_id=${newsroomId} and status in ('accepted', 'paused')
+  `;
+  return {
+    subreddit: subredditFromSources(rows.filter((row) => row.status === "accepted").map((row) => row.url)),
+    pausedSubreddit: subredditFromSources(rows.filter((row) => row.status === "paused").map((row) => row.url)),
+  };
+}
 export const getTipSubreddit = createServerFn({method:"GET"})
   .middleware([deskMiddleware])
-  .handler(async ({context}) => ({subreddit:await readTipSubreddit(owned(context))}));
+  .handler(async ({context}) => readTipSubredditState(owned(context)));
 
 export const scanTipSubreddit = createServerFn({ method: "POST" })
   .middleware([deskMiddleware])
@@ -4613,29 +4632,25 @@ export const scanTipSubreddit = createServerFn({ method: "POST" })
     if (setup) return setup;
     await ensureDarkSchema();
     await assertRate(context.userId, "reddit", owned(context));
-    const { enrichRedditPostsWithLocalRedlib, sweepRedditFeeds } = await import("./reddit.server.ts");
+    const { readSubredditThroughArchive } = await import("./reddit.server.ts");
     const {
-      subredditNewFeed,
-      subredditSearchFeed,
       pickCivicPosts,
       redditPostIsAutoFileEligible,
       redditAnomaly,
       classifyRedditPosts,
-      selectRotatingQueryGroups,
     } = await import("./reddit.ts");
     const sub = await readTipSubreddit(owned(context));
     if (!sub) throw new Error("Reddit check unavailable: add one unambiguous subreddit URL to Sources. No subreddit was guessed from the town name.",
       );
 
-    // Rotate by hour so successive checks sweep different ground instead of
-    // asking the same three questions of the subreddit every time.
-    const hourIndex = Math.floor(Date.now() / 3_600_000);
-    const groups = selectRotatingQueryGroups(TIP_SUBREDDIT_QUERY_GROUPS, hourIndex, 3);
-    const feeds = [subredditNewFeed(sub), ...groups.map((g) => subredditSearchFeed(sub, g.query))];
-    const searched = ["newest", ...groups.map((g) => g.label)];
-    const sweep = await sweepRedditFeeds(feeds, feeds.length);
-    const enrichment = await enrichRedditPostsWithLocalRedlib(sweep.posts, 3);
-    const posts = enrichment.posts;
+    // One archive read of the subreddit, then comments for the three
+    // strongest threads. The archived listing is newest-first, so the desk's
+    // own civic score does the selecting that the old search feeds used to do.
+    const read = await readSubredditThroughArchive(sub, 3);
+    const posts = read.posts;
+    const enrichment = read.report;
+    const sweep = { log: read.log, incomplete: read.incomplete, reason: read.reason };
+    const searched = ["newest archived posts", "comments on the strongest threads"];
     const picked = pickCivicPosts(posts.filter((post) => redditPostIsAutoFileEligible(post)));
 
     const sql = await getSql();
@@ -4664,7 +4679,7 @@ export const scanTipSubreddit = createServerFn({ method: "POST" })
     await audit(
       context.userId,
       "reddit",
-      `r/${sub} read ${posts.length} redlib ${enrichment.report.enriched}/${enrichment.report.attempted} filed ${filed}`,
+      `r/${sub} read ${posts.length} archive ${enrichment.enriched}/${enrichment.attempted} filed ${filed}`,
       owned(context),
     );
 
@@ -4702,7 +4717,7 @@ export const scanTipSubreddit = createServerFn({ method: "POST" })
       log: sweep.log,
       // Which of the rotating searches ran this check, newest-posts first.
       searched,
-      enrichment: enrichment.report,
+      enrichment,
       topScores: classified
         .filter((p) => p.score >= 6)
         .slice(0, 12)
