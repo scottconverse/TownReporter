@@ -194,7 +194,7 @@ In order. With the tasks registered elevated, the first four rows start at boot;
 | -------------------------------- | -------------------------------------------- | ----------------------------- |
 | Postgres on 5433                 | the `TownReporter` task (`ops/start-townreporter.ps1`) | boot or logon, first          |
 | The paper                        | the same task, after Postgres **answers a query** | boot or logon, a few seconds later |
-| The Reddit reader (Redlib)       | the same task, detached, then the watchdog   | in the background             |
+| The Redlib reader (optional; not used by the Reddit check) | the same task, detached, then the watchdog | in the background |
 | Ollama                           | your own Startup shortcut (`Ollama.lnk`)     | logon, by Windows, not by us  |
 | The Cloudflare Tunnel            | the `TownReporter Tunnel` task               | boot or logon                 |
 | Whatever has stopped since       | the `TownReporter Watchdog` task             | every 5 minutes               |
@@ -217,10 +217,13 @@ paper — and the watchdog, after a three-minute grace, acts on that by running
 the `\TownReporter` task itself. It runs that one registered task, never a
 second copy of the start script.
 
-- **Redlib** is the only way the desk reads a Reddit thread in full — post
-  body, scores, replies. Without it the desk reads the subreddit through
-  Reddit's `.rss` and says so in the source text rather than pretending it read
-  the thread. Install or repair it with `ops/redlib.ps1 setup`; check it with
+- **Redlib is no longer required by the Reddit check.** Reddit closed
+  anonymous RSS and reader access in November 2026, so the desk reads the
+  subreddit and its threads through the Arctic Shift archive
+  (`arctic-shift.photon-reddit.com`) with its own eight-second pacing. Nothing
+  needs to be installed for that. A local Redlib remains supported for older
+  records and other readers, and the service scripts below still work; install
+  or repair it with `ops/redlib.ps1 setup`; check it with
   `ops/redlib.ps1 status`; stop it with `ops/redlib.ps1 stop`. It is stopped
   through the pid file the installation wrote, never by image name. Set
   `TOWNREPORTER_REDLIB=0` in `.env` to leave it alone entirely.

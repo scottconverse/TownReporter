@@ -4,6 +4,10 @@ Current software version: **0.8.1** (released 2026-11-26). Publication state is 
 
 ## Unreleased
 
+### Desk
+
+- **The Reddit check reads through the Arctic Shift archive.** Reddit closed anonymous RSS, `.json` and reader access in November 2026. The desk's subreddit check and the scheduled scan now read up to 100 recent posts from `arctic-shift.photon-reddit.com`, score them locally, and fetch comments for the three strongest threads. Requests go one at a time, at least eight seconds apart; a 422 gets one spaced retry and a 429 waits for `X-RateLimit-Reset` or stops. Removed and deleted posts and comments are dropped before scoring or filing. Every filed tip and the result panel say the post was read from the archive and may have changed or been deleted, and comment counts are never called complete. A single thread link is read through the archive too. The desk no longer calls reddit.com or Redlib in these paths.
+
 ## 0.8.1 — 2026-11-26
 
 This release covers 2 changes after 0.8.0 (#440 and #441): 1 code change and 1 documentation change. The release guide is [docs/releases/0.8.1.md](docs/releases/0.8.1.md). The number after a change is the pull request that made it.
