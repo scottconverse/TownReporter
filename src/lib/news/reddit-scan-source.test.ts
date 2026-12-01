@@ -1,46 +1,58 @@
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import dns from "node:dns/promises";
-import { readFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { dirname, join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { setImmediate } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
 import { setFetchImplForTests } from "./fetch-url.ts";
 import { ingestUrl } from "./ingest.ts";
-import { fetchRedditSourceText, resetRedditPacing } from "./reddit.server.ts";
+import { fetchRedditSourceText } from "./reddit.server.ts";
+import { resetArcticShiftPacing } from "./arctic-shift.server.ts";
 
 /**
  * A subreddit as a *scan source*.
  *
- * `ingestUrl` is the function the daily scan calls for every accepted source
- * (desk.ts's `performScanWork` -> `deps.ingestUrl ?? ingestUrl`). It routed
- * YouTube and PrimeGov but had no reddit branch at all, so a reddit source
- * fell into the generic fetch-and-strip-tags path -- which for reddit.com
- * means the JavaScript app shell, not content. Live scan 52 lost accepted
- * source 2876 ("r/Longmont -- community tips (unverified)",
- * https://www.reddit.com/r/Longmont/) to exactly that: "Page had almost no
- * readable text".
- *
- * The fixture is the same r/longmont snapshot the scorer is calibrated
- * against, so these tests read the real feed shape rather than a toy one.
+ * `ingestUrl` is the function the daily scan calls for every accepted source.
+ * It used to read a reddit source through the subreddit's `.rss` feed and a
+ * local Redlib; both stopped answering anonymous requests in November 2026.
+ * It now reads through the Arctic Shift archive: one posts read, then comments
+ * for the strongest threads. The fixtures are invented, not recorded.
  */
 
-const here = dirname(fileURLToPath(import.meta.url));
-const FEED = readFileSync(join(here, "__fixtures__", "reddit-longmont-new.xml"), "utf8");
-
 const SUBREDDIT_URL = "https://www.reddit.com/r/Longmont/";
-const FEED_URL = "https://www.reddit.com/r/Longmont/.rss";
-
-/** What reddit.com actually answers a plain GET with: a shell and no prose. */
-const APP_SHELL =
-  '<!doctype html><html><head><title>reddit</title></head><body><div id="2x-container"></div><script src="/shell.js"></script></body></html>';
+const POSTS_URL = "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=Longmont&limit=100&sort=desc";
 
 const CIVIC_TITLE = "All left turns at CO 119 and Hover Street in Longmont will close for construction";
 
+const POSTS = JSON.stringify({
+  data: [
+    {
+      id: "aaa111",
+      title: CIVIC_TITLE,
+      permalink: "/r/Longmont/comments/aaa111/left_turns_close/",
+      author: "a_resident",
+      created_utc: 1_790_000_000,
+      score: 88,
+      num_comments: 2,
+      selftext: "The city says left turns at CO 119 and Hover Street close Monday for construction.",
+    },
+    {
+      id: "bbb222",
+      title: "[removed]",
+      permalink: "/r/Longmont/comments/bbb222/removed_post/",
+      author: "[deleted]",
+      created_utc: 1_790_000_100,
+      num_comments: 0,
+      selftext: "[removed]",
+    },
+  ],
+});
+
+const COMMENTS = JSON.stringify({
+  data: [{ author: "neighbor", score: 8, body: "The detour signs went up this morning." }],
+});
+
 const nativeSetTimeout = setTimeout;
-let monotonicOffsetMs = 0;
 
 /** Step a fake clock while letting promise/stream jobs drain between ticks. */
 async function finish<T>(work: Promise<T>): Promise<T> {
@@ -55,7 +67,7 @@ async function finish<T>(work: Promise<T>): Promise<T> {
       return { error };
     },
   );
-  for (let i = 0; i < 4000 && !settled; i++) {
+  for (let i = 0; i < 8000 && !settled; i++) {
     await setImmediate();
     mock.timers.tick(100);
   }
@@ -65,140 +77,83 @@ async function finish<T>(work: Promise<T>): Promise<T> {
   return outcome.value;
 }
 
-/**
- * One saved Redlib thread page, built for whichever thread the adapter asks
- * for, so the enrichment under test is not tied to one fixture permalink.
- */
-function redlibThreadHtml(pathname: string): string {
-  const id = /\/comments\/([a-z0-9]+)/i.exec(pathname)?.[1] ?? "abc123";
-  return `<!doctype html>
-<html><head>
-  <title>Thread - r/longmont</title>
-  <meta name="description" content="View on Redlib, an alternative private front-end to Reddit.">
-  <meta property="og:url" content="${pathname}">
-</head><body>
-  <div class="post highlighted" id="${id}">
-    <h1 class="post_title">CO 119 left turns close for construction</h1>
-    <a class="post_author">u/civic_reader</a>
-    <span class="created" title="Aug 28 2026, 12:00:00 UTC"></span>
-    <span class="post_score" title="125">125 Upvotes</span>
-    <div class="post_body"><p>The city says the left turns at CO 119 and Hover Street close Monday for construction.</p></div>
-    <div class="post_footer">93% Upvoted</div>
-  </div>
-  <span id="comment_count">1 comment</span>
-  <div class="comment" id="comment-one">
-    <a class="comment_author">u/neighbor</a>
-    <span class="comment_score" title="8">8 points</span>
-    <div class="comment_body"><p>The detour signs went up this morning.</p></div>
-  </div>
-</body></html>`;
-}
-
-describe("a subreddit is read as a scan source, not fetched as a page", () => {
+describe("a subreddit is read as a scan source from the Arctic Shift archive", () => {
   beforeEach(() => {
-    // The scan path must never reach a real Redlib in a unit test; the down
-    // case is what an unconfigured machine actually sees, and it is asserted
-    // below to stay honest rather than silent.
-    process.env.REDDIT_REDLIB_BASE_URL = "off";
-    mock.method(dns, "lookup", async () => [{ address: "151.101.1.140", family: 4 }]);
+    mock.method(dns, "lookup", async () => [{ address: "203.0.113.10", family: 4 }]);
     syncBuiltinESMExports();
     mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000 });
-    monotonicOffsetMs = 0;
-    mock.method(performance, "now", () => Date.now() + monotonicOffsetMs);
-    resetRedditPacing();
+    mock.method(performance, "now", () => Date.now());
+    resetArcticShiftPacing();
   });
   afterEach(() => {
-    delete process.env.REDDIT_REDLIB_BASE_URL;
     setFetchImplForTests(null);
-    resetRedditPacing();
+    resetArcticShiftPacing();
     mock.timers.reset();
     mock.restoreAll();
     globalThis.setTimeout = nativeSetTimeout;
     syncBuiltinESMExports();
   });
 
-  it("reads the subreddit's recent posts through its .rss feed", async () => {
+  it("reads the subreddit's recent posts through the archive, not the reddit.com page", async () => {
     const requested: string[] = [];
     setFetchImplForTests(async (url) => {
-      requested.push(url.toString());
-      if (url.toString() === FEED_URL) {
-        return new Response(FEED, { status: 200, headers: { "content-type": "application/atom+xml" } });
+      const href = url.toString();
+      requested.push(href);
+      if (href.startsWith("https://arctic-shift.photon-reddit.com/api/posts/search")) {
+        return new Response(POSTS, { status: 200, headers: { "content-type": "application/json" } });
       }
-      return new Response(APP_SHELL, { status: 200, headers: { "content-type": "text/html" } });
+      return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
     });
 
     const result = await finish(ingestUrl(SUBREDDIT_URL));
 
-    assert.ok(requested.includes(FEED_URL), `the .rss feed must be requested; asked for ${requested.join(", ")}`);
+    assert.equal(requested[0], POSTS_URL);
     assert.ok(
-      !requested.includes(SUBREDDIT_URL),
+      !requested.some((href) => href.includes("reddit.com/r/Longmont") && href.endsWith("/")),
       "the JavaScript app shell must not be fetched as if it were the source",
     );
     assert.match(result.text, new RegExp(CIVIC_TITLE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-    assert.match(result.text, /https:\/\/www\.reddit\.com\/r\/longmont\/comments\//);
-    // Tier C framing: a resident's post is a lead, never a fact.
+    assert.match(result.text, /https:\/\/www\.reddit\.com\/r\/Longmont\/comments\//);
     assert.match(result.text, /unverified/i);
     assert.match(result.text, /not a citation/i);
+    // Removed posts never reach the desk.
+    assert.doesNotMatch(result.text, /removed_post/);
   });
 
-  it("still yields the posts when local Redlib is down, and says so", async () => {
+  it("still yields the posts when the comment read fails, and says coverage is partial", async () => {
     const requested: string[] = [];
-    const transport = async (input: string | URL | Request) => {
-      const url = new URL(String(input));
-      requested.push(url.toString());
-      if (url.pathname.endsWith(".rss")) {
-        return new Response(FEED, { status: 200, headers: { "content-type": "application/atom+xml" } });
+    setFetchImplForTests(async (url) => {
+      const href = url.toString();
+      requested.push(href);
+      if (href.startsWith("https://arctic-shift.photon-reddit.com/api/posts/search")) {
+        return new Response(POSTS, { status: 200, headers: { "content-type": "application/json" } });
       }
-      // A Redlib that is configured and *not answering* — the state of this
-      // machine on 2026-09-25 (nothing was listening on 127.0.0.1:18080).
-      throw new TypeError("fetch failed: ECONNREFUSED 127.0.0.1:18080");
-    };
-    setFetchImplForTests(transport);
-
-    const result = await fetchRedditSourceText(new URL(SUBREDDIT_URL), {
-      // Named explicitly: what is under test is a Redlib that is *up and
-      // unreachable*, not one switched off by configuration, which reads
-      // differently in the coverage note.
-      baseUrl: "http://127.0.0.1:18080",
-      fetcher: transport,
-      paced: false,
+      return new Response("{}", { status: 500 });
     });
 
-    assert.ok(requested.includes(FEED_URL), `the .rss feed must be requested; asked for ${requested.join(", ")}`);
-    assert.equal(result.ok, true, result.text);
+    const result = await finish(ingestUrl(SUBREDDIT_URL));
+
+    assert.ok(requested.some((href) => href.includes("/api/comments/tree")), "comments were attempted");
     assert.match(result.text, new RegExp(CIVIC_TITLE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-    assert.match(result.text, /Redlib did not answer; RSS excerpts were used\./);
+    assert.match(result.text, /never complete/);
+    assert.match(result.text, /HTTP 500/);
   });
 
-  it("attaches the discussion when local Redlib is up", async () => {
-    const requested: string[] = [];
-    const transport = async (input: string | URL | Request) => {
-      const url = new URL(String(input));
-      requested.push(url.toString());
-      if (url.pathname === "/info.json") {
-        return Response.json({ git_commit: "a4d36e954cf1bd64f209cd8868c5a29edc81b374" });
-      }
-      if (url.pathname.endsWith(".rss")) {
-        return new Response(FEED, { status: 200, headers: { "content-type": "application/atom+xml" } });
-      }
-      return new Response(redlibThreadHtml(url.pathname), {
-        status: 200,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
-    };
-    setFetchImplForTests(transport);
-
-    const result = await fetchRedditSourceText(new URL(SUBREDDIT_URL), {
-      baseUrl: "http://127.0.0.1:18080",
-      fetcher: transport,
-      paced: false,
+  it("attaches the discussion when the archive has the comments", async () => {
+    setFetchImplForTests(async (url) => {
+      const body = url.toString().includes("/api/comments/tree") ? COMMENTS : POSTS;
+      return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
     });
 
-    assert.ok(requested.includes(FEED_URL), `the .rss feed must be requested; asked for ${requested.join(", ")}`);
+    const result = await finish(
+      fetchRedditSourceText(new URL(SUBREDDIT_URL)),
+    );
+
     assert.equal(result.ok, true, result.text);
+    assert.equal(result.extractionMethod, "arctic-shift");
     assert.match(result.text, /The detour signs went up this morning\./);
-    assert.match(result.text, /Redlib read \d+ selected discussions? in full\./);
-    // The durable citation is still the Reddit permalink, never the Redlib address.
+    assert.match(result.text, /Archive coverage/);
+    assert.match(result.text, /Read from the Arctic Shift archive, not from Reddit/);
     assert.ok(!result.text.includes("127.0.0.1:18080/r/"), "a Redlib URL must never be the citation");
   });
 });

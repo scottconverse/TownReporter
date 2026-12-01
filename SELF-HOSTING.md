@@ -1,8 +1,8 @@
 # TownReporter — how this is actually running
 
-Repository documentation version: **0.8.1**
+Repository documentation version: **0.8.2**
 
-Release baseline: **0.8.1**, released 2026-11-26 (tag `v0.8.1`). The live paper runs 0.8.1, deployed 2026-11-26 at about 6:08 PM Mountain. The two changes after 0.8.0 are PR #441 (every desk text box grows to fit its text) and PR #440 (the lead-score drawing is in `render.sh` and the diagram lists). The 0.8.1 release adds the version number and its documents on top of those changes; it reached the live paper at the 2026-11-26 deploy, which also brought the 0.8.0 changes. The release assets are `TownReporter-0.8.1-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
+Release baseline: **0.8.2**, released 2026-12-01 (tag `v0.8.2`). The live paper runs the version shown in its footer; 0.8.1 was deployed 2026-11-26 at about 6:08 PM Mountain, and 0.8.2 is planned for deployment on 2026-12-01. The one code change after 0.8.1 is PR #444: the Reddit check reads through the Arctic Shift archive instead of reddit.com or Redlib, and every post it files stays an unverified tip. A documentation change (#443) records the 0.8.1 deploy. The 0.8.2 release adds the version number and its documents on top of that change; it is planned for deployment on 2026-12-01. The release assets are `TownReporter-0.8.2-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
 
 **New installations:** use the [Windows installation guide](docs/windows-install.md), not the machine-specific scripts described below.
 
@@ -194,7 +194,7 @@ In order. With the tasks registered elevated, the first four rows start at boot;
 | -------------------------------- | -------------------------------------------- | ----------------------------- |
 | Postgres on 5433                 | the `TownReporter` task (`ops/start-townreporter.ps1`) | boot or logon, first          |
 | The paper                        | the same task, after Postgres **answers a query** | boot or logon, a few seconds later |
-| The Reddit reader (Redlib)       | the same task, detached, then the watchdog   | in the background             |
+| The Redlib reader (optional; not used by the Reddit check) | the same task, detached, then the watchdog | in the background |
 | Ollama                           | your own Startup shortcut (`Ollama.lnk`)     | logon, by Windows, not by us  |
 | The Cloudflare Tunnel            | the `TownReporter Tunnel` task               | boot or logon                 |
 | Whatever has stopped since       | the `TownReporter Watchdog` task             | every 5 minutes               |
@@ -217,10 +217,13 @@ paper — and the watchdog, after a three-minute grace, acts on that by running
 the `\TownReporter` task itself. It runs that one registered task, never a
 second copy of the start script.
 
-- **Redlib** is the only way the desk reads a Reddit thread in full — post
-  body, scores, replies. Without it the desk reads the subreddit through
-  Reddit's `.rss` and says so in the source text rather than pretending it read
-  the thread. Install or repair it with `ops/redlib.ps1 setup`; check it with
+- **Redlib is no longer required by the Reddit check.** Reddit closed
+  anonymous RSS and reader access in November 2026, so the desk reads the
+  subreddit and its threads through the Arctic Shift archive
+  (`arctic-shift.photon-reddit.com`) with its own eight-second pacing. Nothing
+  needs to be installed for that. A local Redlib remains supported for older
+  records and other readers, and the service scripts below still work; install
+  or repair it with `ops/redlib.ps1 setup`; check it with
   `ops/redlib.ps1 status`; stop it with `ops/redlib.ps1 stop`. It is stopped
   through the pid file the installation wrote, never by image name. Set
   `TOWNREPORTER_REDLIB=0` in `.env` to leave it alone entirely.

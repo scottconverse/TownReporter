@@ -3344,6 +3344,11 @@ ${opts.section?"File useful, evidence-backed resident developments relevant to t
 export function redditFeedLabel(url: string, sub: string): string {
   try {
     const u = new URL(url);
+    if (u.hostname === "arctic-shift.photon-reddit.com") {
+      if (u.pathname.startsWith("/api/comments/tree")) return `r/${sub} · thread comments`;
+      if (u.pathname.startsWith("/api/posts/ids")) return `r/${sub} · post`;
+      return `r/${sub} · recent posts`;
+    }
     if (/\/search\.rss$/.test(u.pathname)) {
       const q = (u.searchParams.get("q") ?? "").replace(/\+/g, " ");
       let decoded = q;
@@ -3359,6 +3364,25 @@ export function redditFeedLabel(url: string, sub: string): string {
   } catch {
     return `r/${sub}`;
   }
+}
+
+/**
+ * The note under the Reddit check button.
+ *
+ * Three different situations used to read as one "add a subreddit URL"
+ * sentence: no source at all, a source that could not be read, and a source
+ * the editor had deliberately paused. They say what is true now.
+ */
+export function redditSourceNote(state: {
+  error: boolean;
+  subreddit: string | null;
+  pausedSubreddit: string | null;
+}): string {
+  if (state.error) return "Could not read the configured Reddit source.";
+  if (state.pausedSubreddit) {
+    return `The r/${state.pausedSubreddit} source is paused in Sources, so the Reddit check is off.`;
+  }
+  return "Reddit check needs one unambiguous subreddit URL in Sources; no subreddit is guessed from the town name.";
 }
 
 /** Status text for one feed's read attempt, for the "What was read" list. */

@@ -75,7 +75,7 @@ const darkStub = stub(`
 `);
 const copyStub = stub(`
   export const DIG_STOP_ACK = "Stop requested.";
-  export { blockedDigBannerText, darkKeepControl } from ${JSON.stringify(new URL("../src/lib/news/desk-copy.ts", import.meta.url).href)}; export const editorError = (v) => /invalid byte sequence for encoding UTF8:\\s*0x00/i.test(String(v ?? "")) ? "Could not read one record (bad text in the file)" : String(v ?? ""); export const editorPauseReason = (v) => v ? (/invalid byte sequence for encoding UTF8:\\s*0x00/i.test(String(v)) ? "Could not read one record (bad text in the file)" : String(v)) : null; export const editorPauseIsPageFailure = () => false;
+  export { blockedDigBannerText, darkKeepControl, redditSourceNote } from ${JSON.stringify(new URL("../src/lib/news/desk-copy.ts", import.meta.url).href)}; export const editorError = (v) => /invalid byte sequence for encoding UTF8:\\s*0x00/i.test(String(v ?? "")) ? "Could not read one record (bad text in the file)" : String(v ?? ""); export const editorPauseReason = (v) => v ? (/invalid byte sequence for encoding UTF8:\\s*0x00/i.test(String(v)) ? "Could not read one record (bad text in the file)" : String(v)) : null; export const editorPauseIsPageFailure = () => false;
   export const editorKindLabel = () => "Record"; export const elapsedLabel = () => ""; export const excerptForEditor = (v) => String(v ?? "");
   export const headlineFromUrl = () => ""; export const humanFrontierLabel = (v) => String(v ?? "");
   export const darkJobActive = () => false; export const observedDarkJobFinished = () => false;
@@ -152,6 +152,10 @@ const imports = {
   // `dom-harness`'s `import.meta.resolve` supplies -- so the tests exercise the
   // same validation the page runs rather than a second copy of it.
   "@/lib/news/reddit-desk-posts": await moduleUrl("src/lib/news/reddit-desk-posts.ts"),
+  // The Arctic Shift reader (Nov 2026): the page shows the archive credit
+  // `reddit.ts` owns, so the real module runs rather than a second copy of
+  // the text a test would then be asserting against itself.
+  "@/lib/news/reddit": await moduleUrl("src/lib/news/reddit.ts"),
   "@/components/dialogs/editor-dialogs": nullComponents,
   "@/components/page-watch-panel": nullComponents,
   "@/components/dialog": nullComponents,

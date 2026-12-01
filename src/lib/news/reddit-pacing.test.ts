@@ -6,15 +6,56 @@ import { performance } from "node:perf_hooks";
 import { setImmediate } from "node:timers/promises";
 import { setFetchImplForTests } from "./fetch-url.ts";
 import { fetchRedditDocument, resetRedditPacing, sweepRedditFeeds } from "./reddit.server.ts";
+import { resetArcticShiftPacing } from "./arctic-shift.server.ts";
 
 const THREAD = "https://www.reddit.com/r/longmont/comments/abc123/budget/";
 const RSS = `${THREAD}.rss`;
 const XML = `<feed><entry><title>Longmont budget</title><link href="${THREAD}"/><content>The city budget includes funding for streets and public libraries.</content></entry></feed>`;
+const LISTING = "https://www.reddit.com/r/longmont/new";
+
+/**
+ * Thread documents are read through the Arctic Shift archive now, not through
+ * the thread's `.rss` feed, so a thread read is two archive requests: the post,
+ * then its comments. The Reddit queue still paces everything Reddit-shaped.
+ */
+const ARCHIVE_POSTS_IDS = "https://arctic-shift.photon-reddit.com/api/posts/ids?ids=t3_abc123";
+const ARCHIVE_COMMENTS = "https://arctic-shift.photon-reddit.com/api/comments/tree?link_id=abc123&limit=9999";
+
+const ARCHIVE_POST_BODY = JSON.stringify({
+  data: [
+    {
+      id: "abc123",
+      name: "t3_abc123",
+      title: "Longmont budget",
+      permalink: "/r/longmont/comments/abc123/budget/",
+      author: "a_resident",
+      created_utc: 1_790_000_000,
+      score: 12,
+      num_comments: 1,
+      selftext: "The city budget includes funding for streets and public libraries.",
+    },
+  ],
+});
+const ARCHIVE_COMMENTS_BODY = JSON.stringify({
+  data: [{ author: "neighbor", score: 3, body: "The detour signs went up this morning." }],
+});
+
+function archiveBody(url: string): string | null {
+  if (url.startsWith("https://arctic-shift.photon-reddit.com/api/posts/ids")) return ARCHIVE_POST_BODY;
+  if (url.includes("/api/comments/tree")) return ARCHIVE_COMMENTS_BODY;
+  return null;
+}
+
+function archiveResponse(url: string): Response | null {
+  const body = archiveBody(url);
+  return body === null ? null : new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+}
+
 const nativeSetTimeout = setTimeout;
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 let monotonicOffsetMs = 0;
 
-// The transport AND DNS are mocked: no Reddit requests or DNS traffic.
+// The transport AND DNS are mocked: no Reddit or archive requests, no DNS traffic.
 // Step the clock while letting native promise/stream jobs drain between ticks.
 async function finish<T>(work: Promise<T>): Promise<T> {
   let settled = false;
@@ -28,7 +69,7 @@ async function finish<T>(work: Promise<T>): Promise<T> {
       return { error };
     },
   );
-  for (let i = 0; i < 4000 && !settled; i++) {
+  for (let i = 0; i < 8000 && !settled; i++) {
     await setImmediate();
     mock.timers.tick(100);
   }
@@ -46,10 +87,12 @@ describe("TR-001 shared Reddit request queue", () => {
     monotonicOffsetMs = 0;
     mock.method(performance, "now", () => Date.now() + monotonicOffsetMs);
     resetRedditPacing();
+    resetArcticShiftPacing();
   });
   afterEach(() => {
     setFetchImplForTests(null);
     resetRedditPacing();
+    resetArcticShiftPacing();
     mock.timers.reset();
     mock.restoreAll();
     globalThis.setTimeout = nativeSetTimeout;
@@ -62,29 +105,33 @@ describe("TR-001 shared Reddit request queue", () => {
     let active = 0;
     let maxActive = 0;
     setFetchImplForTests(async (url) => {
-      urls.push(url.toString());
+      const href = url.toString();
+      urls.push(href);
       starts.push(Date.now());
       active++;
       maxActive = Math.max(maxActive, active);
       await pause(headerMs);
-      let cancelled = false;
+      const status = statuses[starts.length - 1] ?? 200;
+      if (status !== 200) {
+        active--;
+        return new Response(null, { status });
+      }
       const body = new ReadableStream<Uint8Array>({
         async start(controller) {
           await pause(bodyMs);
-          if (cancelled) return;
-          controller.enqueue(new TextEncoder().encode(XML));
+          controller.enqueue(new TextEncoder().encode(archiveBody(href) ?? XML));
           controller.close();
           active--;
         },
         cancel() {
-          cancelled = true;
           active--;
         },
       });
-      return new Response(body, { status: statuses.shift() ?? 200 });
+      return new Response(body, { status });
     });
     return { starts, urls, maxActive: () => maxActive };
   }
+
   function spaced(starts: number[], minimum = 8000) {
     for (let i = 1; i < starts.length; i++) {
       assert.ok(
@@ -94,22 +141,23 @@ describe("TR-001 shared Reddit request queue", () => {
     }
   }
 
-  it("spaces three concurrent document callers by >=8000ms and never overlaps", async () => {
+  it("spaces thread reads by >=8000ms and never overlaps them", async () => {
     const observed = transport();
     const docs = await finish(
       Promise.all(Array.from({ length: 3 }, () => fetchRedditDocument(new URL(THREAD)))),
     );
-    assert.ok(docs.every((doc) => doc.ok));
-    assert.equal(observed.starts.length, 3);
+    assert.ok(docs.every((doc) => doc.ok), JSON.stringify(docs.map((d) => d.text)));
+    assert.equal(observed.starts.length, 6, "each thread is a post read plus a comments read");
     spaced(observed.starts);
     assert.equal(observed.maxActive(), 1);
+    assert.ok(docs[0]!.text.includes("The detour signs went up this morning."), JSON.stringify(docs[0]!.text));
   });
 
   it("does not send early when the wall clock jumps ahead", async () => {
     const starts: number[] = [];
-    setFetchImplForTests(async () => {
+    setFetchImplForTests(async (url) => {
       starts.push(performance.now());
-      return new Response(XML);
+      return archiveResponse(url.toString()) ?? new Response(XML);
     });
     const work = Promise.all([
       fetchRedditDocument(new URL(THREAD)),
@@ -176,16 +224,15 @@ describe("TR-001 shared Reddit request queue", () => {
     spaced(observed.starts);
   });
 
-  it("shares the queue across sweep, thread RSS and a user-page RSS fetch", async () => {
+  it("paces listing reads on the shared Reddit queue", async () => {
     const observed = transport();
     await finish(
       Promise.all([
         sweepRedditFeeds(["https://www.reddit.com/r/longmont/new/.rss"]),
-        fetchRedditDocument(new URL(THREAD)),
         fetchRedditDocument(new URL("https://www.reddit.com/user/resident")),
       ]),
     );
-    assert.equal(observed.starts.length, 3);
+    assert.equal(observed.starts.length, 2);
     assert.ok(observed.urls.includes("https://www.reddit.com/user/resident/.rss"));
     spaced(observed.starts);
     assert.equal(observed.maxActive(), 1);
@@ -195,7 +242,7 @@ describe("TR-001 shared Reddit request queue", () => {
     const observed = transport();
     await finish(
       Promise.all([
-        fetchRedditDocument(new URL(THREAD)),
+        fetchRedditDocument(new URL("https://www.reddit.com/user/resident")),
         fetchRedditDocument(new URL("https://www.reddit.com/r/longmont/wiki/rules")),
       ]),
     );
@@ -221,7 +268,7 @@ describe("TR-001 shared Reddit request queue", () => {
   it("applies a 429 cooldown to already queued callers and keeps the slower pace", async () => {
     const observed = transport(150, 0, [429, 200, 200]);
     const docs = await finish(
-      Promise.all(Array.from({ length: 3 }, () => fetchRedditDocument(new URL(THREAD)))),
+      Promise.all(Array.from({ length: 3 }, () => fetchRedditDocument(new URL(LISTING)))),
     );
     assert.equal(docs[0]!.status, 429);
     assert.ok(
@@ -248,7 +295,7 @@ describe("TR-001 shared Reddit request queue", () => {
       return new Response(XML);
     });
     const docs = await finish(
-      Promise.all(Array.from({ length: 3 }, () => fetchRedditDocument(new URL(THREAD)))),
+      Promise.all(Array.from({ length: 3 }, () => fetchRedditDocument(new URL(LISTING)))),
     );
     assert.deepEqual(
       docs.map((doc) => doc.ok),
@@ -263,112 +310,91 @@ describe("TR-001 shared Reddit request queue", () => {
     assert.equal(sweep.incomplete, true);
     assert.equal(sweep.log.length, 3);
     assert.match(sweep.reason!, /3 times/);
-    await finish(fetchRedditDocument(new URL(THREAD)));
+    await finish(fetchRedditDocument(new URL("https://www.reddit.com/user/resident")));
     spaced(observed.starts, 60150);
   });
 
-  it("resolves redd.it to the canonical thread RSS and paces each redirect hop", async () => {
+  it("reads a redd.it short link by its path id, contacting no Reddit host", async () => {
     const urls: string[] = [];
     const starts: number[] = [];
     setFetchImplForTests(async (url) => {
       urls.push(url.toString());
       starts.push(Date.now());
-      if (url.hostname === "redd.it")
-        return new Response(null, { status: 302, headers: { location: THREAD } });
-      return new Response(XML);
+      return archiveResponse(url.toString()) ?? new Response("not archive", { status: 500 });
     });
     const doc = await finish(fetchRedditDocument(new URL("https://redd.it/abc123")));
-    assert.equal(doc.ok, true);
-    assert.equal(doc.extractionMethod, "reddit-rss");
-    assert.deepEqual(urls, ["https://redd.it/abc123", RSS]);
+    assert.equal(doc.ok, true, doc.text);
+    assert.equal(doc.extractionMethod, "arctic-shift");
+    assert.deepEqual(urls, [ARCHIVE_POSTS_IDS, ARCHIVE_COMMENTS]);
     assert.ok(doc.redirectChain.includes(THREAD));
-    spaced(starts);
+    // The archive's own queue paces its two reads 8s apart.
+    assert.ok(starts[1]! - starts[0]! >= 8_000);
   });
 
-  for (const canonical of [`${THREAD}#comments`, `${RSS}?context=3#comments`]) {
-    it(`normalizes canonical short-link RSS routing: ${canonical}`, async () => {
-      const calls: string[] = [];
-      setFetchImplForTests(async (url) => {
-        calls.push(url.toString());
-        if (url.hostname === "redd.it")
-          return new Response(null, { status: 302, headers: { location: canonical } });
-        return new Response(XML);
-      });
-      const doc = await finish(fetchRedditDocument(new URL("https://redd.it/abc123")));
-      assert.equal(doc.ok, true);
-      assert.deepEqual(calls, ["https://redd.it/abc123", RSS]);
-    });
-  }
-
-  it("paces redirects from an RSS request too", async () => {
+  it("paces redirects from a listing request too", async () => {
     const starts: number[] = [];
     setFetchImplForTests(async () => {
       starts.push(Date.now());
       return starts.length === 1
         ? new Response(null, {
             status: 302,
-            headers: { location: "https://old.reddit.com/r/longmont/comments/abc123/budget/.rss" },
+            headers: { location: "https://old.reddit.com/r/longmont/new/.rss" },
           })
         : new Response(XML);
     });
-    const doc = await finish(fetchRedditDocument(new URL(THREAD)));
+    const doc = await finish(fetchRedditDocument(new URL(LISTING)));
     assert.equal(doc.ok, true);
     assert.equal(starts.length, 2);
     spaced(starts);
   });
 
-  for (const destination of [
-    "http://127.0.0.1/private",
-    "https://example.com/",
-    "https://reddit.com.evil.example/",
-    "ftp://www.reddit.com/file",
-  ]) {
-    it(`rejects unsafe or non-Reddit short-link redirect: ${destination}`, async () => {
-      let calls = 0;
-      setFetchImplForTests(async () => {
-        calls++;
-        return new Response(null, { status: 302, headers: { location: destination } });
-      });
-      const doc = await finish(fetchRedditDocument(new URL("https://redd.it/abc123")));
-      assert.equal(doc.ok, false);
-      assert.equal(calls, 1, "must reject before sending to redirect destination");
+  it("returns an honest cannot-read result for an unknown redd.it path shape", async () => {
+    let calls = 0;
+    setFetchImplForTests(async () => {
+      calls++;
+      return new Response("{}");
     });
-  }
+    const doc = await finish(fetchRedditDocument(new URL("https://redd.it/r/longmont")));
+    assert.equal(doc.ok, false);
+    assert.match(doc.text, /permalink/i);
+    assert.equal(calls, 0, "an unreadable shape sends nothing");
+  });
 
-  it("rejects Reddit DNS resolving privately before the transport sends", async () => {
+  it("rejects an archive host resolving privately before the transport sends", async () => {
     mock.restoreAll();
     mock.method(dns, "lookup", async () => [{ address: "127.0.0.1", family: 4 }]);
     syncBuiltinESMExports();
     let calls = 0;
     setFetchImplForTests(async () => {
       calls++;
-      return new Response(XML);
+      return new Response(ARCHIVE_POST_BODY);
     });
     const doc = await finish(fetchRedditDocument(new URL(THREAD)));
     assert.equal(doc.ok, false);
-    assert.match(doc.text, /not fetchable/);
-    assert.equal(calls, 0);
+    assert.match(doc.text, /did not answer/);
+    assert.equal(calls, 0, "the DNS guard must refuse before the transport sends");
   });
 
-  it("limits a chain of distinct Reddit redirects to five sends", async () => {
-    let calls = 0;
-    setFetchImplForTests(async () => {
-      calls++;
-      return new Response(null, {
-        status: 302,
-        headers: { location: `https://redd.it/hop${calls}` },
-      });
+  it("contacts no Reddit host for a redd.it link whose post the archive lacks", async () => {
+    const urls: string[] = [];
+    setFetchImplForTests(async (url) => {
+      urls.push(url.toString());
+      return new Response(JSON.stringify({ data: [] }), { status: 200 });
     });
     const doc = await finish(fetchRedditDocument(new URL("https://redd.it/abc123")));
     assert.equal(doc.ok, false);
-    assert.match(doc.text, /Too many Reddit redirects/);
-    assert.equal(calls, 5);
+    assert.equal(urls.length, 1, "only the archive post lookup, then it stops");
+    const hitRedditHost = (u: string) => {
+      const h = new URL(u).hostname;
+      return h === "redd.it" || h === "reddit.com" || h.endsWith(".reddit.com");
+    };
+    assert.equal(urls.some(hitRedditHost), false);
   });
 
   it("caps repeated 429 slowdown at sixty seconds", async () => {
     const observed = transport(150, 0, [429, 429, 429, 429, 200, 200]);
     await finish(
-      Promise.all(Array.from({ length: 6 }, () => fetchRedditDocument(new URL(THREAD)))),
+      Promise.all(Array.from({ length: 6 }, () => fetchRedditDocument(new URL(LISTING)))),
     );
     assert.equal(observed.starts.length, 6);
     spaced(observed.starts, 60000);
@@ -376,20 +402,6 @@ describe("TR-001 shared Reddit request queue", () => {
       observed.starts[5]! - observed.starts[4]! < 61000,
       "pace must stop doubling at sixty seconds",
     );
-  });
-
-  it("bounds short-link loops and rejects a non-thread destination", async () => {
-    let calls = 0;
-    setFetchImplForTests(async () => {
-      calls++;
-      return new Response(null, { status: 302, headers: { location: "https://redd.it/abc123" } });
-    });
-    const loop = await finish(fetchRedditDocument(new URL("https://redd.it/abc123")));
-    assert.equal(loop.ok, false);
-    assert.ok(calls <= 5);
-    setFetchImplForTests(async () => new Response("not a canonical thread"));
-    const missing = await finish(fetchRedditDocument(new URL("https://redd.it/abc123")));
-    assert.equal(missing.ok, false);
   });
 
   const LISTING_XML =
@@ -466,9 +478,7 @@ describe("TR-001 shared Reddit request queue", () => {
       calls.push(url.toString());
       return new Response(
         "<html><title>wiki</title><body>rules go here, long enough text</body></html>",
-        {
-          status: 200,
-        },
+        { status: 200 },
       );
     });
     const doc = await finish(
@@ -480,7 +490,7 @@ describe("TR-001 shared Reddit request queue", () => {
 
   it("turns a listing feed's posts into readable document text", async () => {
     setFetchImplForTests(async () => new Response(LISTING_XML, { status: 200 }));
-    const doc = await finish(fetchRedditDocument(new URL("https://www.reddit.com/r/longmont/new")));
+    const doc = await finish(fetchRedditDocument(new URL(LISTING)));
     assert.equal(doc.ok, true);
     assert.equal(doc.extractionMethod, "reddit-rss");
     assert.match(doc.text, /Water main break on Main St/);
@@ -497,6 +507,7 @@ it("TR-001 real-clock three-caller transport regression", async (t) => {
   mock.method(dns, "lookup", async () => [{ address: "151.101.1.140", family: 4 }]);
   syncBuiltinESMExports();
   resetRedditPacing();
+  resetArcticShiftPacing();
   const wallStarts: number[] = [];
   const elapsedStarts: number[] = [];
   let active = 0;
@@ -512,7 +523,7 @@ it("TR-001 real-clock three-caller transport regression", async (t) => {
   });
   try {
     const docs = await Promise.all(
-      Array.from({ length: 3 }, () => fetchRedditDocument(new URL(THREAD))),
+      Array.from({ length: 3 }, () => fetchRedditDocument(new URL(LISTING))),
     );
     assert.ok(docs.every((doc) => doc.ok));
     const wallOffsets = wallStarts.map((value) => value - wallStarts[0]!);
@@ -531,6 +542,7 @@ it("TR-001 real-clock three-caller transport regression", async (t) => {
   } finally {
     setFetchImplForTests(null);
     resetRedditPacing();
+    resetArcticShiftPacing();
     mock.restoreAll();
     syncBuiltinESMExports();
   }

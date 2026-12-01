@@ -1,6 +1,7 @@
 import { challengeInvestigation, retryDarkRound } from "@/components/scoped-actions";
 import type { ReactNode } from "react";
 import { darkScreenData, darkScreenText, darkStoredDates } from "@/lib/news/dark-screen-copy";
+import { ARCTIC_SHIFT_ATTRIBUTION } from "@/lib/news/reddit";
 import { darkFilePickIsFinal, darkFileToOpen, fullFileQuestion } from "@/lib/news/dark-rail";
 import { darkDecidePanelChoice } from "@/lib/news/dark-closed-file";
 import { darkInvestigationPollMs, darkJobStepLine, darkRestartNoteVisible } from "@/lib/news/dark-card-behavior";
@@ -49,6 +50,7 @@ import {
   redditFeedStatusLabel,
   redditPostStateLabel,
   redditResultHeadline,
+  redditSourceNote,
   sentenceCase,
   stalledRunCopy,
   worthItemOnDeskReason,
@@ -736,9 +738,8 @@ function DarkPage() {
    * Read the town's subreddit for tips.
    *
    * Its own button rather than part of the scan, because it spends a budget
-   * that is not ours: Reddit allows about ten requests a minute per address,
-   * shared with everything else on this machine, so this runs when an editor
-   * asks and not on a timer.
+   * that is not ours: the Arctic Shift archive asks callers to stay inside
+   * its rate limit, so this runs when an editor asks and not on a timer.
    */
   // SG1 / Option A: every press on this screen that starts a Dark Desk run.
   const paperGate = usePaperSetupGate("start a Dark Desk run");
@@ -749,8 +750,8 @@ function DarkPage() {
     },
     onSuccess: (res) => {
       if (!res?.ok) {
-        showNotice("Reddit did not answer. Try again in a few minutes.");
-        setRedditAnnounce("Reddit did not answer.");
+        showNotice("The Arctic Shift archive did not answer. Try again in a few minutes.");
+        setRedditAnnounce("The Arctic Shift archive did not answer.");
         return;
       }
       const parts: string[] = [];
@@ -771,7 +772,7 @@ function DarkPage() {
       invalidate();
     },
     onError: (err) => {
-      const msg = editorError(err instanceof Error ? err.message : "") || "Reddit did not answer.";
+      const msg = editorError(err instanceof Error ? err.message : "") || "The Arctic Shift archive did not answer.";
       showNotice(msg);
       setRedditAnnounce(msg);
     },
@@ -914,7 +915,7 @@ function DarkPage() {
     if (!reddit.isPending) return;
     redditStartRef.current = Date.now();
     setRedditElapsed(0);
-    setRedditAnnounce(`Reading ${redditLabel}. Four feeds, paced about a minute.`);
+    setRedditAnnounce(`Reading ${redditLabel} from the Arctic Shift archive, paced eight seconds apart.`);
     const id = setInterval(() => {
       if (redditStartRef.current != null) {
         setRedditElapsed(Math.floor((Date.now() - redditStartRef.current) / 1000));
@@ -1255,8 +1256,8 @@ function DarkPage() {
                 <div className="reddit-progress">
                   <p className="worth-t">Reading {redditLabel}</p>
                   <p className="reddit-sub">
-                    Four feeds, then up to three full-thread reads through Redlib. Every Reddit
-                    request stays 8 seconds apart. Usually about a minute.
+                    One read of up to 100 recent posts from the Arctic Shift archive, then comments
+                    for up to three strongest threads. Every archive request stays 8 seconds apart.
                   </p>
                   <div className="busy-rule" aria-hidden />
                   <p className="reddit-elapsed" aria-hidden>
@@ -1344,9 +1345,11 @@ function DarkPage() {
             </div>
             {!tipSubreddit.isPending && !tipSubreddit.data?.subreddit ? (
               <p className="note" role={tipSubreddit.isError ? "alert" : "status"}>
-                {tipSubreddit.isError
-                  ? "Could not read the configured Reddit source."
-                  : "Reddit check needs one unambiguous subreddit URL in Sources; no subreddit is guessed from the town name."}{" "}
+                {redditSourceNote({
+                  error: tipSubreddit.isError,
+                  subreddit: tipSubreddit.data?.subreddit ?? null,
+                  pausedSubreddit: tipSubreddit.data?.pausedSubreddit ?? null,
+                })}{" "}
                 <Link to="/desk/sources" className="inline-link">
                   Review Sources
                 </Link>
@@ -1631,8 +1634,12 @@ function RedditTipRows({
               </a>
               <span className="np-meta block">{p.updated ? `Posted ${p.updated.slice(0, 10)}` : "Posted date unknown"}{p.author ? ` · ${p.author}` : ""}{!p.autoFileEligible ? " · older/undated — manual file only" : ""}</span>
               <span className="np-meta block">
-                {p.sourceAdapter === "redlib-html" ? "Thread page read via Redlib" : "RSS excerpt read"}
-                {p.redditScore !== null && p.redditScore !== undefined ? ` · ${p.redditScore} Reddit points` : ""}
+                {p.sourceAdapter === "arctic-shift"
+                  ? "Read from the Arctic Shift archive"
+                  : p.sourceAdapter === "redlib-html"
+                    ? "Thread page read via Redlib"
+                    : "RSS excerpt read"}
+                {p.redditScore !== null && p.redditScore !== undefined ? ` · ${p.redditScore} Reddit point${p.redditScore === 1 ? "" : "s"}` : ""}
                 {p.reportedCommentCount !== null && p.reportedCommentCount !== undefined ? ` · ${p.reportedCommentCount} comments reported` : ""}
                 {p.coverage === "partial" ? " · some comments were unavailable" : ""}
               </span>
@@ -1686,12 +1693,13 @@ function RedditResultPanel({
     <div className="reddit-result">
       <p className="worth-t">Reddit read finished</p>
       <p className="reddit-headline">{redditResultHeadline(result)}</p>
+      <p className="reddit-sub">{ARCTIC_SHIFT_ATTRIBUTION}</p>
       <p className="reddit-sub">Automatic filing uses dated posts from the past 30 days. Older or undated results remain available to file by hand.</p>
       <p className="reddit-sub">
         <strong>Full-thread reading:</strong> {editorError(result.enrichment.reason) || "Could not read the replies."}
       </p>
       {result.searched.length > 0 ? (
-        <p className="reddit-searched">Searched: {result.searched.join(" · ")}</p>
+        <p className="reddit-searched">Read: {result.searched.join(" · ")}</p>
       ) : null}
       <p className="sr-only" role="status" aria-live="polite">
         {announce}
@@ -1722,7 +1730,7 @@ function RedditResultPanel({
       ) : null}
       <details className="of-trail">
         <summary>
-          What was read — {result.log.length} feed{result.log.length === 1 ? "" : "s"}
+          What was read — {result.log.length} request{result.log.length === 1 ? "" : "s"}
         </summary>
         {result.log.map((entry, i) => {
           const status = redditFeedStatusLabel(entry);

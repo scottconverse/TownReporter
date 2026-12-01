@@ -8,9 +8,17 @@ import {
   isRedditUrl,
   parseRedditFeed,
   threadFeed,
+  type RedditCommentExcerpt,
   type RedditPost,
 } from "./reddit.ts";
 import { canonicalRedditThreadUrl, parseRedlibThreadHtml } from "./redlib.ts";
+import {
+  fetchArcticShiftComments,
+  fetchArcticShiftPost,
+  fetchArcticShiftPosts,
+} from "./arctic-shift.server.ts";
+import { redditShortLinkId, redditThreadId } from "./arctic-shift.ts";
+import { ARCTIC_SHIFT_ATTRIBUTION } from "./reddit.ts";
 
 /**
  * Fetching Reddit at a pace that keeps working.
@@ -124,7 +132,7 @@ export type RedditSweep = {
 };
 
 export type RedditEnrichmentReport = {
-  adapter: "redlib" | "rss-only";
+  adapter: "redlib" | "rss-only" | "arctic-shift";
   attempted: number;
   enriched: number;
   coverage: "complete" | "partial" | "unavailable";
@@ -519,32 +527,102 @@ function redditListingTitle(url: URL): string {
  * `.rss` endpoint wherever one exists, paced through the same shared queue
  * and cooldown as `sweepRedditFeeds`, shared within this process.
  *
- * A thread permalink (`/r/<sub>/comments/<id>/...`) gets its `.rss` feed
- * parsed into post title + top comment excerpts. Everything else
- * reddit-shaped that `redditFeedUrl` can map — a subreddit front page or
- * sort, a subreddit or site search, a user page — gets its own `.rss`
- * listing feed, parsed the same way, one entry per post. Only a page
- * `redditFeedUrl` returns `null` for (a wiki page, `/about`, the reddit.com
- * home page, and similar pages with no feed) falls back to
- * `old.reddit.com`, which still serves plain server-rendered HTML
- * reddit.com does not. Short links resolve through paced, guarded Reddit
- * redirects to a canonical thread before fetching its RSS.
+ * A thread permalink (`/r/<sub>/comments/<id>/...`) is read through the
+ * Arctic Shift archive (see below). Everything else reddit-shaped that
+ * `redditFeedUrl` can map — a subreddit front page or sort, a subreddit or
+ * site search, a user page — gets its own `.rss` listing feed, parsed one
+ * entry per post. Only a page `redditFeedUrl` returns `null` for (a wiki page,
+ * `/about`, the reddit.com home page, and similar pages with no feed) falls
+ * back to `old.reddit.com`, which still serves plain server-rendered HTML
+ * reddit.com does not. A redd.it short link's id is read from its path, so no
+ * Reddit host is contacted for it.
  */
+/**
+ * A single thread permalink, read through the Arctic Shift archive.
+ *
+ * Reddit's own thread `.rss` no longer answers anonymous requests, so the
+ * archive is the reader here too. A redd.it short link's id comes from its
+ * path; the post and its comments come from the archive, paced eight seconds
+ * apart. A removed, deleted or missing post returns nothing, and no comments
+ * are requested.
+ */
+async function fetchRedditThreadDocument(url: URL): Promise<RedditDocument> {
+  const redirectChain = [url.toString()];
+
+  try {
+    // No Reddit host is contacted. A redd.it link's id comes from its path; a
+    // canonical permalink carries its own. The stored permalink is the one the
+    // archive returned.
+    const thread = await readThreadThroughArchive(url.toString());
+    if (!thread.post) {
+      return {
+        ok: false,
+        status: thread.log[0]?.status ?? 0,
+        text: thread.reason,
+        title: "Reddit thread",
+        extras: [],
+        contentType: "",
+        extractionMethod: "arctic-shift",
+        redirectChain,
+      };
+    }
+    if (thread.post.url && thread.post.url !== url.toString()) {
+      redirectChain.push(thread.post.url);
+    }
+    const title = thread.post.title || "Reddit thread";
+    const author = thread.post.author ? `${thread.post.author}: ` : "";
+    const body = (thread.post.fullText || thread.post.excerpt || "").trim();
+    const comments = thread.comments
+      .slice(0, 40)
+      .map((comment) => `${comment.author ? `${comment.author}: ` : ""}${comment.bodyText}`)
+      .join("\n\n");
+    const text = [
+      title,
+      author ? `by ${thread.post.author}` : "",
+      body,
+      comments,
+      ARCTIC_SHIFT_ATTRIBUTION,
+    ]
+      .filter(Boolean)
+      .join("\n\n")
+      .trim();
+    return {
+      ok: text.length >= 40,
+      status: thread.log[0]?.status ?? 200,
+      text,
+      title,
+      extras: [],
+      contentType: "text/plain",
+      extractionMethod: "arctic-shift",
+      redirectChain,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      text: err instanceof Error ? err.message : "network error",
+      title: "Reddit thread",
+      extras: [],
+      contentType: "",
+      extractionMethod: "arctic-shift",
+      redirectChain,
+    };
+  }
+}
+
 export async function fetchRedditDocument(url: URL): Promise<RedditDocument> {
-  const isShortLink = url.hostname === "redd.it";
-  const isThread = isShortLink || isRedditThreadUrl(url);
-  const listingFeedUrl = isShortLink || isThread ? null : redditFeedUrl(url);
-  const isFeed = isThread || listingFeedUrl !== null;
-  const fetchUrl = isShortLink
-    ? url.toString()
-    : isThread
-      ? threadFeed(url.toString())
-      : (listingFeedUrl ?? oldRedditUrl(url));
+  if (url.hostname === "redd.it" || isRedditThreadUrl(url)) {
+    return fetchRedditThreadDocument(url);
+  }
+
+  const listingFeedUrl = redditFeedUrl(url);
+  const isFeed = listingFeedUrl !== null;
+  const fetchUrl = listingFeedUrl ?? oldRedditUrl(url);
   const redirectChain = [url.toString()];
 
   let res: Response;
   try {
-    res = await pacedRedditGet(fetchUrl, redirectChain, isShortLink);
+    res = await pacedRedditGet(fetchUrl, redirectChain);
   } catch (err) {
     return {
       ok: false,
@@ -580,32 +658,6 @@ export async function fetchRedditDocument(url: URL): Promise<RedditDocument> {
       extras: [],
       contentType: "",
       extractionMethod: isFeed ? "reddit-rss" : "reddit-old",
-      redirectChain,
-    };
-  }
-
-  if (isThread) {
-    const xml = await res.text();
-    const posts = parseRedditFeed(xml);
-    // The thread's own .rss lists the submission plus its comments as
-    // entries, newest/most-relevant first; the submission itself is not
-    // reliably entry 0 across Reddit's feed shapes, so build the text from
-    // every entry rather than assuming an order.
-    const title = posts[0]?.title || url.pathname.split("/").filter(Boolean).pop() || "Reddit thread";
-    const body = posts
-      .slice(0, 40)
-      .map((p) => `${p.author ? `${p.author}: ` : ""}${p.excerpt || p.title}`)
-      .filter(Boolean)
-      .join("\n\n");
-    const text = `${title}\n\n${body}`.trim();
-    return {
-      ok: text.length >= 40,
-      status: res.status,
-      text,
-      title,
-      extras: [],
-      contentType: "text/plain",
-      extractionMethod: "reddit-rss",
       redirectChain,
     };
   }
@@ -657,7 +709,7 @@ export type RedditSourceText = {
   status: number;
   title: string;
   text: string;
-  extractionMethod: "reddit-rss" | "reddit-thread-rss";
+  extractionMethod: "reddit-rss" | "reddit-thread-rss" | "arctic-shift";
 };
 
 /** How many posts a subreddit source hands the scan, and how much of each. */
@@ -699,78 +751,68 @@ const SOURCE_CONTRACT =
  * Everything goes through `pacedRedditGet`: same eight-second gap, sequential,
  * same shared cooldown as the sweep.
  */
-export async function fetchRedditSourceText(
-  url: URL,
-  options: RedlibEnrichmentOptions = {},
-): Promise<RedditSourceText> {
-  const isThreadSource = url.hostname === "redd.it" || isRedditThreadUrl(url);
-  const extractionMethod = isThreadSource ? ("reddit-thread-rss" as const) : ("reddit-rss" as const);
-  const feedUrl = url.hostname === "redd.it" ? url.toString() : redditFeedUrl(url);
-  if (!feedUrl) {
+/** `/r/<sub>[/...]` → the subreddit name, or null. */
+export function subredditFromRedditUrl(url: URL): string | null {
+  const m = /^\/r\/([A-Za-z0-9_]{2,21})(?:\/|$)/.exec(url.pathname);
+  return m ? m[1]! : null;
+}
+
+export type ArcticShiftSubredditRead = {
+  posts: RedditPost[];
+  report: RedditEnrichmentReport;
+  log: RedditFetchLog[];
+  incomplete: boolean;
+  reason?: string;
+};
+
+/**
+ * One archive read of a subreddit, then comments for the strongest threads.
+ *
+ * This replaces the old four-feed RSS sweep plus Redlib enrichment: the feeds
+ * and Redlib no longer answer anonymous requests. One posts read returns up to
+ * 100 recent posts, the desk's own `civicScore` orders them locally, and only
+ * the strongest `maxThreads` get a second request for their comments. Removed
+ * and deleted items are dropped by the parser before they reach the scorer.
+ *
+ * Coverage is always partial: the archive's comment count can be stale, and a
+ * thread may have changed since it was archived.
+ */
+export async function readSubredditThroughArchive(
+  sub: string,
+  maxThreads = 3,
+): Promise<ArcticShiftSubredditRead> {
+  const postsRead = await fetchArcticShiftPosts(sub);
+  const log: RedditFetchLog[] = [
+    {
+      url: `https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=${encodeURIComponent(sub)}`,
+      ok: postsRead.report.ok,
+      status: postsRead.report.status,
+      posts: postsRead.posts.length,
+      ...(postsRead.report.reason ? { note: postsRead.report.reason.slice(0, 200) } : {}),
+    },
+  ];
+  const dropped = postsRead.report.skipped;
+  const droppedNote = dropped > 0 ? ` ${dropped} removed, deleted or malformed item${dropped === 1 ? "" : "s"} were dropped.` : "";
+
+  if (!postsRead.report.ok) {
     return {
-      ok: false,
-      status: 0,
-      title: redditListingTitle(url),
-      text:
-        "This Reddit page has no feed to read (a wiki page, an /about page, the reddit.com home page). " +
-        "Point the source at a subreddit, a subreddit listing, or a thread permalink.",
-      extractionMethod,
+      posts: [],
+      log,
+      incomplete: true,
+      reason: postsRead.report.reason,
+      report: {
+        adapter: "arctic-shift",
+        attempted: 0,
+        enriched: 0,
+        coverage: "unavailable",
+        reason: postsRead.report.reason,
+        version: null,
+        instance: "arctic-shift",
+      },
     };
   }
 
-  const redirectChain = [url.toString()];
-  let res: Response;
-  try {
-    res = await pacedRedditGet(feedUrl, redirectChain, url.hostname === "redd.it");
-  } catch (err) {
-    return {
-      ok: false,
-      status: 0,
-      title: redditListingTitle(url),
-      text: err instanceof Error ? err.message : "network error",
-      extractionMethod,
-    };
-  }
-  if (res.status === 429) {
-    return {
-      ok: false,
-      status: 429,
-      title: "Too many requests",
-      text: "Reddit rate-limited this machine. No posts were captured — try again in a few minutes.",
-      extractionMethod,
-    };
-  }
-  if (!res.ok) {
-    return {
-      ok: false,
-      status: res.status,
-      title: redditListingTitle(url),
-      text: `Reddit returned HTTP ${res.status}. No posts were captured.`,
-      extractionMethod,
-    };
-  }
-
-  const entries = parseRedditFeed(await res.text());
-  if (!entries.length) {
-    return {
-      ok: false,
-      status: res.status,
-      title: redditListingTitle(url),
-      text: "Reddit answered with a feed that carried no posts.",
-      extractionMethod,
-    };
-  }
-
-  /*
-    Best leads first, not newest first.
-
-    The scorer is the desk's own judgement about what a resident wrote that has
-    a record behind it (see reddit.ts's calibration notes), and the scan has a
-    handful of thousand characters for this source. "Best pizza in town?" is
-    real community life but it is not a lead, and at 25 entries the newest-first
-    listing buries the road closure under the small talk.
-  */
-  const ordered = entries
+  const ordered = postsRead.posts
     .map((post) => ({ post, score: civicScore(post) }))
     .sort(
       (a, b) =>
@@ -778,31 +820,269 @@ export async function fetchRedditSourceText(
     )
     .map(({ post }) => post);
 
-  const enrichment = await enrichRedditPostsWithLocalRedlib(
-    ordered,
-    isThreadSource ? 1 : 3,
-    options,
-  );
+  let attempted = 0;
+  let enriched = 0;
+  let retrievedComments = 0;
+  let lastFailure = "";
+  let stopped = postsRead.report.stopped;
+
+  for (const post of ordered.slice(0, Math.max(0, maxThreads))) {
+    const id = redditThreadId(post.url);
+    if (!id) continue;
+    attempted += 1;
+    const commentsRead = await fetchArcticShiftComments(id);
+    log.push({
+      url: `https://arctic-shift.photon-reddit.com/api/comments/tree?link_id=${id}`,
+      ok: commentsRead.report.ok,
+      status: commentsRead.report.status,
+      posts: commentsRead.comments.length,
+      ...(commentsRead.report.reason ? { note: commentsRead.report.reason.slice(0, 200) } : {}),
+    });
+    if (commentsRead.report.stopped) {
+      // A long rate-limit answer stops the run. Do not send the next threads,
+      // and do not count them as attempted: nothing was asked of them.
+      stopped = true;
+      lastFailure = commentsRead.report.reason;
+      break;
+    }
+    if (!commentsRead.report.ok) {
+      lastFailure = commentsRead.report.reason;
+      continue;
+    }
+    // Attached in place: `posts` is the desk's own array, already ordered.
+    post.comments = commentsRead.comments;
+    post.retrievedCommentCount = commentsRead.comments.length;
+    post.coverage = "partial";
+    retrievedComments += commentsRead.comments.length;
+    enriched += 1;
+  }
+
+  const reasonBase =
+    `The Arctic Shift archive read ${postsRead.posts.length} recent posts from r/${sub}` +
+    ` and comments for ${enriched} of ${attempted} selected thread${attempted === 1 ? "" : "s"}` +
+    ` (${retrievedComments} comment${retrievedComments === 1 ? "" : "s"} retrieved).` +
+    droppedNote +
+    " Comment counts may be wrong and are never complete.";
+  const reason = stopped || (attempted > 0 && enriched < attempted)
+    ? `${reasonBase}${lastFailure ? ` ${lastFailure}` : ""}`
+    : reasonBase;
 
   return {
-    ok: true,
-    status: res.status,
-    title: redditSourceTitle(url, enrichment.posts, isThreadSource),
-    text: renderRedditSourceText(url, feedUrl, enrichment.posts, enrichment.report, isThreadSource),
-    extractionMethod,
+    posts: ordered,
+    log,
+    incomplete: stopped || (attempted > 0 && enriched < attempted),
+    ...(stopped || (attempted > 0 && enriched < attempted) ? { reason } : {}),
+    report: {
+      adapter: "arctic-shift",
+      attempted,
+      enriched,
+      coverage: enriched > 0 ? "partial" : "unavailable",
+      reason,
+      version: null,
+      instance: "arctic-shift",
+    },
   };
 }
 
-function redditSourceTitle(url: URL, posts: RedditPost[], isThreadSource: boolean): string {
-  if (!isThreadSource) return redditListingTitle(url);
-  const submission = posts.find((post) => {
-    try {
-      return isRedditSubmissionUrl(new URL(post.url));
-    } catch {
-      return false;
-    }
+export type ArcticShiftThreadRead = {
+  post: RedditPost | null;
+  comments: RedditCommentExcerpt[];
+  report: RedditEnrichmentReport;
+  log: RedditFetchLog[];
+  incomplete: boolean;
+  reason: string;
+};
+
+/**
+ * Read one thread through the archive: its post, then its comments.
+ *
+ * `permalink` is a canonical reddit.com thread link or a redd.it short link.
+ * A short link's id comes from its path, so no Reddit host is contacted.
+ *
+ * The post read comes from `/api/posts/ids`. If the archive no longer holds the
+ * post — removed, deleted, or absent — there is nothing honest to report: no
+ * post, no comments, and no comments request. Only a post the archive actually
+ * returned is read further.
+ */
+export async function readThreadThroughArchive(permalink: string): Promise<ArcticShiftThreadRead> {
+  let shortLink = false;
+  try {
+    shortLink = new URL(permalink).hostname === "redd.it";
+  } catch {
+    shortLink = false;
+  }
+  const id = shortLink ? redditShortLinkId(permalink) : redditThreadId(permalink);
+  const log: RedditFetchLog[] = [{ url: permalink, ok: false, status: 0, posts: 0 }];
+
+  if (!id) {
+    const reason = "That link is not a Reddit thread permalink this reader can read.";
+    return {
+      post: null,
+      comments: [],
+      log,
+      incomplete: true,
+      reason,
+      report: {
+        adapter: "arctic-shift",
+        attempted: 0,
+        enriched: 0,
+        coverage: "unavailable",
+        reason,
+        version: null,
+        instance: "arctic-shift",
+      },
+    };
+  }
+
+  const sub = shortLink ? "" : (subredditFromRedditUrl(new URL(permalink)) ?? "");
+  const postRead = await fetchArcticShiftPost(id, sub);
+  log[0] = {
+    url: `https://arctic-shift.photon-reddit.com/api/posts/ids?ids=t3_${id}`,
+    ok: postRead.report.ok,
+    status: postRead.report.status,
+    posts: postRead.post ? 1 : 0,
+    ...(postRead.report.reason ? { note: postRead.report.reason.slice(0, 200) } : {}),
+  };
+
+  if (!postRead.post) {
+    // No post means no thread. Do not ask for comments, and do not rebuild a
+    // title from the link slug: that would bring a removed post back to life.
+    const detail = postRead.report.reason || "The archive did not have this post.";
+    const reason =
+      "The Arctic Shift archive did not have this post — it may be removed or deleted. " +
+      `No post and no comments were read. ${detail}`;
+    return {
+      post: null,
+      comments: [],
+      log,
+      incomplete: true,
+      reason,
+      report: {
+        adapter: "arctic-shift",
+        attempted: 1,
+        enriched: 0,
+        coverage: "unavailable",
+        reason,
+        version: null,
+        instance: "arctic-shift",
+      },
+    };
+  }
+
+  const post = postRead.post;
+  post.sourceAdapter = "arctic-shift";
+
+  const commentsRead = await fetchArcticShiftComments(id);
+  log.push({
+    url: `https://arctic-shift.photon-reddit.com/api/comments/tree?link_id=${id}`,
+    ok: commentsRead.report.ok,
+    status: commentsRead.report.status,
+    posts: commentsRead.comments.length,
+    ...(commentsRead.report.reason ? { note: commentsRead.report.reason.slice(0, 200) } : {}),
   });
-  return submission?.title || "Reddit thread";
+
+  post.comments = commentsRead.comments;
+  post.retrievedCommentCount = commentsRead.comments.length;
+  post.coverage = "partial";
+
+  const incomplete = !commentsRead.report.ok;
+  const reason =
+    `The Arctic Shift archive read this thread and ${commentsRead.comments.length} ` +
+    `comment${commentsRead.comments.length === 1 ? "" : "s"}. ` +
+    "Comment counts may be wrong and are never complete." +
+    (commentsRead.report.reason ? ` ${commentsRead.report.reason}` : "");
+
+  return {
+    post,
+    comments: commentsRead.comments,
+    log,
+    incomplete,
+    reason,
+    report: {
+      adapter: "arctic-shift",
+      attempted: 1,
+      enriched: commentsRead.report.ok ? 1 : 0,
+      coverage: "partial",
+      reason,
+      version: null,
+      instance: "arctic-shift",
+    },
+  };
+}
+
+/**
+ * A reddit source as *scan text*, read through the Arctic Shift archive.
+ *
+ * The `.rss` feed and Redlib no longer answer anonymous requests, so neither is
+ * called here. A subreddit source gets one archive read of up to 100 recent
+ * posts plus comments for the three strongest threads; a thread source gets
+ * that thread. Everything is Tier C and UNVERIFIED: a lead, never a citation.
+ */
+export async function fetchRedditSourceText(
+  url: URL,
+  _options: RedlibEnrichmentOptions = {},
+): Promise<RedditSourceText> {
+  const isThreadSource = url.hostname === "redd.it" || isRedditThreadUrl(url);
+  const extractionMethod = "arctic-shift" as const;
+
+  if (isThreadSource) {
+    // A redd.it id comes from its path; the stored permalink comes from the
+    // archive post. No Reddit host is contacted.
+    const thread = await readThreadThroughArchive(url.toString());
+    if (!thread.post) {
+      return {
+        ok: false,
+        status: thread.log[0]?.status ?? 0,
+        title: "Reddit thread",
+        text: thread.reason,
+        extractionMethod,
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      title: thread.post.title,
+      text: renderRedditSourceText(
+        new URL(thread.post.url),
+        "the Arctic Shift archive",
+        [thread.post],
+        thread.report,
+        true,
+      ),
+      extractionMethod,
+    };
+  }
+
+  const sub = subredditFromRedditUrl(url);
+  if (!sub) {
+    return {
+      ok: false,
+      status: 0,
+      title: redditListingTitle(url),
+      text:
+        "This Reddit page is not a subreddit or a thread, so there is nothing the archive can read. " +
+        "Point the source at a subreddit or a thread permalink.",
+      extractionMethod,
+    };
+  }
+
+  const read = await readSubredditThroughArchive(sub, 3);
+  if (!read.posts.length) {
+    return {
+      ok: false,
+      status: read.log[0]?.status ?? 0,
+      title: redditListingTitle(url),
+      text: read.reason ?? "The Arctic Shift archive returned no posts.",
+      extractionMethod,
+    };
+  }
+  return {
+    ok: true,
+    status: read.log[0]?.status ?? 200,
+    title: redditListingTitle(url),
+    text: renderRedditSourceText(url, "the Arctic Shift archive", read.posts, read.report, false),
+    extractionMethod,
+  };
 }
 
 function redditCommentLine(comment: { author: string | null; score: number | null; bodyText: string }): string {
@@ -831,6 +1111,14 @@ function renderRedditPost(
         `${post.reportedCommentCount ?? "unknown"} comments reported / ${post.retrievedCommentCount ?? 0} retrieved` +
         `${post.coverage === "complete" ? "" : ` — ${post.coverage ?? "unknown"} coverage`}.`,
     );
+  } else if (post.sourceAdapter === "arctic-shift") {
+    lines.push(`   ${ARCTIC_SHIFT_ATTRIBUTION}`);
+    if (post.retrievedCommentCount !== undefined) {
+      lines.push(
+        `   ${post.retrievedCommentCount} comment${post.retrievedCommentCount === 1 ? "" : "s"} were in the archive; ` +
+          "the reported count may be wrong, and coverage of comments is never complete.",
+      );
+    }
   }
   const comments = (post.comments ?? []).slice(0, commentLimit);
   if (comments.length) {
@@ -879,8 +1167,8 @@ export function renderRedditSourceText(
     ? `${submission?.title ?? "Reddit thread"} — an unverified resident thread from ${listing}`
     : `${listing} — unverified resident posts read from ${feedUrl}`;
   const coverage =
-    `Read ${shown.length} of ${renderable.length} entries in this feed, best leads first. ` +
-    `Reddit coverage: ${report.reason}`;
+    `Read ${shown.length} of ${renderable.length} ${isThreadSource ? "entries in this thread" : "posts"}, best leads first. ` +
+    `${report.adapter === "arctic-shift" ? "Archive coverage" : "Reddit coverage"}: ${report.reason}`;
 
   const body = [
     header,
