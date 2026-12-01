@@ -1,12 +1,20 @@
 # Changelog
 
-Current software version: **0.8.1** (released 2026-11-26). Publication state is recorded by GitHub: [release v0.8.1](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.1).
+Current software version: **0.8.2** (released 2026-12-01). Publication state is recorded by GitHub: [release v0.8.2](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.2).
 
 ## Unreleased
 
+## 0.8.2 — 2026-12-01
+
+This release covers 2 changes after 0.8.1 (#443 and #444): 1 code change and 1 documentation change. The release guide is [docs/releases/0.8.2.md](docs/releases/0.8.2.md). The number after a change is the pull request that made it.
+
 ### Desk
 
-- **The Reddit check reads through the Arctic Shift archive.** Reddit closed anonymous RSS, `.json` and reader access in November 2026. The desk's subreddit check and the scheduled scan now read up to 100 recent posts from `arctic-shift.photon-reddit.com`, score them locally, and fetch comments for the three strongest threads. Requests go one at a time, at least eight seconds apart; a 422 gets one spaced retry and a 429 waits for `X-RateLimit-Reset` or stops. Removed and deleted posts and comments are dropped before scoring or filing. Every filed tip and the result panel say the post was read from the archive and may have changed or been deleted, and comment counts are never called complete. A single thread link is read through the archive too, and a redd.it short link is read by the id in its path, so no Reddit host is contacted. A removed, deleted or missing post returns no post and no comments rather than a title rebuilt from the link. The desk no longer calls reddit.com or Redlib in these paths.
+- **The Reddit check reads through the Arctic Shift archive.** Reddit closed anonymous RSS, `.json` and reader access in November 2026. The desk's subreddit check and the scheduled scan now read up to 100 recent posts from `arctic-shift.photon-reddit.com`, score them locally, and fetch comments for the three strongest threads. Requests go one at a time, at least eight seconds apart; a 422 gets one spaced retry and a 429 waits for `X-RateLimit-Reset` or stops. Removed and deleted posts and comments are dropped before scoring or filing. Every filed tip and the result panel say the post was read from the archive and may have changed or been deleted, and comment counts are never called complete. A single thread link is read through the archive too, and a redd.it short link is read by the id in its path, so no Reddit host is contacted. A removed, deleted or missing post returns no post and no comments rather than a title rebuilt from the link. The desk no longer calls reddit.com or Redlib in these paths (#444).
+
+### Documentation
+
+- **Three documents name the version the live paper runs.** `SELF-HOSTING.md` and the 0.8.0 and 0.8.1 release guides said the live paper runs 0.7.1. They now say it runs 0.8.1, deployed 2026-11-26 at about 6:08 PM Mountain (#443).
 
 ## 0.8.1 — 2026-11-26
 

@@ -1,6 +1,6 @@
 # TownReporter — operator setup
 
-**Current software version: [0.8.1](releases/README.md)** (released 2026-11-26, tag `v0.8.1`; the release assets are `TownReporter-0.8.1-windows-x64.zip` with its `.zip.json` and `.zip.sha256`). See the release guides for changes and evidence boundaries; GitHub records package publication, while deployment and provider-run evidence remain separate. Editors should start at [the editor guide](editor.md).
+**Current software version: [0.8.2](releases/README.md)** (released 2026-12-01, tag `v0.8.2`; the release assets are `TownReporter-0.8.2-windows-x64.zip` with its `.zip.json` and `.zip.sha256`). See the release guides for changes and evidence boundaries; GitHub records package publication, while deployment and provider-run evidence remain separate. Editors should start at [the editor guide](editor.md).
 
 This is a Node 22 web app (TanStack Start + Vite), with a Windows installation package. The landing page in this folder is static marketing; GitHub Pages does not run the newsroom. The manual source commands are `npm run dev` / `npm run build`.
 
@@ -460,14 +460,14 @@ tasks keep the at-logon form, and nothing runs until the operator logs in.
 | -------------------------- | --------------------------------------------------- |
 | Postgres                   | the start task, `ops/start-townreporter.ps1` (boot or logon) |
 | The paper                  | the same task, after Postgres accepts connections    |
-| The Reddit reader (Redlib) | the same task, detached, and the watchdog after that |
+| The Redlib reader (optional; not used by the Reddit check) | the same task, detached, and the watchdog after that |
 | Ollama (DeepSeek's server) | the operator's own Startup shortcut (`Ollama.lnk`)   |
 | The tunnel                 | the tunnel task, `ops/run-tunnel.ps1` (boot or logon) |
 | Anything that has stopped  | the watchdog, every five minutes                     |
 
-The last three are optional. **Redlib** down, missing or switched off
-(`TOWNREPORTER_REDLIB=0`) means the desk reads a subreddit through Reddit's
-`.rss` and says so in the source text. **Ollama** down, missing or switched off
+The last three are optional. **Redlib** is not used by the Reddit check, which
+reads the Arctic Shift archive; it stays for older records and other readers,
+and `TOWNREPORTER_REDLIB=0` leaves it alone entirely. **Ollama** down, missing or switched off
 (`TOWNREPORTER_OLLAMA=0`) means *Automatic* moves to the next model on its
 ladder. **LM Studio** is never started, probed or unloaded by anything in
 `ops/`; it owns its own models.

@@ -1,8 +1,8 @@
 # TownReporter — how this is actually running
 
-Repository documentation version: **0.8.1**
+Repository documentation version: **0.8.2**
 
-Release baseline: **0.8.1**, released 2026-11-26 (tag `v0.8.1`). The live paper runs 0.8.1, deployed 2026-11-26 at about 6:08 PM Mountain. The two changes after 0.8.0 are PR #441 (every desk text box grows to fit its text) and PR #440 (the lead-score drawing is in `render.sh` and the diagram lists). The 0.8.1 release adds the version number and its documents on top of those changes; it reached the live paper at the 2026-11-26 deploy, which also brought the 0.8.0 changes. The release assets are `TownReporter-0.8.1-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
+Release baseline: **0.8.2**, released 2026-12-01 (tag `v0.8.2`). The live paper runs 0.8.1, deployed 2026-11-26 at about 6:08 PM Mountain. The one code change after 0.8.1 is PR #444: the Reddit check reads through the Arctic Shift archive instead of reddit.com or Redlib, and every post it files stays an unverified tip. A documentation change (#443) records the 0.8.1 deploy. The 0.8.2 release adds the version number and its documents on top of that change; it is planned for deployment on 2026-12-01. The release assets are `TownReporter-0.8.2-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
 
 **New installations:** use the [Windows installation guide](docs/windows-install.md), not the machine-specific scripts described below.
 
