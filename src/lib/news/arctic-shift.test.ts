@@ -218,8 +218,20 @@ describe("arctic-shift pure parsing", () => {
     assert.equal(isRemovedOrDeleted({ selftext: "[ Removed by moderator ]" }), true);
     assert.equal(isRemovedOrDeleted({ body: "[deleted by user]" }), true);
     assert.equal(isRemovedOrDeleted({ title: "[ REMOVED  BY  REDDIT ]" }), true);
+    // The long form Reddit really leaves behind, with its nested link.
+    assert.equal(
+      isRemovedOrDeleted({
+        selftext: "[ Removed by Reddit on account of violating the [content policy](/help/contentpolicy). ]",
+      }),
+      true,
+    );
+    assert.equal(isRemovedOrDeleted({ body: "[removed by moderators]" }), true);
+    assert.equal(isRemovedOrDeleted({ body: "[ Removed by Reddit on account of violating the content policy. ]" }), true);
     assert.equal(isRemovedOrDeleted({ selftext: "The council removed by the moderator vote failed." }), false);
     assert.equal(isRemovedOrDeleted({ body: "This comment was removed by reddit, apparently." }), false);
+    // A body that opens with the marker but keeps talking is not a removal.
+    assert.equal(isRemovedOrDeleted({ selftext: "[removed] my old post, here is a new one" }), false);
+    assert.equal(isRemovedOrDeleted({ body: "[deleted] but the thread is still worth reading" }), false);
   });
 });
 

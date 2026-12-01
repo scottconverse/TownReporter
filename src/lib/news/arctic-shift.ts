@@ -106,12 +106,16 @@ function permalinkSubAndId(raw: string): { sub: string; id: string } | null {
 }
 
 /**
- * `[removed]`, `[deleted]`, and the longer markers Reddit leaves behind:
- * `[ Removed by Reddit ]`, `[ Removed by moderator ]`, `[deleted by user ]`,
- * in any case and with extra spaces. Anchored to the whole value, so a body
- * that merely mentions the word is kept.
+ * `[removed]`, `[deleted]`, and the longer markers Reddit really leaves behind:
+ * `[ Removed by Reddit ]`, `[ removed by moderators ]`, and the very long
+ * `[ Removed by Reddit on account of violating the [content policy](/help/contentpolicy). ]`
+ * — in any case, with extra spaces, and even with a nested link in the reason.
+ *
+ * The whole value must be that bracketed marker: it opens with `[` and the
+ * word removed/deleted, and the value ends with `]`. Text that only mentions
+ * the word, or opens with `[removed]` but keeps talking, is not a removal.
  */
-const REMOVED_MARKER = /^\[\s*(?:removed|deleted)(?:\s+by\s+(?:reddit|moderator|user))?\s*\]$/i;
+const REMOVED_MARKER = /^\[\s*(?:removed|deleted)\b(?:\s+by\b[\s\S]*)?\s*\]$/i;
 
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
