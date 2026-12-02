@@ -2,7 +2,7 @@
 
 Repository documentation version: **0.8.3**
 
-Release baseline: **0.8.3**, released 2026-12-01 (tag `v0.8.3`). The live paper runs 0.8.2, deployed 2026-12-01 at about 11:52 AM Mountain; 0.8.3 is planned for deployment on 2026-12-01. The one code change after 0.8.2 is PR #445: the Dark Desk Reddit tip rows stack inside the narrow side panel, so the title wraps and the **File as tip** button stays inside it. The 0.8.3 release adds the version number and its documents on top of that change. The release assets are `TownReporter-0.8.3-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
+Release baseline: **0.8.3**, released 2026-12-01 (tag `v0.8.3`). The live paper runs 0.8.3, deployed 2026-12-01 at about 9:38 PM Mountain. The one code change after 0.8.2 is PR #445: the Dark Desk Reddit tip rows stack inside the narrow side panel, so the title wraps and the **File as tip** button stays inside it. The 0.8.3 release adds the version number and its documents on top of that change. The release assets are `TownReporter-0.8.3-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
 
 **New installations:** use the [Windows installation guide](docs/windows-install.md), not the machine-specific scripts described below.
 
