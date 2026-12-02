@@ -89,7 +89,8 @@ $settings = New-ScheduledTaskSettingsSet `
   -DontStopIfGoingOnBatteries `
   -StartWhenAvailable `
   -MultipleInstances IgnoreNew `
-  -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+  -ExecutionTimeLimit (New-TimeSpan -Hours 2) `
+  -Priority 5
 
 $tasks = @(
   @{ Name = "TownReporter";                Action = (PsAction     "start-townreporter.ps1"); Trigger = $atLogon;   Boot = $true; Why = "starts Postgres, migrates, serves the paper" },
