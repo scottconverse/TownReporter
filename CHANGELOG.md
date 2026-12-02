@@ -4,6 +4,10 @@ Current software version: **0.8.3** (released 2026-12-01). Publication state is 
 
 ## Unreleased
 
+### Operations
+
+- **ops/install-tasks.ps1 registers the scheduled tasks at Normal priority** (#448). Windows gives a scheduled task priority 7 (BelowNormal) by default and the app and Postgres inherit it; on 2026-11-30 this slowed the live paper. The script now passes `-Priority 5`. Running tasks are not changed until the script is run again.
+
 ## 0.8.3 — 2026-12-01
 
 This release covers 1 change after 0.8.2 (#445). The release guide is [docs/releases/0.8.3.md](docs/releases/0.8.3.md). The number after a change is the pull request that made it.
