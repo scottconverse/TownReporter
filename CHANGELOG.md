@@ -1,8 +1,16 @@
 # Changelog
 
-Current software version: **0.8.2** (released 2026-12-01). Publication state is recorded by GitHub: [release v0.8.2](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.2).
+Current software version: **0.8.3** (released 2026-12-01). Publication state is recorded by GitHub: [release v0.8.3](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.3).
 
 ## Unreleased
+
+## 0.8.3 — 2026-12-01
+
+This release covers 1 change after 0.8.2 (#445). The release guide is [docs/releases/0.8.3.md](docs/releases/0.8.3.md). The number after a change is the pull request that made it.
+
+### Desk
+
+- **The Dark Desk Reddit tip rows fit the narrow side panel.** The tip list sits inside a side panel about 270 px wide, even on a wide screen, so the rank, title, chip and **File as tip** button used to share one line and run past the edge. The rows now stack in that panel: the rank and the title are on the first line, the chip and the button drop below and stay left-aligned, and long words, URLs and author names wrap instead of widening the row. The row is laid out on its panel, not the window, so it holds at every width. CSS only (#445).
 
 ## 0.8.2 — 2026-12-01
 
