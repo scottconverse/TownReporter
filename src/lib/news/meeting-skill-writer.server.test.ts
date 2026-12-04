@@ -229,6 +229,42 @@ describe("runMeetingSkillWriter", () => {
     assert.equal(result.body.includes("council packet"), false);
   });
 
+  it("takes the deliverable a run left in draft.txt when story.txt was never written", async () => {
+    /*
+      Dev job 953 (Dec. 4, 2026): the agent ran 24 minutes, audited its story and
+      left the whole deliverable -- marker and all -- in draft.txt, then ended
+      its turn without the copy into story.txt. The desk got "The writer
+      finished without a story" and no draft. The file is the skill's own, so
+      the run is read from it when it carries the editor-file marker.
+    */
+    const sql = await getSql();
+    const result = await runMeetingSkillWriter({
+      ...BASE,
+      sql,
+      artifactId,
+      packetUrlForMeeting: async () => PACKET_URL,
+      run: writingRunner({ "draft.txt": PROOF_STORY }),
+    });
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.headline, "Longmont adds $36.3 million to 1st and Main transit center");
+    assert.match(result.body, /ALSO AT THE MEETING/);
+    assert.match(result.editorFile, /^EDITOR FILE: NOT FOR PUBLICATION/);
+  });
+
+  it("does not take a draft.txt that is only a half-written pass", async () => {
+    const sql = await getSql();
+    const result = await runMeetingSkillWriter({
+      ...BASE,
+      sql,
+      artifactId,
+      run: writingRunner({ "draft.txt": "Longmont adds $36.3 million\n\nThe council also approved" }),
+    });
+    assert.equal(result.ok, false);
+    if (result.ok) return;
+    assert.equal(result.error, "The writer finished without a story.");
+  });
+
   it("fails with a plain sentence when the writer writes no story", async () => {
     const sql = await getSql();
     const result = await runMeetingSkillWriter({

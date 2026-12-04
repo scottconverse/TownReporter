@@ -36,6 +36,7 @@ import {
 import { claudeCodeAgentRun, type ClaudeAgentRunResult } from "./ai-claude-code.server.ts";
 import {
   assignmentPrompt,
+  EDITOR_FILE_MARKER,
   formatTranscript,
   meetingSourcesLine,
   meetingStamp,
@@ -386,9 +387,28 @@ export async function runMeetingSkillWriter(input: {
     };
   }
 
-  const storyPath = join(workDir, "story.txt");
-  const storyText = readOptional(workDir, "story.txt");
-  if (!existsSync(storyPath) || !storyText.trim()) {
+  let storyText = readOptional(workDir, "story.txt");
+  if (!storyText.trim()) {
+    /*
+      A run can finish its work in `draft.txt` and end its turn without the copy
+      into `story.txt`. The live Dec. 4, 2026 capture (Dev job 953) did exactly
+      that: 24 minutes, a full audited deliverable in `draft.txt` -- headline,
+      body, CLAIMS AND SOURCES, and the editor-file marker -- and no
+      `story.txt`, so the job failed with "The writer finished without a story"
+      and the desk got no draft. `draft.txt` is where the skill itself says to
+      put the deliverable -- SKILL.md, "MODE ONE, the file exists: Write the
+      full deliverable, both blocks, to draft.txt" -- and it is the audit
+      script's input. When it carries the editor-file marker the deliverable is
+      complete and only the copy is missing, so it is adopted rather than
+      thrown away. A `draft.txt` without the marker is still no story: it may
+      be a half-written pass.
+    */
+    const draftText = readOptional(workDir, "draft.txt");
+    if (draftText.split(/\r?\n/).some((line) => line.trim() === EDITOR_FILE_MARKER)) {
+      storyText = draftText;
+    }
+  }
+  if (!storyText.trim()) {
     return {
       ok: false,
       // A run that failed says why; a run that ended politely and wrote nothing
