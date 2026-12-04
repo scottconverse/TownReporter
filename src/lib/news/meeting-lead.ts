@@ -87,9 +87,26 @@ export type MeetingLeadSubject = {
  * lead while a substantive item remains. Matched case-insensitively anywhere in
  * the title, because packets print them as "2. ROLL CALL - PLEDGE OF ALLEGIANCE"
  * and "Approval of Minutes" alike.
+ *
+ * Every phrase is written with its word variants. The live capture that filed
+ * the Dec. 1, 2026 lead printed its first item as "MEETING CALLED TO ORDER", and
+ * a filter that knew only "call to order" titled the lead "item 1 MEETING CALLED
+ * TO ORDER" -- the very furniture this rule exists to skip. So call/called/
+ * calling to order, adjourn/adjourned/adjournment and the rest all match.
  */
-const PROCEDURAL_TITLE =
-  /\b(?:call to order|roll call|pledge|approval of minutes|minutes|inclusion statement|adjourn|agenda approval|approval of agenda)\b/i;
+const PROCEDURAL_TITLE = new RegExp(
+  [
+    String.raw`\bcall(?:ed|s|ing)?\s+to\s+order\b`,
+    String.raw`\broll[\s-]*call\b`,
+    String.raw`\bpledge\b`,
+    String.raw`\bminutes\b`,
+    String.raw`\binclusion\s+statement\b`,
+    String.raw`\badjourn(?:ment|ed|s|ing)?\b`,
+    String.raw`\bapproval\s+of\s+(?:the\s+)?agenda\b`,
+    String.raw`\bagenda\s+approval\b`,
+  ].join("|"),
+  "i",
+);
 
 export function isProceduralItemTitle(title: string): boolean {
   return PROCEDURAL_TITLE.test(title ?? "");

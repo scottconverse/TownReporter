@@ -358,6 +358,55 @@ describe("the subject picker names the news, in agenda order", () => {
     assert.deepEqual(order, [1, 2, 4, 6, 9, 10], "covered items are listed in agenda order");
   });
 
+  /*
+    The Dec. 1, 2026 capture (Dev lead 1765, job 953) printed its covered items
+    exactly as the `why` lists them below. The first is "MEETING CALLED TO
+    ORDER", and the filter then knew only "call to order", so it titled the lead
+    with item 1 -- procedural furniture. This is the real packet, not a
+    paraphrase: the run's own words title the lead here.
+  */
+  const dev084Covered = [
+    { item: "1", title: "MEETING CALLED TO ORDER" },
+    { item: "2", title: "ROLL CALL - PLEDGE OF ALLEGIANCE" },
+    { item: "4", title: "APPROVAL OF MINUTES" },
+    { item: "6", title: "CITY MANAGER'S REPORT" },
+    { item: "7", title: "SPECIAL REPORTS AND PRESENTATIONS" },
+    { item: "9", title: "CONSENT AGENDA AND INTRODUCTION AND READING BY TITLE OF FIRST READING ORDINANCESCity Council Regular Session, December 01, 2026 Page 2" },
+    { item: "10", title: "ORDINANCES ON SECOND READING AND PUBLIC HEARINGS ON ANY MATTER" },
+    { item: "15C", title: "2027 Budget Ordinances" },
+  ];
+
+  it("names a non-procedural item from the Dec. 1, 2026 packet's own wording", () => {
+    const copy = meetingLeadCopy({
+      title: "City Council Regular Session - December 1, 2026",
+      meetingDate: "2026-12-02",
+      items: dev084Covered,
+      establishedVotes: 0,
+      votes: [],
+    });
+    assert.ok(copy);
+    assert.match(copy.headline, /item 6 CITY MANAGER'S REPORT/, "agenda order: 6 is the first substantive covered item");
+    assert.doesNotMatch(copy.headline, /CALLED TO ORDER|ROLL CALL|PLEDGE|MINUTES/i);
+  });
+
+  it("recognizes the procedural variants a packet actually prints", () => {
+    const subject = meetingLeadSubject({
+      items: [
+        { item: "1", title: "MEETING CALLING TO ORDER" },
+        { item: "2", title: "Roll-Call" },
+        { item: "3", title: "Pledge of Allegiance" },
+        { item: "4", title: "Approval of the Minutes" },
+        { item: "5", title: "Inclusion Statement" },
+        { item: "6", title: "Approval of the Agenda" },
+        { item: "7", title: "Agenda Approval" },
+        { item: "20", title: "Adjournment" },
+        { item: "21", title: "2027 Budget Ordinances" },
+      ],
+      votes: [],
+    });
+    assert.equal(subject?.item, "21");
+  });
+
   it("sorts numerically, so 10 comes after 9 and 4A after 4", () => {
     const sorted = sortAgendaItems([
       { item: "10" }, { item: "9" }, { item: "4A" }, { item: "4" }, { item: "2" },
