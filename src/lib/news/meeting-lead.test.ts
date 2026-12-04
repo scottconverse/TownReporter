@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { Sql } from "../db.ts";
-import { fileMeetingLead, meetingLeadCopy } from "./meeting-lead.ts";
+import { agendaItemOrder, fileMeetingLead, meetingLeadCopy, meetingLeadSubject, sortAgendaItems } from "./meeting-lead.ts";
 import { standingPageStamp } from "./lead-newsworthiness.ts";
 
 /**
@@ -315,3 +315,81 @@ describe("the capture stamp is a day, not a raw UTC time (TUA-5)", () => {
   });
 });
 
+
+/**
+ * Lead 1765 (live, Dec 1 2026): "item 2 ROLL CALL - PLEDGE OF ALLEGIANCE (...)",
+ * with its `why` listing covered items 2, 4, 9, 6, 1, 10 -- packet order. The
+ * subject picker took the first covered item and roll call titled the lead.
+ */
+describe("the subject picker names the news, in agenda order", () => {
+  const lead1765 = {
+    items: [
+      { item: "2", title: "ROLL CALL - PLEDGE OF ALLEGIANCE" },
+      { item: "4", title: "Ordinance O-2026-47, second reading" },
+      { item: "9", title: "2027 Budget Adoption" },
+      { item: "6", title: "Water Supply Agreement" },
+      { item: "1", title: "CALL TO ORDER" },
+      { item: "10", title: "Council Comments" },
+    ],
+    votes: [],
+  };
+
+  it("never titles a lead with a procedural item while one is substantive", () => {
+    const subject = meetingLeadSubject(lead1765);
+    assert.ok(subject);
+    assert.equal(subject.kind, "item");
+    assert.doesNotMatch(subject.text, /roll call|pledge|call to order/i);
+    assert.equal(subject.item, "4", "agenda order: 4 is the first substantive covered item");
+  });
+
+  it("orders the same way in the headline and the why", () => {
+    const copy = meetingLeadCopy({
+      title: "City Council Regular Session - December 1, 2026",
+      meetingDate: "2026-12-02",
+      items: lead1765.items,
+      establishedVotes: 0,
+      votes: [],
+    });
+    assert.ok(copy);
+    assert.match(copy.headline, /item 4 Ordinance O-2026-47/);
+    assert.doesNotMatch(copy.headline, /ROLL CALL/);
+    const covered = copy.why.slice(copy.why.indexOf("Covered:"));
+    const order = [...covered.matchAll(/item (\d+)/g)].map((m) => Number(m[1]));
+    assert.deepEqual(order, [1, 2, 4, 6, 9, 10], "covered items are listed in agenda order");
+  });
+
+  it("sorts numerically, so 10 comes after 9 and 4A after 4", () => {
+    const sorted = sortAgendaItems([
+      { item: "10" }, { item: "9" }, { item: "4A" }, { item: "4" }, { item: "2" },
+    ]).map((i) => i.item);
+    assert.deepEqual(sorted, ["2", "4", "4A", "9", "10"]);
+    assert.ok(agendaItemOrder("4A")[1]! > agendaItemOrder("4")[1]!);
+  });
+
+  it("skips a procedural item in the fallback", () => {
+    // Decisions still come first (the design keeps that); this only pins that the
+    // item fallback below is agenda-ordered, not packet-ordered.
+    const subject = meetingLeadSubject({
+      items: [{ item: "3", title: "Approval of Minutes" }, { item: "5", title: "Housing Plan" }],
+      votes: [],
+    });
+    assert.equal(subject?.item, "5");
+  });
+
+  it("uses the meeting name alone when every covered item is procedural", () => {
+    const copy = meetingLeadCopy({
+      title: "City Council Regular Session - December 1, 2026",
+      meetingDate: "2026-12-02",
+      items: [
+        { item: "1", title: "CALL TO ORDER" },
+        { item: "2", title: "ROLL CALL - PLEDGE OF ALLEGIANCE" },
+        { item: "3", title: "Approval of Minutes" },
+        { item: "20", title: "ADJOURN" },
+      ],
+      establishedVotes: 0,
+      votes: [],
+    });
+    assert.ok(copy);
+    assert.equal(copy.headline, "City Council Regular Session - December 1, 2026 (2026-12-02)");
+  });
+});

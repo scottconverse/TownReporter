@@ -410,6 +410,14 @@ function Invoke-TownReporterAlertCheck {
   Windows box -- so "has today's scan happened yet, in the paper's own zone" is
   a question only Postgres can answer here.
 
+  The zone is chosen by the SAME rule the daily scan scheduler uses:
+  getPaperConfig() (src/lib/news/paper-settings.ts:296) trims
+  paper_settings.timezone and falls back to PAPER.timezone
+  (src/lib/paper.ts:6, "America/Denver") when the column is null or blank.
+  The alert must not invent its own default -- a UTC fallback here made the
+  alert ask "has today's scan run?" at 08:00 UTC while the scheduler was still
+  waiting for 06:00 Mountain.
+
   Columns, in order: zone | local_day | local_clock | scheduled | local_time |
   last_id | last_local_day | last_status | last_error
 #>
@@ -436,7 +444,9 @@ function Get-TownReporterScanState {
 
   $sql = @'
 with tz as (
-  select coalesce(nullif(max(timezone), ''), 'UTC') as zone from paper_settings
+  -- Same rule as the scheduler (getPaperConfig / PAPER.timezone): trim, then
+  -- fall back to the paper's shipped zone, never to UTC.
+  select coalesce(nullif(btrim(max(timezone)), ''), 'America/Denver') as zone from paper_settings
 ),
 sched as (
   select coalesce(bool_or(enabled and not paused), false) as scheduled,
