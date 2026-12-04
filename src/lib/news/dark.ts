@@ -957,12 +957,6 @@ export const DARK_SCHEMA_STATEMENTS: readonly string[] = [
   `create index if not exists dark_signals_user_idx on dark_signals (user_id, created_at desc)`,
   `alter table dark_signals add column if not exists investigation_id integer`,
   `alter table dark_signals add column if not exists newsroom_id integer not null default 1`,
-  /*
-    A signal the editor dismissed from "Signals to review". Nullable, additive:
-    the row is never deleted, so Undo is a column reset rather than a restore.
-    Mirrors migrations/0169_dark_signal_dismiss.sql.
-  */
-  `alter table dark_signals add column if not exists signal_dismissed_at timestamptz`,
   `create table if not exists dark_promises (
       id serial primary key,
       user_id text not null,
@@ -975,7 +969,6 @@ export const DARK_SCHEMA_STATEMENTS: readonly string[] = [
     )`,
   `create index if not exists dark_promises_user_idx on dark_promises (user_id, created_at desc)`,
   `alter table dark_promises add column if not exists newsroom_id integer not null default 1`,
-  `alter table dark_promises add column if not exists signal_dismissed_at timestamptz`,
   /*
     The two stages, and the four gates between them. Mirrors
     migrations/0043_dark_gates.sql. A signal is filed by the Black Desk
