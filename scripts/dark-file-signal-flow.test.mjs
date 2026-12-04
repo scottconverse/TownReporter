@@ -1,9 +1,9 @@
-// guards: opening a signal must not fill the file with a model-written question or explanation
+// guards: opening a signal fills the file with the signal's own question and tip, never a model-written one
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { React, createRoot, h, window, calls, Route } from "./dark-file-model-flow.harness.mjs";
 
-test("a signal opens the file dialog with only its tip", async () => {
+test("a signal opens the file dialog with its own question and tip, ready to open", async () => {
   calls.draft.length = 0;
   globalThis.__darkFlow.fixtures.investigations = [];
   globalThis.__darkFlow.fixtures.investigations = [];
@@ -29,7 +29,13 @@ test("a signal opens the file dialog with only its tip", async () => {
     await React.act(async () => row.dispatchEvent(new window.Event("click", { bubbles: true })));
     const dialog = container.querySelector('[role="dialog"]');
     assert.ok(dialog, "choosing a signal should open the Start-a-file dialog");
-    assert.equal(dialog.dataset.question, "");
+    /*
+      Scott, Dec 4 2026: "Open the file" did nothing for every signal, because
+      the hand-over filled only the tip and the dialog refuses until the
+      question has eight characters. The signal already owns that question, so
+      it travels with the tip; neither is model-written.
+    */
+    assert.equal(dialog.dataset.question, "Was a notice removed?");
     assert.equal(dialog.dataset.tip, "Check the saved notice page for a listing.");
     assert.equal(dialog.dataset.explanation, "");
     assert.deepEqual(calls.draft, [], "opening a signal should not ask an AI to draft its question");

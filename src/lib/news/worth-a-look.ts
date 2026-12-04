@@ -30,10 +30,11 @@ export function signalReviewItems(items: readonly WorthSeed[]): WorthSeed[] {
   return items.filter((item) => !item.id.startsWith("frontier:") && !item.id.startsWith("lead:"));
 }
 
-type AnomalyIn = { kind: string; summary: string; url: string | null; details: string | null; created_at?: string };
+type AnomalyIn = { id?: number; kind: string; summary: string; url: string | null; details: string | null; created_at?: string };
 type MonitorIn = { url: string; title: string; last_outcome: string | null };
 type LeadIn = { id: number; headline: string; why: string; evidence: string | null; newsworthiness: number | null; source_urls: string };
 type FrontierIn = {
+  id?: number;
   label: string;
   kind: string;
   why: string;
@@ -42,7 +43,7 @@ type FrontierIn = {
   evidence?: string | null;
 };
 type SignalIn = { id: number; name: string; observation: string; pathway: string; handoff: string; strength: number };
-type PromiseIn = { who_promised: string; what: string; when_due: string | null; source_cite: string | null; status: string };
+type PromiseIn = { id?: number; who_promised: string; what: string; when_due: string | null; source_cite: string | null; status: string };
 
 /** Ranking bonuses only. Unknown kinds stay eligible. */
 const PRIORITY_BONUS: Record<string, number> = {
@@ -142,7 +143,13 @@ export function rankWorthItems(input: {
     const title = a.summary.slice(0, 160) || kind;
     const url = a.url ?? "";
     out.push({
-      id: `anomaly:${kind}:${url || title}`,
+      /*
+        The row's own id when the caller has it, so the card can be dismissed
+        back to exactly that row (`dismissSignal`); the old text-shaped id is
+        the fallback for a caller that only has the fields (the pure unit
+        tests). The `anomaly:` prefix is what names the table either way.
+      */
+      id: a.id != null ? `anomaly:${a.id}` : `anomaly:${kind}:${url || title}`,
       kind,
       title,
       happened: a.details?.trim() || a.summary,
@@ -201,7 +208,10 @@ export function rankWorthItems(input: {
     )
       continue;
     out.push({
-      id: `frontier:${f.kind}:${f.label}`,
+      // Same rule as the anomaly card: the row id when the caller has it, so a
+      // dismissal can name the exact `frontier_items` row. `frontier:` prefix
+      // preserved -- `signalReviewItems` filters on it.
+      id: f.id != null ? `frontier:${f.id}` : `frontier:${f.kind}:${f.label}`,
       kind: f.status === "reopened" ? "reopened" : f.kind,
       title: f.label.slice(0, 160),
       happened: f.why,
@@ -238,7 +248,9 @@ export function rankWorthItems(input: {
     if (!/open|unclear/i.test(p.status)) continue;
     const title = `${p.who_promised}: ${p.what}`.slice(0, 160);
     out.push({
-      id: `promise:${p.who_promised}:${p.what.slice(0, 40)}`,
+      // Row id when the caller has it (see the anomaly card); the text shape is
+      // the fallback. The `promise:` prefix names the table either way.
+      id: p.id != null ? `promise:${p.id}` : `promise:${p.who_promised}:${p.what.slice(0, 40)}`,
       kind: "promise",
       title,
       happened: p.when_due ? `Promised; due ${p.when_due}.` : "A public promise is still open on the ledger.",

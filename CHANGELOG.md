@@ -4,6 +4,10 @@ Current software version: **0.8.3** (released 2026-12-01). Publication state is 
 
 ## Unreleased
 
+### Desk
+
+- **Each "Signals to review" row on the Dark Desk can be dismissed.** A small quiet **Dismiss** button removes a signal the editor does not want, with a ten-second **Undo** in the toast. Nothing is deleted: a frontier item closes and keeps its prior status, and every other kind (an anomaly or Reddit tip, a monitor change, a lead, a dark signal, a promise) records a dismissal on its own row; a lead's status and draft are untouched. Dismissals are audited. Opening a signal now also fills the file's question, which is why "Open the file" used to do nothing; a refused open now prints its reason beside the button.
+
 ### Operations
 
 - **ops/install-tasks.ps1 registers the scheduled tasks at Normal priority** (#448). Windows gives a scheduled task priority 7 (BelowNormal) by default and the app and Postgres inherit it; on 2026-11-30 this slowed the live paper. The script now passes `-Priority 5`. Running tasks are not changed until the script is run again.
