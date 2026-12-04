@@ -11,6 +11,8 @@ import { applyDraftRevision, captureDisposition, detectRevision, dueForRecheck, 
 import { storeMeetingTranscriptArtifact } from "./meeting-transcript-artifacts.ts";
 import { runSection5ForArtifact } from "./meeting-story-section5-run.ts";
 import { fileMeetingLead } from "./meeting-lead.ts";
+import { scoreMeetingLead } from "./meeting-lead-score.server.ts";
+import { startMeetingDraft } from "./meeting-lead-draft.server.ts";
 import { capsFromSettings, checkDurationCap, checkSizeCap, type CaptureCaps } from "./meeting-capture-caps.ts";
 import { lockMeetingRevisionForCapture } from "./meeting-revision-lock.ts";
 import { flagPublishedArticlesForTranscriptRevision } from "./meeting-article-revision.ts";
@@ -49,6 +51,10 @@ export type MeetingAwarenessDeps = {
   runSection5?: typeof runSection5ForArtifact;
   withTransaction?: typeof withTransaction;
   applyCapturedMeetingTranscript?: typeof applyCapturedMeetingTranscript;
+  /** Post-commit score for a filed transcript-story lead (./meeting-lead-score.server.ts). */
+  scoreMeetingLead?: typeof scoreMeetingLead;
+  /** Post-commit automatic draft for a City Council lead (./meeting-lead-draft.server.ts). */
+  startMeetingDraft?: typeof startMeetingDraft;
   now?: () => Date;
   scheduleYoutubeRetry?: (newsroomId: number, retryAt: Date) => void;
 };
@@ -856,7 +862,10 @@ export async function applyCapturedMeetingTranscript(
     sourceMethod?: string;
     provenance?: Record<string, unknown> | null;
   },
-  deps: Pick<MeetingAwarenessDeps, "storeMeetingTranscriptArtifact" | "runSection5" | "withTransaction"> = {},
+  deps: Pick<
+    MeetingAwarenessDeps,
+    "storeMeetingTranscriptArtifact" | "runSection5" | "withTransaction" | "scoreMeetingLead" | "startMeetingDraft"
+  > = {},
 ): Promise<{ revised: boolean; settled: boolean; artifactId: number; warnings: string[] }> {
   void sql; // The transaction owns the authoritative connection.
   const storeTranscript = deps.storeMeetingTranscriptArtifact ?? storeMeetingTranscriptArtifact;
@@ -875,7 +884,21 @@ export async function applyCapturedMeetingTranscript(
   });
   const initialDisposition = captureDisposition({ endedAt, now });
 
-  return runTransaction(async (tx) => {
+  /*
+    What the post-commit step needs. Scoring and the automatic draft run AFTER
+    the transaction commits, on the pool connection: the commit boundary and the
+    scorer both read the lead back, and a model call must not hold the meeting's
+    revision lock.
+  */
+  const filedLeads: {
+    leadId: number;
+    title: string;
+    meetingDate: string | null;
+    items: { item: string; title: string }[];
+    votes: { item: string; established: boolean; motion: string | null; tally: string | null; result: string | null }[];
+  }[] = [];
+
+  const outcome = await runTransaction(async (tx) => {
     await tx.query(
       `insert into meeting_capture_records(newsroom_id,video_id,channel_url,title,published,status)
        values($1,$2,$3,$4,$5,'not-captured')
@@ -973,6 +996,18 @@ export async function applyCapturedMeetingTranscript(
         artifactId: stored.id,
       });
       if (!filing.filed) warnings.push(filing.reason);
+      else {
+        filedLeads.push({
+          leadId: filing.leadId,
+          title: input.video.title,
+          meetingDate: dateFromTitle(input.video.title ?? "") ?? input.video.published,
+          items: section5.items,
+          votes: section5.votes.map((vote) => ({
+            item: vote.item, established: vote.established, motion: vote.motion,
+            tally: vote.tally, result: vote.result,
+          })),
+        });
+      }
     }
     if (signal) {
       await tx.query(
@@ -1020,6 +1055,40 @@ export async function applyCapturedMeetingTranscript(
     );
     return { revised: signal != null, settled: state.settled, artifactId: stored.id, warnings };
   });
+
+  /*
+    After the commit: a real four-part score on the filed lead, then the
+    automatic draft for a City Council session. Both are best-effort and never
+    turn a successful capture into a failure -- the lead is filed either way.
+  */
+  const filed = filedLeads[0];
+  if (filed) {
+    const score = deps.scoreMeetingLead ?? scoreMeetingLead;
+    const draft = deps.startMeetingDraft ?? startMeetingDraft;
+    try {
+      await score(sql, {
+        newsroomId: input.newsroomId,
+        leadId: filed.leadId,
+        title: filed.title,
+        meetingDate: filed.meetingDate,
+        items: filed.items,
+        votes: filed.votes,
+      });
+    } catch (error) {
+      outcome.warnings.push(`${input.video.title}: the meeting lead could not be scored (${error instanceof Error ? error.message : String(error)})`);
+    }
+    try {
+      await draft(sql, {
+        newsroomId: input.newsroomId,
+        userId: input.userId,
+        leadId: filed.leadId,
+        title: filed.title,
+      });
+    } catch (error) {
+      outcome.warnings.push(`${input.video.title}: the automatic meeting draft could not start (${error instanceof Error ? error.message : String(error)})`);
+    }
+  }
+  return outcome;
 }
 
 /**

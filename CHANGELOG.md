@@ -4,6 +4,10 @@ Current software version: **0.8.3** (released 2026-12-01). Publication state is 
 
 ## Unreleased
 
+### Desk
+
+- **A captured meeting now files a lead with a real score, a real headline, and a draft of its own.** Transcript-story leads were filed at newsworthiness 0 with no score parts, so 34 of 40 were killed, and lead 1765 was titled "item 2 ROLL CALL - PLEDGE OF ALLEGIANCE". Every transcript-story lead now gets the scanner's four-part score from the lead-scoring model, and a City Council session is floored at impact 4 and immediacy 4 for seven days after the meeting; a model that cannot run still writes parts with the reason, never 0. The subject picker takes the first substantive item in agenda order ("4" before "4A", "10" after "9") and never roll call, pledge, minutes or adjournment; a meeting covering only procedural items is titled by its own name. A City Council meeting starts the same draft job "Start story" starts, unattended: it lands in Drafts and is never published. Boards and commissions get the score and headline only.
+
 ### Operations
 
 - **ops/install-tasks.ps1 registers the scheduled tasks at Normal priority** (#448). Windows gives a scheduled task priority 7 (BelowNormal) by default and the app and Postgres inherit it; on 2026-11-30 this slowed the live paper. The script now passes `-Priority 5`. Running tasks are not changed until the script is run again.
