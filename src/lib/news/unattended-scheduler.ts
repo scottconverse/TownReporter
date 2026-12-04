@@ -10,6 +10,7 @@ import { tickFollowUps } from "./follow-up-scheduler.ts";
 import { restoreYoutubeCaptureRetries, tickYoutubeCaptureRetries } from "./meeting-capture.ts";
 import { getSql } from "../db.ts";
 import { tickMinutesVotes } from "./meeting-minutes.server.ts";
+import { tickMeetingAutoDrafts } from "./meeting-auto-draft-retry.server.ts";
 import { tickNewsletterMailboxes } from "./newsletter-poll.server.ts";
 
 /**
@@ -162,6 +163,18 @@ export function startUnattendedScheduler(): void {
         await tickMinutesVotes(await getSql());
       } catch (err) {
         console.error("[townreporter] minutes vote catch-up failed:", err);
+      }
+      /*
+        A council meeting's automatic draft, retried (Dec 4 2026). The capture
+        path starts it once; if that one attempt was refused because the model
+        was not ready yet, this hourly tick gives it up to three more tries and
+        records each attempt as a `meeting-auto-draft` audit. Its own try/catch:
+        a missing model must never cost the day's other hourly work.
+      */
+      try {
+        await tickMeetingAutoDrafts(await getSql());
+      } catch (err) {
+        console.error("[townreporter] meeting auto-draft retry failed:", err);
       }
     } finally {
       statsTicking = false;
