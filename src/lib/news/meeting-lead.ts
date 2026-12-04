@@ -69,12 +69,55 @@ const HEADLINE_MAX = 180;
  * looks that id up in the packet, and `9c` or `9` would not find it.
  */
 export type MeetingLeadSubject = {
-  kind: "decision" | "item";
-  /** The agenda item id, exactly as the packet prints it. */
+  /** "meeting" when every covered item is procedural: the meeting name alone titles the lead. */
+  kind: "decision" | "item" | "meeting";
+  /** The agenda item id, exactly as the packet prints it. "" for kind "meeting". */
   item: string;
-  /** One line naming the decision or the item, in the record's own words. */
+  /** One line naming the decision or the item, in the record's own words. "" for kind "meeting". */
   text: string;
 };
+
+/**
+ * Procedural business is not the news.
+ *
+ * A live capture titled lead 1765 "City Council Regular Session - December 1,
+ * 2026: item 2 ROLL CALL - PLEDGE OF ALLEGIANCE (...)" because the subject picker
+ * took the first covered item in packet order and item 2 was roll call. These
+ * titles are the meeting's furniture, not what it did, so they never title a
+ * lead while a substantive item remains. Matched case-insensitively anywhere in
+ * the title, because packets print them as "2. ROLL CALL - PLEDGE OF ALLEGIANCE"
+ * and "Approval of Minutes" alike.
+ */
+const PROCEDURAL_TITLE =
+  /\b(?:call to order|roll call|pledge|approval of minutes|minutes|inclusion statement|adjourn|agenda approval|approval of agenda)\b/i;
+
+export function isProceduralItemTitle(title: string): boolean {
+  return PROCEDURAL_TITLE.test(title ?? "");
+}
+
+/**
+ * Agenda order, numeric: "2" before "4", "4" before "4A", "4A" before "4B",
+ * "9" before "10" (a plain string sort puts "10" before "9"). An id with no
+ * leading number sorts last, in its original relative order.
+ */
+export function agendaItemOrder(item: string): number[] {
+  const m = String(item ?? "").trim().match(/^(\d+)\s*([A-Za-z]*)\s*(\d*)/);
+  if (!m) return [Number.POSITIVE_INFINITY, 0, 0];
+  return [Number(m[1]), m[2] ? m[2].toUpperCase().charCodeAt(0) - 64 : 0, m[3] ? Number(m[3]) : 0];
+}
+
+/** The items in agenda order. Stable: equal keys keep their packet order. */
+export function sortAgendaItems<T extends { item: string }>(items: T[]): T[] {
+  return items
+    .map((value, index) => ({ value, index, key: agendaItemOrder(value.item) }))
+    .sort((a, b) => {
+      for (let i = 0; i < a.key.length; i += 1) {
+        if (a.key[i]! !== b.key[i]!) return a.key[i]! - b.key[i]!;
+      }
+      return a.index - b.index;
+    })
+    .map((entry) => entry.value);
+}
 
 export function meetingLeadSubject(input: {
   items: { item: string; title: string }[];
@@ -100,12 +143,17 @@ export function meetingLeadSubject(input: {
     };
   }
   /*
-    No decision: fall back to the item the transcript covered. A packet item can
-    carry an empty title, and an item whose title is blank names nothing, so it
-    does not count.
+    No decision: fall back to the first SUBSTANTIVE item the transcript covered,
+    in agenda order rather than packet order. A packet item can carry an empty
+    title, and an item whose title is blank names nothing, so it does not count.
+    Procedural items (roll call, pledge, minutes, adjournment) are skipped while
+    a substantive item remains; when every covered item is procedural the lead
+    is titled by the meeting's own name.
   */
-  const covered = input.items.find((item) => (item.title ?? "").trim());
+  const titled = sortAgendaItems(input.items).filter((item) => (item.title ?? "").trim());
+  const covered = titled.find((item) => !isProceduralItemTitle(item.title));
   if (covered) return { kind: "item", item: covered.item, text: `item ${covered.item} ${covered.title.trim()}` };
+  if (titled.length > 0) return { kind: "meeting", item: "", text: "" };
   return null;
 }
 
@@ -142,10 +190,10 @@ export function meetingLeadCopy(input: {
     parenthesized capture stamp stays at the end, where the standing-page rule R5
     reads it (./lead-newsworthiness.ts `CAPTURE_STAMP`).
   */
-  const stem = `${input.title}: ${subject.text}`;
+  const stem = subject.kind === "meeting" ? input.title : `${input.title}: ${subject.text}`;
   const room = HEADLINE_MAX - when.length;
   const headline = (stem.length > room ? `${stem.slice(0, Math.max(0, room - 1)).trimEnd()}…` : stem) + when;
-  const named = input.items
+  const named = sortAgendaItems(input.items)
     .slice(0, 8)
     .map((i) => `item ${i.item}${i.title ? ` ${i.title}` : ""}`)
     .join("; ");

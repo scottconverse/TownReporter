@@ -11,6 +11,8 @@ import { applyDraftRevision, captureDisposition, detectRevision, dueForRecheck, 
 import { storeMeetingTranscriptArtifact } from "./meeting-transcript-artifacts.ts";
 import { runSection5ForArtifact } from "./meeting-story-section5-run.ts";
 import { fileMeetingLead } from "./meeting-lead.ts";
+import { scoreMeetingLead } from "./meeting-lead-score.server.ts";
+import { startMeetingDraft } from "./meeting-lead-draft.server.ts";
 import { capsFromSettings, checkDurationCap, checkSizeCap, type CaptureCaps } from "./meeting-capture-caps.ts";
 import { lockMeetingRevisionForCapture } from "./meeting-revision-lock.ts";
 import { flagPublishedArticlesForTranscriptRevision } from "./meeting-article-revision.ts";
@@ -49,6 +51,10 @@ export type MeetingAwarenessDeps = {
   runSection5?: typeof runSection5ForArtifact;
   withTransaction?: typeof withTransaction;
   applyCapturedMeetingTranscript?: typeof applyCapturedMeetingTranscript;
+  /** Post-commit score for a filed transcript-story lead (./meeting-lead-score.server.ts). */
+  scoreMeetingLead?: typeof scoreMeetingLead;
+  /** Post-commit automatic draft for a City Council lead (./meeting-lead-draft.server.ts). */
+  startMeetingDraft?: typeof startMeetingDraft;
   now?: () => Date;
   scheduleYoutubeRetry?: (newsroomId: number, retryAt: Date) => void;
 };
@@ -856,7 +862,10 @@ export async function applyCapturedMeetingTranscript(
     sourceMethod?: string;
     provenance?: Record<string, unknown> | null;
   },
-  deps: Pick<MeetingAwarenessDeps, "storeMeetingTranscriptArtifact" | "runSection5" | "withTransaction"> = {},
+  deps: Pick<
+    MeetingAwarenessDeps,
+    "storeMeetingTranscriptArtifact" | "runSection5" | "withTransaction" | "scoreMeetingLead" | "startMeetingDraft"
+  > = {},
 ): Promise<{ revised: boolean; settled: boolean; artifactId: number; warnings: string[] }> {
   void sql; // The transaction owns the authoritative connection.
   const storeTranscript = deps.storeMeetingTranscriptArtifact ?? storeMeetingTranscriptArtifact;
@@ -875,151 +884,220 @@ export async function applyCapturedMeetingTranscript(
   });
   const initialDisposition = captureDisposition({ endedAt, now });
 
-  return runTransaction(async (tx) => {
-    await tx.query(
-      `insert into meeting_capture_records(newsroom_id,video_id,channel_url,title,published,status)
-       values($1,$2,$3,$4,$5,'not-captured')
-       on conflict(newsroom_id,video_id) do nothing`,
-      [input.newsroomId, input.video.id, input.video.channelUrl, input.video.title, input.video.published],
-    );
-    await lockMeetingRevisionForCapture(tx, { newsroomId: input.newsroomId, videoId: input.video.id });
-    const priorRows = await tx.query<ExistingMeetingCapture>(
-      `select video_id,channel_url,title,published,status,caption_sha256,capture_disposition,
-              consecutive_unchanged,last_checked_at,captured_at,duration_seconds,
-              caption_revision_timestamp,revision_count
-         from meeting_capture_records where newsroom_id=$1 and video_id=$2`,
-      [input.newsroomId, input.video.id],
-    );
-    const prior = priorRows[0]!;
-    const hadCapture = prior.status === "captured" && Boolean(prior.caption_sha256);
-    const signal = hadCapture
-      ? detectRevision({
-          priorSha256: prior.caption_sha256,
-          nextSha256: input.result.parsed.sha256,
-          priorRevisionTimestamp: prior.caption_revision_timestamp,
-          nextRevisionTimestamp: input.result.info.captionRevisionTimestamp,
-          priorDuration: prior.duration_seconds,
-          nextDuration: durationSeconds,
-        })
-      : null;
-    const state = hadCapture
-      ? nextCheckState({
-          status: prior.capture_disposition ?? initialDisposition,
-          consecutiveUnchanged: prior.consecutive_unchanged ?? 0,
-          lastCheckedAt: prior.last_checked_at,
-          firstCapturedAt: prior.captured_at ?? now.toISOString(),
-          now,
-          changed: signal != null,
-        })
-      : {
-          status: initialDisposition,
-          consecutiveUnchanged: 0,
-          settled: false,
-          settledUnderChurn: false,
-          revisionRecorded: false,
-        };
-    const priorArtifacts = await tx.query<{ id: number }>(
-      `select id from meeting_transcript_artifacts
-        where newsroom_id=$1 and video_id=$2 and artifact_type='transcript'
-        order by captured_at desc,id desc limit 1`,
-      [input.newsroomId, input.video.id],
-    );
-    const priorArtifactId = priorArtifacts[0]?.id ?? null;
-    const stored = await storeTranscript(tx, {
-      newsroomId: input.newsroomId,
-      videoId: input.video.id,
-      parsed: input.result.parsed,
-      infoSourcePath: input.result.infoPath,
-      sourceMethod: input.sourceMethod,
-      provenance: input.provenance ?? null,
-    });
-    const section5 = await (deps.runSection5 ?? runSection5ForArtifact)(tx, {
-      newsroomId: input.newsroomId,
-      videoId: input.video.id,
-      title: input.video.title,
-      // FC08: the agenda is found by the meeting's own date (its title), not the upload date.
-      meetingDate: dateFromTitle(input.video.title ?? "") ?? input.video.published,
-      artifactId: stored.id,
-    });
-    const warnings = section5.aligned || !section5.unalignedLead ? [] : [section5.unalignedLead.leadWhy];
-    if ((!hadCapture || signal) && section5.aligned && section5.citations.length) {
-      /*
-        A capture whose record names no item and establishes no decision files no
-        lead. That is not an error and it must not read as one: an aligned
-        transcript of a meeting that decided nothing and named nothing is a
-        meeting-record, and the queue already has too many of those. The run says
-        so in `warnings` so an operator looking for the missing lead finds the
-        reason instead of an empty tab.
-      */
-      const filing = await fileMeetingLead(tx, {
+  /*
+    What the post-commit step needs. Scoring and the automatic draft run AFTER
+    the transaction commits, on the pool connection: the commit boundary and the
+    scorer both read the lead back, and a model call must not hold the meeting's
+    revision lock.
+  */
+  const filedLeads: {
+    leadId: number;
+    title: string;
+    meetingDate: string | null;
+    items: { item: string; title: string }[];
+    votes: { item: string; established: boolean; motion: string | null; tally: string | null; result: string | null }[];
+  }[] = [];
+
+  /*
+    The locked canonical transaction keeps the shape the integration test guards:
+    one `return runTransaction(async (tx) => {` that owns the revision lock, the
+    artifact write, and the capture record. It is a function so scoring and the
+    automatic draft can run after it commits, below.
+  */
+  const commitCapture = async () => {
+    return runTransaction(async (tx) => {
+      await tx.query(
+        `insert into meeting_capture_records(newsroom_id,video_id,channel_url,title,published,status)
+         values($1,$2,$3,$4,$5,'not-captured')
+         on conflict(newsroom_id,video_id) do nothing`,
+        [input.newsroomId, input.video.id, input.video.channelUrl, input.video.title, input.video.published],
+      );
+      await lockMeetingRevisionForCapture(tx, { newsroomId: input.newsroomId, videoId: input.video.id });
+      const priorRows = await tx.query<ExistingMeetingCapture>(
+        `select video_id,channel_url,title,published,status,caption_sha256,capture_disposition,
+                consecutive_unchanged,last_checked_at,captured_at,duration_seconds,
+                caption_revision_timestamp,revision_count
+           from meeting_capture_records where newsroom_id=$1 and video_id=$2`,
+        [input.newsroomId, input.video.id],
+      );
+      const prior = priorRows[0]!;
+      const hadCapture = prior.status === "captured" && Boolean(prior.caption_sha256);
+      const signal = hadCapture
+        ? detectRevision({
+            priorSha256: prior.caption_sha256,
+            nextSha256: input.result.parsed.sha256,
+            priorRevisionTimestamp: prior.caption_revision_timestamp,
+            nextRevisionTimestamp: input.result.info.captionRevisionTimestamp,
+            priorDuration: prior.duration_seconds,
+            nextDuration: durationSeconds,
+          })
+        : null;
+      const state = hadCapture
+        ? nextCheckState({
+            status: prior.capture_disposition ?? initialDisposition,
+            consecutiveUnchanged: prior.consecutive_unchanged ?? 0,
+            lastCheckedAt: prior.last_checked_at,
+            firstCapturedAt: prior.captured_at ?? now.toISOString(),
+            now,
+            changed: signal != null,
+          })
+        : {
+            status: initialDisposition,
+            consecutiveUnchanged: 0,
+            settled: false,
+            settledUnderChurn: false,
+            revisionRecorded: false,
+          };
+      const priorArtifacts = await tx.query<{ id: number }>(
+        `select id from meeting_transcript_artifacts
+          where newsroom_id=$1 and video_id=$2 and artifact_type='transcript'
+          order by captured_at desc,id desc limit 1`,
+        [input.newsroomId, input.video.id],
+      );
+      const priorArtifactId = priorArtifacts[0]?.id ?? null;
+      const stored = await storeTranscript(tx, {
         newsroomId: input.newsroomId,
-        userId: input.userId,
+        videoId: input.video.id,
+        parsed: input.result.parsed,
+        infoSourcePath: input.result.infoPath,
+        sourceMethod: input.sourceMethod,
+        provenance: input.provenance ?? null,
+      });
+      const section5 = await (deps.runSection5 ?? runSection5ForArtifact)(tx, {
+        newsroomId: input.newsroomId,
         videoId: input.video.id,
         title: input.video.title,
-        meetingDate: input.video.published || null,
-        topic: "council",
-        sourceUrls: [`https://www.youtube.com/watch?v=${input.video.id}`],
-        items: section5.items,
-        establishedVotes: section5.voteCount,
-        votes: section5.votes.map((vote) => ({
-          item: vote.item, established: vote.established, motion: vote.motion, mover: vote.mover,
-          seconder: vote.seconder, tally: vote.tally, result: vote.result, source: vote.source,
-        })),
-        citations: section5.citations.map((citation) => ({
-          item: citation.item, segmentIndex: citation.segmentIndex,
-          timestampSeconds: citation.timestampSeconds, excerpt: citation.excerpt,
-          captionSha256: citation.captionSha256,
-        })),
+        // FC08: the agenda is found by the meeting's own date (its title), not the upload date.
+        meetingDate: dateFromTitle(input.video.title ?? "") ?? input.video.published,
         artifactId: stored.id,
       });
-      if (!filing.filed) warnings.push(filing.reason);
-    }
-    if (signal) {
-      await tx.query(
-        "insert into meeting_transcript_revisions(newsroom_id,video_id,artifact_id,prior_artifact_id,revision_signal,prior_sha256,new_sha256) values($1,$2,$3,$4,$5,$6,$7)",
-        [input.newsroomId, input.video.id, stored.id, priorArtifactId, signal, prior.caption_sha256, input.result.parsed.sha256],
-      );
-      if (prior.caption_sha256) {
-        await applyDraftRevision(tx, {
+      const warnings = section5.aligned || !section5.unalignedLead ? [] : [section5.unalignedLead.leadWhy];
+      if ((!hadCapture || signal) && section5.aligned && section5.citations.length) {
+        /*
+          A capture whose record names no item and establishes no decision files no
+          lead. That is not an error and it must not read as one: an aligned
+          transcript of a meeting that decided nothing and named nothing is a
+          meeting-record, and the queue already has too many of those. The run says
+          so in `warnings` so an operator looking for the missing lead finds the
+          reason instead of an empty tab.
+        */
+        const filing = await fileMeetingLead(tx, {
           newsroomId: input.newsroomId,
+          userId: input.userId,
           videoId: input.video.id,
-          previousSha256: prior.caption_sha256,
-          nextSha256: input.result.parsed.sha256,
+          title: input.video.title,
+          meetingDate: input.video.published || null,
+          topic: "council",
+          sourceUrls: [`https://www.youtube.com/watch?v=${input.video.id}`],
+          items: section5.items,
+          establishedVotes: section5.voteCount,
+          votes: section5.votes.map((vote) => ({
+            item: vote.item, established: vote.established, motion: vote.motion, mover: vote.mover,
+            seconder: vote.seconder, tally: vote.tally, result: vote.result, source: vote.source,
+          })),
+          citations: section5.citations.map((citation) => ({
+            item: citation.item, segmentIndex: citation.segmentIndex,
+            timestampSeconds: citation.timestampSeconds, excerpt: citation.excerpt,
+            captionSha256: citation.captionSha256,
+          })),
+          artifactId: stored.id,
         });
-        if (priorArtifactId != null) {
-          await flagPublishedArticlesForTranscriptRevision(tx, {
-            newsroomId: input.newsroomId,
-            videoId: input.video.id,
-            priorArtifactId,
-            currentArtifactId: stored.id,
-            reason: signal,
+        if (!filing.filed) warnings.push(filing.reason);
+        else {
+          filedLeads.push({
+            leadId: filing.leadId,
+            title: input.video.title,
+            meetingDate: dateFromTitle(input.video.title ?? "") ?? input.video.published,
+            items: section5.items,
+            votes: section5.votes.map((vote) => ({
+              item: vote.item, established: vote.established, motion: vote.motion,
+              tally: vote.tally, result: vote.result,
+            })),
           });
         }
       }
+      if (signal) {
+        await tx.query(
+          "insert into meeting_transcript_revisions(newsroom_id,video_id,artifact_id,prior_artifact_id,revision_signal,prior_sha256,new_sha256) values($1,$2,$3,$4,$5,$6,$7)",
+          [input.newsroomId, input.video.id, stored.id, priorArtifactId, signal, prior.caption_sha256, input.result.parsed.sha256],
+        );
+        if (prior.caption_sha256) {
+          await applyDraftRevision(tx, {
+            newsroomId: input.newsroomId,
+            videoId: input.video.id,
+            previousSha256: prior.caption_sha256,
+            nextSha256: input.result.parsed.sha256,
+          });
+          if (priorArtifactId != null) {
+            await flagPublishedArticlesForTranscriptRevision(tx, {
+              newsroomId: input.newsroomId,
+              videoId: input.video.id,
+              priorArtifactId,
+              currentArtifactId: stored.id,
+              reason: signal,
+            });
+          }
+        }
+      }
+      await tx.query(
+        `update meeting_capture_records set
+         channel_url=$1,title=$2,published=$3,status='captured',failure_reason=null,
+           captured_at=coalesce(captured_at,$19),caption_path=$4,caption_format=$5,
+           caption_sha256=$6,caption_captured_at=$19,ended_at=$7,
+           caption_revision_timestamp=$8,duration_seconds=$9,capture_disposition=$10,
+           consecutive_unchanged=$11,last_checked_at=$19,settled_under_churn=$12,
+           revision_count=$13,last_revision_at=$14,
+           forced_recapture=$15,forced_recapture_at=case when $15 then $19 else forced_recapture_at end,
+           prior_caption_sha256=case when $15 then $16 else prior_caption_sha256 end,
+           youtube_retry_day=null,youtube_retry_count=0,youtube_retry_at=null,updated_at=$19
+         where newsroom_id=$17 and video_id=$18`,
+        [
+          input.video.channelUrl, input.video.title, input.video.published,
+          stored.storagePath, input.result.parsed.format, input.result.parsed.sha256, endedAt,
+          input.result.info.captionRevisionTimestamp, durationSeconds,
+          state.status, state.consecutiveUnchanged, state.settledUnderChurn,
+          (prior.revision_count ?? 0) + (signal ? 1 : 0), signal ? now.toISOString() : null,
+          input.forced === true, prior.caption_sha256, input.newsroomId, input.video.id, now.toISOString(),
+        ],
+      );
+      return { revised: signal != null, settled: state.settled, artifactId: stored.id, warnings };
+    });
+  };
+  const outcome = await commitCapture();
+
+  /*
+    After the commit: a real four-part score on the filed lead, then the
+    automatic draft for a City Council session. Both are best-effort and never
+    turn a successful capture into a failure -- the lead is filed either way.
+  */
+  const filed = filedLeads[0];
+  if (filed) {
+    const score = deps.scoreMeetingLead ?? scoreMeetingLead;
+    const draft = deps.startMeetingDraft ?? startMeetingDraft;
+    try {
+      await score(sql, {
+        newsroomId: input.newsroomId,
+        leadId: filed.leadId,
+        title: filed.title,
+        meetingDate: filed.meetingDate,
+        items: filed.items,
+        votes: filed.votes,
+      });
+    } catch (error) {
+      outcome.warnings.push(`${input.video.title}: the meeting lead could not be scored (${error instanceof Error ? error.message : String(error)})`);
     }
-    await tx.query(
-      `update meeting_capture_records set
-       channel_url=$1,title=$2,published=$3,status='captured',failure_reason=null,
-         captured_at=coalesce(captured_at,$19),caption_path=$4,caption_format=$5,
-         caption_sha256=$6,caption_captured_at=$19,ended_at=$7,
-         caption_revision_timestamp=$8,duration_seconds=$9,capture_disposition=$10,
-         consecutive_unchanged=$11,last_checked_at=$19,settled_under_churn=$12,
-         revision_count=$13,last_revision_at=$14,
-         forced_recapture=$15,forced_recapture_at=case when $15 then $19 else forced_recapture_at end,
-         prior_caption_sha256=case when $15 then $16 else prior_caption_sha256 end,
-         youtube_retry_day=null,youtube_retry_count=0,youtube_retry_at=null,updated_at=$19
-       where newsroom_id=$17 and video_id=$18`,
-      [
-        input.video.channelUrl, input.video.title, input.video.published,
-        stored.storagePath, input.result.parsed.format, input.result.parsed.sha256, endedAt,
-        input.result.info.captionRevisionTimestamp, durationSeconds,
-        state.status, state.consecutiveUnchanged, state.settledUnderChurn,
-        (prior.revision_count ?? 0) + (signal ? 1 : 0), signal ? now.toISOString() : null,
-        input.forced === true, prior.caption_sha256, input.newsroomId, input.video.id, now.toISOString(),
-      ],
-    );
-    return { revised: signal != null, settled: state.settled, artifactId: stored.id, warnings };
-  });
+    try {
+      await draft(sql, {
+        newsroomId: input.newsroomId,
+        userId: input.userId,
+        leadId: filed.leadId,
+        title: filed.title,
+      });
+    } catch (error) {
+      outcome.warnings.push(`${input.video.title}: the automatic meeting draft could not start (${error instanceof Error ? error.message : String(error)})`);
+    }
+  }
+  return outcome;
 }
 
 /**

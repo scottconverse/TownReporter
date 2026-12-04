@@ -123,6 +123,10 @@ describe("capture files the meeting lead", () => {
         argv: [], stdout: "", stderr: "",
       }),
       withTransaction: h.withTransaction,
+      // The post-commit scorer and draft are exercised by their own unit tests;
+      // this file asserts the lead's contents, and must not call a real model.
+      scoreMeetingLead: async () => ({ score: 12, scored: true }),
+      startMeetingDraft: async () => "skipped" as const,
       runSection5: async () => ({
         aligned: true, alignmentReason: null, chunkCount: 1, voteCount: 1, unalignedLead: null,
         items: [{ item: "9", title: "Second Reading", startSeconds: 18450 }],
