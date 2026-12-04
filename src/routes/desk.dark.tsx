@@ -10,7 +10,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Busy, DeskShell, InkButton, Score, SecHead } from "@/components/desk-chrome";
 import { ListSkeleton, Notice, ScreenError } from "@/components/states";
-import { fileRedditTip, getInvestigation, getArtifact, getArtifactOcrJob, listInvestigations, listWorthALook, parkInvestigation, previewNextDarkRoundModel, queuePacket, closeInvestigation, queueArtifactOcr, reopenParkedInvestigation, getTipSubreddit, investigationActivity, type InvestigationQueuePacket, type InvestigationRow } from "@/lib/news/dark";
+import { deskToast } from "@/components/desk-toast";
+import { dismissSignal, fileRedditTip, getInvestigation, getArtifact, getArtifactOcrJob, listInvestigations, listWorthALook, parkInvestigation, previewNextDarkRoundModel, queuePacket, closeInvestigation, queueArtifactOcr, reopenParkedInvestigation, getTipSubreddit, investigationActivity, type InvestigationQueuePacket, type InvestigationRow } from "@/lib/news/dark";
 import {
   refreshBrief,
   continueInvestigation,
@@ -265,6 +266,57 @@ function DarkPage() {
   const tipSubreddit = useQuery({queryKey:["tip-subreddit"],queryFn:()=>getTipSubreddit()});
   const redditLabel = tipSubreddit.data?.subreddit ? `r/${tipSubreddit.data.subreddit}` : "configured subreddit";
   const worth = useQuery({ queryKey: ["worth-a-look"], queryFn: () => listWorthALook() });
+  /*
+    Dismiss a signal, with the Queue's kill-undo shape: the row leaves the pile
+    in the same paint as the press (optimistic removal from the cached list),
+    the server write makes it stay gone, and a ten-second toast carries Undo,
+    which is the same write with `undo: true` (restores the prior state). A
+    failed press puts the row back and says why.
+  */
+  const dismiss = useMutation({
+    mutationFn: async (v: { item: WorthSeed; index: number; undo?: boolean }) => {
+      const result = await dismissSignal({ data: { kind: v.item.kind, id: v.item.id, undo: v.undo } });
+      if (!result.ok) throw new Error(result.error);
+      return result;
+    },
+    onMutate: async (v) => {
+      await qc.cancelQueries({ queryKey: ["worth-a-look"] });
+      const previous = qc.getQueryData<WorthSeed[]>(["worth-a-look"]);
+      qc.setQueryData<WorthSeed[]>(["worth-a-look"], (old) => {
+        if (!old) return old;
+        if (!v.undo) return old.filter((row) => row.id !== v.item.id);
+        // Undo puts the card back where it was, in the same paint, rather than
+        // waiting on the refetch to redraw it.
+        if (old.some((row) => row.id === v.item.id)) return old;
+        const next = [...old];
+        next.splice(Math.min(Math.max(v.index, 0), next.length), 0, v.item);
+        return next;
+      });
+      return { previous };
+    },
+    onSuccess: (_result, v) => {
+      if (v.undo) {
+        deskToast("Signal restored", { tone: "ok" });
+      } else {
+        deskToast("Signal dismissed", {
+          duration: 10_000,
+          undo: {
+            label: "Undo",
+            run: async () => {
+              await dismiss.mutateAsync({ item: v.item, index: v.index, undo: true });
+            },
+          },
+        });
+      }
+    },
+    onError: (error, _v, ctx) => {
+      if (ctx?.previous) qc.setQueryData(["worth-a-look"], ctx.previous);
+      deskToast(`Could not dismiss that signal. ${editorError(String(error instanceof Error ? error.message : error)) || ""}`.trim(), { tone: "err" });
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["worth-a-look"] });
+    },
+  });
   const investigations = useQuery({
     queryKey: ["investigations"],
     queryFn: () => listInvestigations(),
@@ -1040,7 +1092,15 @@ function DarkPage() {
 
   function chooseSignal(item: WorthSeed) {
     pendingSignalId.current = item.id;
-    setStartPrefill({ tip: item.seed });
+    /*
+      The question travels with the tip. A signal already carries the question
+      the desk wants answered (`rankWorthItems` writes `item.question`), and
+      the dialog's "Open the file" is refused until the question has eight
+      characters (`darkProblem`). Prefilling only the tip is what left that
+      button disabled -- a not-allowed cursor and nothing happening -- for
+      every card in this pile.
+    */
+    setStartPrefill({ question: item.question, tip: item.seed });
     setStartOpen(true);
   }
 
@@ -1242,11 +1302,12 @@ function DarkPage() {
                 <ListSkeleton rows={3} />
               </div>
             ) : inbox.length > 0 ? (
-              (expandedPiles.signals ? inbox : inbox.slice(0, 5)).map((item) => (
+              (expandedPiles.signals ? inbox : inbox.slice(0, 5)).map((item, index) => (
                 <WorthSelector
                   key={item.id}
                   item={item}
                   onOpen={() => chooseSignal(item)}
+                  onDismiss={() => dismiss.mutate({ item, index })}
                 />
               ))
             ) : null}
@@ -1844,19 +1905,45 @@ function RedditDeskPanel({
   );
 }
 
-function WorthSelector({ item, onOpen }: { item: WorthSeed; onOpen: () => void }) {
+function WorthSelector({
+  item,
+  onOpen,
+  onDismiss,
+}: {
+  item: WorthSeed;
+  onOpen: () => void;
+  onDismiss: () => void;
+}) {
   const meta = item.kind === "reddit-tip"
     ? "1 post · unverified"
     : `${item.badge || editorKindLabel(item.kind)} · unverified`.toLowerCase();
+  /*
+    Dismiss is a SIBLING of the open button, not a button inside it: nested
+    buttons are invalid markup, and the structural split is also what keeps a
+    Dismiss press from reaching `onOpen` and opening the start-a-file dialog.
+    Both are real buttons, so both are keyboard reachable.
+  */
   return (
-    <button
-      type="button"
-      className="astra-file-open astra-signal-open"
-      onClick={onOpen}
-    >
-      <span className="astra-file-t">{editorTitle(item.title)}</span>
-      <span className="astra-file-m">{meta}</span>
-    </button>
+    <div className="astra-file">
+      <button
+        type="button"
+        className="astra-file-open astra-signal-open"
+        onClick={onOpen}
+      >
+        <span className="astra-file-t">{editorTitle(item.title)}</span>
+        <span className="astra-file-m">{meta}</span>
+      </button>
+      <div className="astra-file-acts">
+        <InkButton
+          small
+          tone="quiet"
+          onClick={onDismiss}
+          ariaLabel={`Dismiss ${editorTitle(item.title)}`}
+        >
+          Dismiss
+        </InkButton>
+      </div>
+    </div>
   );
 }
 

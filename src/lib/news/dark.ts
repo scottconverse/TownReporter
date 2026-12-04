@@ -957,6 +957,12 @@ export const DARK_SCHEMA_STATEMENTS: readonly string[] = [
   `create index if not exists dark_signals_user_idx on dark_signals (user_id, created_at desc)`,
   `alter table dark_signals add column if not exists investigation_id integer`,
   `alter table dark_signals add column if not exists newsroom_id integer not null default 1`,
+  /*
+    A signal the editor dismissed from "Signals to review". Nullable, additive:
+    the row is never deleted, so Undo is a column reset rather than a restore.
+    Mirrors migrations/0169_dark_signal_dismiss.sql.
+  */
+  `alter table dark_signals add column if not exists signal_dismissed_at timestamptz`,
   `create table if not exists dark_promises (
       id serial primary key,
       user_id text not null,
@@ -969,6 +975,7 @@ export const DARK_SCHEMA_STATEMENTS: readonly string[] = [
     )`,
   `create index if not exists dark_promises_user_idx on dark_promises (user_id, created_at desc)`,
   `alter table dark_promises add column if not exists newsroom_id integer not null default 1`,
+  `alter table dark_promises add column if not exists signal_dismissed_at timestamptz`,
   /*
     The two stages, and the four gates between them. Mirrors
     migrations/0043_dark_gates.sql. A signal is filed by the Black Desk
@@ -1110,21 +1117,29 @@ export const listInvestigations = createServerFn({ method: "GET" })
   .middleware([deskMiddleware])
   .handler(async ({ context }) => listInvestigationsFor(owned(context)));
 
-async function gatherWorthALook(newsroomId: number): Promise<WorthSeed[]> {
+export async function gatherWorthALook(newsroomId: number): Promise<WorthSeed[]> {
   const sql = await getSql();
+  /*
+    Every read here leaves out a row the editor dismissed from this pile
+    (`dismissSignal`). The rows themselves are never deleted; each table's
+    `signal_dismissed_at` is the one state this pile honours, and Undo clears
+    it. `frontier_items` is the exception -- it uses its own closed state --
+    and the existing `status in (...)` filter already drops a closed row.
+  */
   const anomalies = await sql<{
+    id: number;
     kind: string;
     summary: string;
     url: string | null;
     details: string;
   }>`
-    select kind, summary, url, details from anomalies
-    where newsroom_id = ${newsroomId}
+    select id, kind, summary, url, details from anomalies
+    where newsroom_id = ${newsroomId} and signal_dismissed_at is null
     order by id desc limit 24
   `.catch(() => []);
   const monitors = await sql<{ url: string; title: string; last_outcome: string | null }>`
     select url, title, last_outcome from source_monitors
-    where newsroom_id = ${newsroomId} and enabled = true
+    where newsroom_id = ${newsroomId} and enabled = true and signal_dismissed_at is null
     order by last_check_at desc nulls last
     limit 24
   `.catch(() => []);
@@ -1138,10 +1153,12 @@ async function gatherWorthALook(newsroomId: number): Promise<WorthSeed[]> {
   }>`
     select id, headline, why, evidence, newsworthiness, source_urls from leads
     where newsroom_id = ${newsroomId} and status in ('new', 'held', 'drafted')
+      and signal_dismissed_at is null
     order by newsworthiness desc nulls last, id desc
     limit 12
   `.catch(() => []);
   const frontier = await sql<{
+    id: number;
     label: string;
     kind: string;
     why: string;
@@ -1149,7 +1166,7 @@ async function gatherWorthALook(newsroomId: number): Promise<WorthSeed[]> {
     closed_reason: string | null;
     evidence: string | null;
   }>`
-    select label, kind, why, status, closed_reason, evidence from frontier_items
+    select id, label, kind, why, status, closed_reason, evidence from frontier_items
     where newsroom_id = ${newsroomId} and status in ('reopened', 'open')
     order by priority desc, id desc
     limit 16
@@ -1163,18 +1180,20 @@ async function gatherWorthALook(newsroomId: number): Promise<WorthSeed[]> {
     strength: number;
   }>`
     select id, name, observation, pathway, handoff, strength from dark_signals
-    where newsroom_id = ${newsroomId}
+    where newsroom_id = ${newsroomId} and signal_dismissed_at is null
     order by id desc limit 12
   `.catch(() => []);
   const promises = await sql<{
+    id: number;
     who_promised: string;
     what: string;
     when_due: string | null;
     source_cite: string | null;
     status: string;
   }>`
-    select who_promised, what, when_due, source_cite, status from dark_promises
+    select id, who_promised, what, when_due, source_cite, status from dark_promises
     where newsroom_id = ${newsroomId} and status in ('open', 'unclear')
+      and signal_dismissed_at is null
     order by id desc limit 8
   `.catch(() => []);
   return presentWorthItems(
@@ -1187,6 +1206,168 @@ export const listWorthALook = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await ensureDarkSchema();
     return gatherWorthALook(owned(context));
+  });
+
+/*
+  DISMISS A SIGNAL. Scott, Dec 4 2026: the "Signals to review" pile offered a
+  card only as the start of a file -- Quick look / Deep look / Dig -- with no
+  way to say "not this one". This is that way.
+
+  One write per kind, each using the state that kind already owns where it has
+  one: a `frontier_items` row closes (`status`, `closed_reason`, and
+  `prior_status` kept so Undo can put it back); every other kind carries the
+  nullable `signal_dismissed_at` this change adds. Nothing is deleted. A lead
+  is hidden from this pile only -- its status and draft are untouched. Undo is
+  the same press with `undo: true`, which restores exactly the prior state.
+
+  The seed id names the table (`anomaly:12`, `monitor:<url>`, `lead:5`,
+  `frontier:3`, `signal:7`, `promise:2` -- see `rankWorthItems`), so the
+  server never has to trust a caller for WHICH table to write.
+*/
+const dismissSignalInput = z.object({
+  kind: z.string().min(1).max(60),
+  id: z.string().min(1).max(2000),
+  undo: z.boolean().optional(),
+});
+
+type DismissTarget =
+  | { table: "anomalies" | "leads" | "frontier_items" | "dark_signals" | "dark_promises"; rowId: number }
+  | { table: "source_monitors"; url: string };
+
+function dismissTarget(id: string): DismissTarget | null {
+  const at = id.indexOf(":");
+  if (at < 1) return null;
+  const prefix = id.slice(0, at);
+  const rest = id.slice(at + 1);
+  const numeric = /^\d+$/.test(rest) ? Number(rest) : null;
+  switch (prefix) {
+    case "monitor":
+      return rest ? { table: "source_monitors", url: rest } : null;
+    case "anomaly":
+      return numeric ? { table: "anomalies", rowId: numeric } : null;
+    case "lead":
+      return numeric ? { table: "leads", rowId: numeric } : null;
+    case "frontier":
+      return numeric ? { table: "frontier_items", rowId: numeric } : null;
+    case "signal":
+      return numeric ? { table: "dark_signals", rowId: numeric } : null;
+    case "promise":
+      return numeric ? { table: "dark_promises", rowId: numeric } : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * `dismissSignal`'s work, as a plain function a test can call without
+ * `deskMiddleware`'s request plumbing. Returns `{ ok: false }` when no row in
+ * this newsroom matches, so a stale card does not silently report success.
+ */
+export async function dismissWorthSignalFor(
+  newsroomId: number,
+  input: { kind: string; id: string; undo?: boolean },
+  userId = "system",
+): Promise<{ ok: true; restored: boolean } | { ok: false; error: string }> {
+  await ensureDarkSchema();
+  const target = dismissTarget(input.id);
+  if (!target) return { ok: false, error: "That signal is not one this desk can dismiss." };
+  const undo = input.undo === true;
+  const sql = await getSql();
+
+  let rows: { id: number }[] = [];
+  switch (target.table) {
+    case "frontier_items":
+      rows = undo
+        ? await sql<{ id: number }>`
+            update frontier_items
+            set status = coalesce(prior_status, 'open'), closed_reason = null, prior_status = null
+            where id = ${target.rowId} and newsroom_id = ${newsroomId}
+              and status = 'closed' and closed_reason = 'Dismissed by the editor'
+            returning id
+          `
+        : await sql<{ id: number }>`
+            update frontier_items
+            set prior_status = status, status = 'closed',
+                closed_reason = 'Dismissed by the editor'
+            where id = ${target.rowId} and newsroom_id = ${newsroomId}
+              and status in ('open', 'reopened')
+            returning id
+          `;
+      break;
+    case "source_monitors":
+      rows = undo
+        ? await sql<{ id: number }>`
+            update source_monitors set signal_dismissed_at = null
+            where url = ${target.url} and newsroom_id = ${newsroomId} returning id
+          `
+        : await sql<{ id: number }>`
+            update source_monitors set signal_dismissed_at = now()
+            where url = ${target.url} and newsroom_id = ${newsroomId} returning id
+          `;
+      break;
+    case "anomalies":
+      rows = undo
+        ? await sql<{ id: number }>`
+            update anomalies set signal_dismissed_at = null
+            where id = ${target.rowId} and newsroom_id = ${newsroomId} returning id
+          `
+        : await sql<{ id: number }>`
+            update anomalies set signal_dismissed_at = now()
+            where id = ${target.rowId} and newsroom_id = ${newsroomId} returning id
+          `;
+      break;
+    case "leads":
+      rows = undo
+        ? await sql<{ id: number }>`
+            update leads set signal_dismissed_at = null
+            where id = ${target.rowId} and newsroom_id = ${newsroomId} returning id
+          `
+        : await sql<{ id: number }>`
+            update leads set signal_dismissed_at = now()
+            where id = ${target.rowId} and newsroom_id = ${newsroomId} returning id
+          `;
+      break;
+    case "dark_signals":
+      rows = undo
+        ? await sql<{ id: number }>`
+            update dark_signals set signal_dismissed_at = null
+            where id = ${target.rowId} and newsroom_id = ${newsroomId} returning id
+          `
+        : await sql<{ id: number }>`
+            update dark_signals set signal_dismissed_at = now()
+            where id = ${target.rowId} and newsroom_id = ${newsroomId} returning id
+          `;
+      break;
+    case "dark_promises":
+      rows = undo
+        ? await sql<{ id: number }>`
+            update dark_promises set signal_dismissed_at = null
+            where id = ${target.rowId} and newsroom_id = ${newsroomId} returning id
+          `
+        : await sql<{ id: number }>`
+            update dark_promises set signal_dismissed_at = now()
+            where id = ${target.rowId} and newsroom_id = ${newsroomId} returning id
+          `;
+      break;
+  }
+  if (!rows.length) return { ok: false, error: "That signal is no longer on the desk." };
+
+  await audit(
+    userId,
+    "signal-dismiss",
+    JSON.stringify({ kind: input.kind, id: input.id, undo }),
+    newsroomId,
+    "rowId" in target ? { kind: target.table, id: target.rowId } : undefined,
+  );
+  return { ok: true, restored: undo };
+}
+
+export const dismissSignal = createServerFn({ method: "POST" })
+  .middleware([deskMiddleware])
+  .validator((input: unknown) => dismissSignalInput.parse(input))
+  .handler(async ({ context, data }) => {
+    await ensureDarkSchema();
+    return dismissWorthSignalFor(owned(context), data, context.userId);
   });
 
 export const getInvestigation = createServerFn({ method: "GET" })

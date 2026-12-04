@@ -26,7 +26,7 @@ if (!window.postMessage) {
 const React = await import("react");
 const { createRoot } = await import("react-dom/client");
 const h = React.createElement;
-const calls = { keep: [], draft: [], retry: [], stop: [], refetch: 0 };
+const calls = { keep: [], draft: [], retry: [], stop: [], refetch: 0, dismiss: [], toasts: [] };
 globalThis.__darkFlow = { calls };
 
 const stub = (source) => transpileToUrl(source, "dark-flow-stub.js", {});
@@ -37,10 +37,38 @@ const queryStub = stub(`
     const value = name === "investigation" ? data.details?.[queryKey[1]] ?? data.detail : data[name];
     return { data: value, isPending: Boolean(data.pending?.[name]), isError: Boolean(data.errors?.[name]), error: data.errors?.[name], isRefetching: false, refetch: async () => { globalThis.__darkFlow.calls.refetch++; } };
   }
-  export function useMutation(options) {
-    return { isPending: false, isError: false, mutate(value) { Promise.resolve(options.mutationFn(value)).then((result) => options.onSuccess?.(result, value), (error) => options.onError?.(error, value)); } };
+  function settle(options, value) {
+    return Promise.resolve(options.onMutate?.(value)).then(
+      (ctx) => Promise.resolve(options.mutationFn(value)).then(
+        (result) => { options.onSuccess?.(result, value); return result; },
+        (error) => { options.onError?.(error, value, ctx); throw error; },
+      ),
+    ).finally(() => options.onSettled?.());
   }
-  export function useQueryClient() { return { invalidateQueries() {}, setQueryData() {} }; }
+  export function useMutation(options) {
+    return {
+      isPending: false, isError: false,
+      mutate(value) { settle(options, value).catch(() => {}); },
+      mutateAsync(value) { return settle(options, value); },
+    };
+  }
+  export function useQueryClient() {
+    return {
+      invalidateQueries() {},
+      cancelQueries() { return Promise.resolve(); },
+      getQueryData(key) { return globalThis.__darkFlow.fixtures[key[0]]; },
+      /*
+        The harness keeps query data in __darkFlow.fixtures, the same object
+        useQuery reads, so an optimistic update is observable on the next
+        render without a real query cache.
+      */
+      setQueryData(key, updater) {
+        const name = key[0];
+        const current = globalThis.__darkFlow.fixtures[name];
+        globalThis.__darkFlow.fixtures[name] = typeof updater === "function" ? updater(current) : updater;
+      },
+    };
+  }
 `);
 const routerStub = stub(`
   import { createElement } from "react";
@@ -58,6 +86,10 @@ const darkStub = stub(`
   export const continueInvestigation = async ({ data }) => { globalThis.__darkFlow.calls.keep.push(data); return { ok: true, pending: true, jobId: 9 }; };
   export const listInvestigations = async () => globalThis.__darkFlow.fixtures.investigations;
   export const listWorthALook = async () => globalThis.__darkFlow.fixtures["worth-a-look"];
+  export const dismissSignal = async ({ data }) => {
+    globalThis.__darkFlow.calls.dismiss.push(data);
+    return { ok: true, restored: data.undo === true };
+  };
   export const getInvestigation = async () => globalThis.__darkFlow.fixtures.detail;
   export const getDarkDials = async () => ({ place: { city: "Longmont", county: "Boulder County" } });
   export const investigationActivity = async () => [];
@@ -110,6 +142,17 @@ const imports = {
   "@tanstack/react-query": queryStub,
   "@/components/desk-chrome": chromeStub,
   "@/components/states": statesStub,
+  /*
+    The real toast host is not mounted in this harness. Record what the desk
+    asked to say, including any Undo, so a test can press it the way the editor
+    would.
+  */
+  "@/components/desk-toast": stub(`
+    export function deskToast(text, options = {}) {
+      globalThis.__darkFlow.calls.toasts.push({ text, undo: options.undo ?? null, tone: options.tone ?? "ok" });
+    }
+    export function dismissDeskToast() {}
+  `),
   "@/lib/news/dark": darkStub,
   "@/lib/news/job-progress": stub(`export const cancelStoryJob = async ({ data }) => { globalThis.__darkFlow.calls.stop.push(data); return { ok: true }; };`),
   "@/components/job-card-state": stub(`export const invalidateDeskJobs = () => {}; export const useDeskJobs = () => ({ data: globalThis.__darkFlow.fixtures.jobs ?? [], isPending: false, isError: false });`),

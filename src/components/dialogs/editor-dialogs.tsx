@@ -1090,21 +1090,29 @@ export function DarkFileDialog({ open, onClose, onOpened, prefill, seed, default
       return undefined;
     });
 
+  /*
+    When "Open the file" is refused for a reason the editor can fix, the reason
+    is printed at the button too, not only below the fields (where a scrolled
+    dialog hid it): the disabled button's not-allowed cursor was the only sign
+    anything was wrong. `darkProblem` returns null once the question and the
+    tip are filled, and the footer goes back to its own note.
+  */
+  const blockedReason = darkProblem(view);
   return (
     <Dialog
       open={open}
       onClose={onClose}
       title="Start a Dark Desk file"
       subtitle="For a question that needs an investigation. Nothing here prints on its own."
-      footNote="You'll watch its activity log live and can stop it any time."
+      footNote={blockedReason ?? "You'll watch its activity log live and can stop it any time."}
       primaryLabel="Open the file"
       onPrimary={onPrimary}
-      primaryDisabled={press.busy || darkProblem(view) !== null}
+      primaryDisabled={press.busy || blockedReason !== null}
     >
       <DarkFileBody
         state={view}
         set={setFromEditor}
-        problem={press.problem ?? darkProblem(view)}
+        problem={press.problem ?? blockedReason}
         note={press.note}
         ModelPicker={DialogModelPicker}
         Choice={Choice}
