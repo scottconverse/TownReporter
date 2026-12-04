@@ -1,8 +1,12 @@
 # Changelog
 
-Current software version: **0.8.3** (released 2026-12-01). Publication state is recorded by GitHub: [release v0.8.3](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.3).
+Current software version: **0.8.4** (released 2026-12-04). Publication state is recorded by GitHub: [release v0.8.4](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.4).
 
 ## Unreleased
+
+## 0.8.4 — 2026-12-04
+
+This release covers 8 changes after 0.8.3 (#447 to #454): 6 code changes and 2 documentation changes. The release guide is [docs/releases/0.8.4.md](docs/releases/0.8.4.md). The number after a change is the pull request that made it.
 
 ### Desk
 
@@ -12,6 +16,11 @@ Current software version: **0.8.3** (released 2026-12-01). Publication state is 
 ### Operations
 
 - **ops/install-tasks.ps1 registers the scheduled tasks at Normal priority** (#448). Windows gives a scheduled task priority 7 (BelowNormal) by default and the app and Postgres inherit it; on 2026-11-30 this slowed the live paper. The script now passes `-Priority 5`. Running tasks are not changed until the script is run again.
+- **The daily-scan alert uses the scheduler's time zone** (#450). The alert asked "has today's scan run yet?" in whatever zone the paper's settings named, and fell back to UTC when they named none. At 08:00 UTC that was still 01:00 Mountain, so the alert fired at 1:00 AM before the scan was due. The alert now falls back to the paper's shipped zone, America/Denver, the same rule the scheduler uses. It no longer invents UTC.
+
+### Documentation
+
+- **Three documents name the version the live paper runs, and the changelog records a fix.** `SELF-HOSTING.md` and the 0.8.2 and 0.8.3 release guides now say the live paper runs 0.8.3, deployed 2026-12-01 (#447). The changelog also records the Normal-priority change for #448 (#449).
 
 ## 0.8.3 — 2026-12-01
 
