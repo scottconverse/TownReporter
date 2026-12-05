@@ -165,7 +165,7 @@ const deskCopyUrl = moduleUrl(
 // never invoked -- no click can happen -- so it only has to exist and be shaped
 // like the real one.
 const deskServerStub = inlineModule(`
-  export async function listLeads() { return []; }
+  export async function listLeads() { return []; } export async function listLeadSearchRows() { return []; } export async function listSourceKillCounts() { return []; }
   /*
     FB1 unit 3: the shell's Running box reads the one desk-jobs query now,
     through @/components/job-card-state; nothing here needs a server reader.

@@ -44,7 +44,8 @@ import { formatAge, parseUrlList } from "@/lib/paper";
 import type { LeadRow } from "@/lib/news/types";
 import { DeskShell } from "@/components/desk-chrome";
 import { ListSkeleton, Notice, ScreenError } from "@/components/states";
-import { importFinishedStories, listDraftsDesk, listFollowUpFindings, listFollowUps, listLeads, listMemory, listPublishedDesk, listScans, listSources, setSourceStatus, setLeadStatus, restoreKilledLead } from "@/lib/news/desk";
+import { importFinishedStories, listDeskHome, listDraftsDesk, listFollowUpFindings, listFollowUps, listLeadSourceUrlsForRun, listMemory, listPublishedDesk, listScans, listSources, setSourceStatus, setLeadStatus, restoreKilledLead } from "@/lib/news/desk";
+import { asDeskHomeData } from "@/lib/news/desk-readers";
 import { draftLead, runScan } from "@/components/scoped-actions";
 import { AddLeadButton, HoldLeadDialog, NewStoryDialog } from "@/components/dialogs";
 /*
@@ -291,7 +292,16 @@ function DeskHome() {
     queryFn: () => listDraftsDesk(),
     refetchInterval: 5000,
   });
-  const leads = useQuery({ queryKey: ["leads"], queryFn: () => listLeads() });
+  /*
+    Today's ONE leads read. `listDeskHome` sends an index row per lead (for the
+    counts) and the sixteen full rows this screen draws, instead of every column
+    of every lead -- the read that failed the server's output limit on a big
+    desk. `asDeskHomeData` keeps a bare-array fixture or an old cache honest
+    rather than crashing on a shape it does not have.
+  */
+  const leads = useQuery({ queryKey: ["leads", "home"], queryFn: () => listDeskHome() });
+  // The literal covers a fixture whose module stub answers null.
+  const home = asDeskHomeData(leads.data) ?? { rows: [], open: [], held: [] };
   const scans = useQuery({
     queryKey: ["scans"],
     queryFn: () => listScans(),
@@ -615,7 +625,7 @@ function DeskHome() {
         behind the editor's back.
       */
       const duplicate = findDuplicate(card, {
-        leads: leads.data?.map((l) => ({ id: l.id, headline: l.headline ?? "" })),
+        leads: home.rows.map((l) => ({ id: l.id, headline: l.headline ?? "" })),
         published: published.data?.map((p) => ({ slug: p.slug, headline: p.headline })),
       });
 
@@ -712,15 +722,24 @@ function DeskHome() {
   });
 
   const src = sources.data ?? [];
-  const allLeads = leads.data ?? [];
+  /*
+    The index rows answer every count on the page; the two drawn segments come
+    from the reader already narrowed and ordered (`deskHomeOpen` /
+    `deskHomeHeld`), so the screen never holds a full row it does not draw.
+  */
+  const allLeads = home.rows;
   const openRecent = recentlyKilledForTab(recentlyKilled.recent, "open");
   const heldRecent = recentlyKilledForTab(recentlyKilled.recent, "held");
-  const queue = mergeRecentlyKilled(
-    openLeads(allLeads).sort(
-      (a, b) => (b.newsworthiness ?? 0) - (a.newsworthiness ?? 0),
-    ),
-    openRecent,
-  );
+  /*
+    The counts are the old pile lengths. A lead just killed keeps its row on the
+    screen (with Undo) through `mergeRecentlyKilled`, and the old `queue.length`
+    counted it; the index rows no longer do once their status is killed, so the
+    recent rows are added back here.
+  */
+  const openCount = openLeads(allLeads).length + openRecent.size;
+  const heldCount =
+    workingLeads(allLeads).filter((l) => l.status === "held").length + heldRecent.size;
+  const queue = mergeRecentlyKilled(home.open, openRecent);
   const publishedCount = allLeads.filter((l) => l.status === "published").length;
   const accepted = src.filter((s) => s.status === "accepted");
   // The scan picker's own ladder detail, so the confirm names the rungs the
@@ -785,15 +804,22 @@ function DeskHome() {
   /*
     Which watched source a lead came from: the run's leads carry the URLs they
     cite, so a source is "changed" exactly when one of the last run's leads
-    names its URL. Built as a map so the counting is one pass over the leads
-    however many sources are watched.
+    names its URL. The index rows no longer carry `source_urls` for every lead,
+    so the run's own leads are read once (they are the only rows the count ever
+    looked at) and the counting is unchanged.
   */
+  const runSources = useQuery({
+    queryKey: ["leads", "run-sources", lastRunId ?? 0],
+    queryFn: () => listLeadSourceUrlsForRun({ data: { runId: lastRunId ?? 0 } }),
+    enabled: lastRunId != null,
+  });
   const sourceByUrl = new Map(accepted.map((s) => [s.url, s]));
   const citedCount = new Map<number, number>();
-  for (const l of allLeads) {
-    if (lastRunId == null || l.scan_run_id !== lastRunId) continue;
+  // A DOM fixture may answer every `["leads"]` key with the same value; only
+  // an array is a run's leads.
+  for (const sourceUrls of Array.isArray(runSources.data) ? runSources.data : []) {
     const seen = new Set<number>();
-    for (const url of (l.source_urls ?? "").split(/[\s,]+/)) {
+    for (const url of (sourceUrls ?? "").split(/[\s,]+/)) {
       const hit = sourceByUrl.get(url);
       if (hit && !seen.has(hit.id)) {
         seen.add(hit.id);
@@ -1089,7 +1115,7 @@ function DeskHome() {
     and the held one from `workingLeads` (held is still ON the desk, which is
     what gives the second segment any rows at all).
   */
-  const heldQueue = mergeRecentlyKilled(workingLeads(allLeads).filter((l) => l.status === "held"), heldRecent);
+  const heldQueue = mergeRecentlyKilled(home.held, heldRecent);
   const newLeads = (leadSeg === "held" ? heldQueue : queue).slice(0, 8);
 
   const [cursor, setCursor] = useState(0);
@@ -2063,7 +2089,7 @@ function DeskHome() {
                         setCursor(0);
                       }}
                     >
-                      Open · {queue.length}
+                      Open · {openCount}
                     </button>
                     <button
                       type="button"
@@ -2074,7 +2100,7 @@ function DeskHome() {
                         setCursor(0);
                       }}
                     >
-                      Held · {heldQueue.length}
+                      Held · {heldCount}
                     </button>
                   </div>
                 </div>
@@ -2097,7 +2123,7 @@ function DeskHome() {
                   disabled={startDraft.isPending}
                   compact
                 />
-                {queue.length === 0 && heldQueue.length === 0 ? (
+                {openCount === 0 && heldCount === 0 ? (
                   !last && publishedCount === 0 ? (
                     <p className="wire-sum">
                       Queue is empty —{" "}
