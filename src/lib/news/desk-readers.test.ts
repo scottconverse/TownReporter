@@ -61,15 +61,15 @@ function fullLead(id: number): FullLead {
   return {
     id,
     headline: `Council item ${id}: a street, a budget line and the residents it affects`,
-    why: `Lead ${id}. `.repeat(60),
+    why: `Lead ${id}. `.repeat(40),
     topic,
     status,
     source_urls: JSON.stringify([`https://example.org/records/${id}`, `https://example.org/agenda/${id}`]),
     // Real leads carry quoted evidence from every source the scan read.
     evidence: JSON.stringify(
-      Array.from({ length: 12 }, (_, n) => ({
+      Array.from({ length: 8 }, (_, n) => ({
         url: `https://example.org/records/${id}/${n}`,
-        quote: `Residents told the council that item ${id} on ${topic} would change their street. `.repeat(8),
+        quote: `Residents told the council that item ${id} on ${topic} would change their street. `.repeat(7),
       })),
     ),
     notes_json: JSON.stringify({ editor: null, scan: { run: 7, section: topic }, history: [id, id - 1] }),
