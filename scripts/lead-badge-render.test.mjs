@@ -908,7 +908,7 @@ const { Chip } = await import(
         the same reason the Dialog and NewStoryDialog above are stubbed.
       */
       "@/lib/news/dark": inlineModule(
-        "export async function listInvestigations() { return []; }",
+        "export async function listInvestigations() { return []; } export async function listWorthALook() { return []; }",
       ),
       "@/lib/news/follow-up-copy": inlineModule(
         "export function isAgentKind() { return false; } export function matchesFollowUpFilter() { return false; }",

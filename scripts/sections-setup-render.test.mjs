@@ -273,7 +273,7 @@ const DESK_CHROME_IMPORTS = {
     CY item 6 put the Dark Desk and Follow-ups nav counts in the shell, so
     desk-chrome.tsx now imports these two modules. Nothing here reads them.
   */
-  "@/lib/news/dark": inlineModule("export async function listInvestigations() { return []; }"),
+  "@/lib/news/dark": inlineModule("export async function listInvestigations() { return []; } export async function listWorthALook() { return []; }"),
   "@/lib/news/follow-up-copy": inlineModule(
     "export function isAgentKind() { return false; } export function matchesFollowUpFilter() { return false; }",
   ),

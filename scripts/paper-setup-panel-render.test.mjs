@@ -201,7 +201,7 @@ async function renderPanel({ needsSetup, config, setupCheckFails = false }) {
       "@/lib/paper-context-state": names(["usePaperDateFormatters"]),
       "@/lib/news/paper-settings": paperSettingsStub,
       "@/lib/desk/ops-cards": names(["opsCard"]),
-      "@/lib/news/dark": names(["getDarkCounty", "saveDarkCounty"]),
+      "@/lib/news/dark": names(["getDarkCounty", "saveDarkCounty", "listWorthALook"]),
       "@/lib/news/provider-login": names(["getProviderStatuses"]),
       "@/lib/news/provider-settings": names(["getProviderTimeSettings"]),
       "@/components/provider-time-field": inlineModule(`export const ProviderTimeField = () => null;`),

@@ -201,7 +201,7 @@ const deskChromeUrl = await moduleUrl("src/components/desk-chrome.tsx", {
   "@/components/dialogs": stub(`export function NewStoryDialog() { return null; }`),
   "@/lib/news/desk": stub(`export async function listLeads() { return []; } export async function listLeadSearchRows() { return []; } export async function listDeskJobs() { return []; } export async function listFollowUps() { return []; } export async function countQueueLeads() { return 0; } export async function countDraftsDesk() { return 0; }`),
   "@/lib/news/opinion": stub(`export async function listEditorials() { return []; }`),
-  "@/lib/news/dark": stub(`export async function listInvestigations() { return []; }`),
+  "@/lib/news/dark": stub(`export async function listInvestigations() { return []; } export async function listWorthALook() { return []; }`),
   "@/lib/news/follow-up-copy": stub(`export function isAgentKind() { return false; } export function matchesFollowUpFilter() { return false; }`),
 });
 

@@ -15,7 +15,7 @@ export async function deskOverlayBrowser(fixture) {
     '@/lib/news/custom-ai-settings': `export const getCustomAiConnectionsFn=()=>[];`,
     '@/lib/news/claim': `export const myDesk=()=>{},leaveEditor=()=>{};`,
     '@/lib/auth/client': `export const signOut=()=>{};`,
-    '@/lib/news/dark': `export const listInvestigations=()=>[];`,
+    '@/lib/news/dark': `export const listInvestigations=()=>[];export const listWorthALook=()=>[];`,
     '@/lib/news/desk': `export const listFollowUps=()=>[],listLeads=()=>[],listLeadSearchRows=()=>[],countDraftsDesk=()=>0,countQueueLeads=()=>0;`,
     '@/lib/news/opinion': `export const listEditorials=()=>[];`,
     '@/lib/appearance-context': `export const useAppearance=()=>({appearance:{desk:'light',size:window.deskSize||'normal'},setDesk(){}});`,
