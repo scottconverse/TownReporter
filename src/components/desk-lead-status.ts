@@ -12,8 +12,9 @@
  * This module is that rule, in one place:
  *
  *   - it patches EVERY `["leads"]`-prefixed cache the screen is holding, so
- *     Today's `listLeads()` array and the Queue's windowed page move together
- *     and neither can be the one that did not hear about the press;
+ *     Today's home shape (`listDeskHome`: an index plus the two drawn
+ *     segments) and the Queue's windowed page move together and neither can
+ *     be the one that did not hear about the press;
  *   - it moves the Queue's own tab COUNTS in the same write, because a row that
  *     leaves "Open" while the Open pill still counts it is the same lie one
  *     line up (FB6, owner report 7a);
@@ -143,9 +144,10 @@ export function shiftTabCounts(counts: Counts, from: keyof Counts, to: keyof Cou
 /**
  * One cached answer with one lead's status moved IN, OUT or ACROSS.
  *
- * Two shapes live under the `["leads"]` prefix and both move: Today's
- * `listLeads()` is a bare array and every lead belongs in it, and the Queue's
- * `listQueuePage()` is `{rows, total, counts}` -- a window onto ONE tab.
+ * Three shapes live under the `["leads"]` prefix and all move: Today's home
+ * shape is `{rows, open, held}` (the index plus the two segments it draws),
+ * a bare array is every lead in it, and the Queue's `listQueuePage()` is
+ * `{rows, total, counts}` -- a window onto ONE tab.
  *
  * `from` is the status the lead carried a moment ago and `status` is the one it
  * is being moved to; the tab numbers move between `tabFor(from)` and
@@ -157,9 +159,9 @@ export function shiftTabCounts(counts: Counts, from: keyof Counts, to: keyof Cou
  * the row no longer satisfies DROPS the row (a held lead has no business in the
  * Open tab); a list showing the tab the row is arriving in GAINS it, inserted at
  * the front, which is where the row the editor just moved belongs until the
- * invalidation that follows re-sorts it properly. A list with no tab (Today, the
- * batch pool) is left holding the row and only has its status rewritten -- it is
- * not filtered by status, so a move cannot take the row out of it.
+ * invalidation that follows re-sorts it properly. A list with no tab (Today's
+ * index, the batch pool) is left holding the row and only has its status
+ * rewritten -- it is not filtered by status, so a move cannot take the row out.
  */
 export function patchLeadsData(
   data: unknown,
