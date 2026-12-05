@@ -4,6 +4,10 @@ Current software version: **0.8.4** (released 2026-12-04). Publication state is 
 
 ## Unreleased
 
+### Desk
+
+- **A council meeting's automatic draft picks its model in the built server.** The unattended clock runs in the built server's own module copy, where local discovery is never warmed by a page load. A rung of the Automatic ladder names its own endpoint, so resolving it no longer depends on that process-local flag: the readiness probe decides, as it does for the Draft button. The automatic path had refused with "AI is not available. No model is set up yet" on a machine whose Ollama was up.
+
 ## 0.8.4 — 2026-12-04
 
 This release covers 8 changes after 0.8.3 (#447 to #454): 6 code changes and 2 documentation changes. The release guide is [docs/releases/0.8.4.md](docs/releases/0.8.4.md). The number after a change is the pull request that made it.

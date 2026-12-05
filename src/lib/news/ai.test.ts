@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { resetClaudeCliCache } from "./ai-claude-code.server.ts";
 import { resetLocalCatalogCacheForTests } from "./local-models.ts";
+import { resetLocalDiscoveryReachableForTests } from "./provider-registry.ts";
 import type { LocalCatalog, LocalModelEntry, LocalModelKind, LocalServerKind } from "./local-models.ts";
 import {
   connectionError,
@@ -340,6 +341,26 @@ describe("resolveProvider", () => {
 
   it("is null when nothing is configured and the CLI is ruled out", () => {
     withEnv(BARE, () => assert.equal(resolveProvider(), null));
+  });
+
+  /*
+    The unattended clock runs in the built server's own module copy (Nitro's
+    `_chunks`), and nothing on that path runs local discovery -- so
+    `localDiscoveryReachable` stays at its `false` start there while a page
+    load warms the `_ssr` copy the Draft button runs in. A rung names its own
+    endpoint, so resolving it must not depend on that process-local flag: the
+    probe is the readiness check. Before this, the cold flag made the
+    automatic council draft refuse with "AI is not available. No model is set
+    up yet" on a machine whose Ollama was up (Dec 4 2026, lead 1765).
+  */
+  it("resolves an Automatic rung with its own endpoint before local discovery has run", () => {
+    withEnv(BARE, () => {
+      resetLocalDiscoveryReachableForTests();
+      const p = resolveProvider("deepseek-flash");
+      assert.equal(p?.kind, "openai");
+      assert.equal(p && "baseUrl" in p ? p.baseUrl : null, "http://127.0.0.1:11434/v1");
+      assert.equal(p && "model" in p ? p.model : null, "deepseek-v4.1-flash:1017-cloud");
+    });
   });
 
   it("defaults to the local Claude Code login — no API key needed", () => {
@@ -1429,14 +1450,26 @@ describe("model-picker provider readiness", () => {
   });
 
   it("Automatic reports failure once the operator's own providers are all out", async () => {
-    // Claude off (BARE) and Codex off, and neither local rung has an endpoint
-    // named for it (Unit Y's rungs are enabled by their own base URL or by a
-    // discovery probe, and a test process has neither): nothing is left.
-    await withEnvAsync({ ...BARE, TOWNREPORTER_CODEX: "0" }, async () => {
-      const result = await probeProvider("auto");
-      assert.equal(result.ok, false);
-      if (!result.ok) assert.match(result.error, /No model in the Automatic ladder is ready/);
-    });
+    /*
+      Claude off (BARE) and Codex off. The DeepSeek rung now keeps its own
+      registry endpoint even before discovery has run -- that is the fix for
+      the unattended draft -- so its readiness probe has to be refused here
+      rather than assumed absent: otherwise this test would pass or fail on
+      whether the machine running it happens to have Ollama up.
+    */
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => {
+      throw new TypeError("no local model server in this test");
+    };
+    try {
+      await withEnvAsync({ ...BARE, TOWNREPORTER_CODEX: "0" }, async () => {
+        const result = await probeProvider("auto");
+        assert.equal(result.ok, false);
+        if (!result.ok) assert.match(result.error, /No model in the Automatic ladder is ready/);
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   it("Automatic reaches Claude Sonnet, its last rung, when Claude is the only model signed in", async () => {
