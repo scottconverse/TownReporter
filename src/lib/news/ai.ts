@@ -416,7 +416,23 @@ function explicitProvider(
   // switch continues to win.
   const resolvedLocalIsEnabled =
     entry.kind === "local" && Boolean(localOverride) && env("TOWNREPORTER_LOCAL") !== "0";
-  if (!entry.enabled() && !resolvedLocalIsEnabled) return null;
+  /*
+    An Automatic rung carries its OWN endpoint in the registry, so it is
+    configured whether or not this process has run local discovery yet. That
+    flag is module state, and the built server has TWO copies of this module
+    (Nitro's `_chunks` for the unattended clock, `_ssr` for request handlers):
+    a page load warms the `_ssr` copy, and the unattended copy never sees it.
+    Reading it here made the scheduler's `deepseek-flash` resolve to null --
+    "AI is not available. No model is set up yet" -- while the Draft button on
+    the same machine probed the same rung fine (Dec 4 2026, lead 1765). A
+    rung is CONFIGURED; `probeProvider` is what answers whether it is READY,
+    and the ladder already handles a rung that fails that probe. The rung's
+    own off switch still wins.
+  */
+  const configuredRung =
+    entry.ladderRank !== undefined &&
+    (entry.offSwitchEnv ? env(entry.offSwitchEnv) !== "0" : true);
+  if (!entry.enabled() && !resolvedLocalIsEnabled && !configuredRung) return null;
 
   if (entry.kind === "gemini-cli") return { kind: "gemini-cli", model, label: entry.label };
   if (entry.kind === "codex") return { kind: "codex", model, label: entry.label };
