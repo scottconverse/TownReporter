@@ -1,12 +1,20 @@
 # Changelog
 
-Current software version: **0.8.4** (released 2026-12-04). Publication state is recorded by GitHub: [release v0.8.4](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.4).
+Current software version: **0.8.5** (released 2026-12-05). Publication state is recorded by GitHub: [release v0.8.5](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.5).
 
 ## Unreleased
 
+## 0.8.5 — 2026-12-05
+
+This release covers 2 changes after 0.8.4 (#456 and #457): 1 code change and 1 documentation change. The release guide is [docs/releases/0.8.5.md](docs/releases/0.8.5.md). The number after a change is the pull request that made it.
+
 ### Desk
 
-- **A council meeting's automatic draft picks its model in the built server.** The unattended clock runs in the built server's own module copy, where local discovery is never warmed by a page load. A rung of the Automatic ladder names its own endpoint, so resolving it no longer depends on that process-local flag: the readiness probe decides, as it does for the Draft button. The automatic path had refused with "AI is not available. No model is set up yet" on a machine whose Ollama was up.
+- **A council meeting's automatic draft picks its model in the built server.** The unattended clock runs in the built server's own module copy, where local discovery is never warmed by a page load. A rung of the Automatic ladder names its own endpoint, so resolving it no longer depends on that process-local flag: the readiness probe decides, as it does for the Draft button. The automatic path had refused with "AI is not available. No model is set up yet" on a machine whose Ollama was up (#457).
+
+### Documentation
+
+- **The live paper runs 0.8.4.** `SELF-HOSTING.md` and the release guides now say the live paper runs 0.8.4, deployed 2026-12-04 (#456).
 
 ## 0.8.4 — 2026-12-04
 

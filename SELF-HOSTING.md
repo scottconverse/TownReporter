@@ -1,8 +1,8 @@
 # TownReporter — how this is actually running
 
-Repository documentation version: **0.8.4**
+Repository documentation version: **0.8.5**
 
-Release baseline: **0.8.4**, released 2026-12-04 (tag `v0.8.4`). The live paper runs 0.8.4, deployed 2026-12-04 at about 9:48 PM Mountain. The code changes after 0.8.3 are PRs #448, #450, #451, #452, #453 and #454: a captured City Council meeting gets a real four-part score, a real headline and its own unattended draft with an hourly retry, Dark Desk signals can be dismissed with Undo, the scheduled tasks run at Normal priority, and the daily-scan alert uses the scheduler's time zone. There is one migration, `migrations/0169_dark_signal_dismiss.sql`. The 0.8.4 release adds the version number and its documents on top of those changes. The release assets are `TownReporter-0.8.4-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
+Release baseline: **0.8.5**, released 2026-12-05 (tag `v0.8.5`). The live paper runs 0.8.4, deployed 2026-12-04 at about 9:48 PM Mountain; 0.8.5 is planned for deployment on 2026-12-05. The one code change after 0.8.4 is PR #457: the automatic City Council draft resolves its model in the built server, so the hourly clock no longer refuses with "No model is set up yet" when a local model is up. The 0.8.5 release adds the version number and its documents on top of that change. There is no migration. The release assets are `TownReporter-0.8.5-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
 
 **New installations:** use the [Windows installation guide](docs/windows-install.md), not the machine-specific scripts described below.
 
