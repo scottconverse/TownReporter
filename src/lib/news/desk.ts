@@ -1,3 +1,4 @@
+import { toBatchPoolLead, type BatchPoolLead } from "./batch-pool.ts";
 import { jobToolRecorder } from "./tool-usage.ts";
 import { draftLooksCutOff, CUT_OFF_WARNING } from "./draft-completeness.ts";
 import { disclosureForPublishedStory } from "./ai-disclosure.ts";
@@ -975,6 +976,28 @@ async function queryLeadRows(context: { newsroomId: number }) {
 export const listLeads = createServerFn({ method: "GET" })
   .middleware([deskMiddleware])
   .handler(({ context }) => queryLeadRows(context));
+
+/**
+ * The batch dialog's pool, and only what the dialog uses.
+ *
+ * The dialog needs every lead because `suggestFocusLeads` balances across the
+ * whole queue, but it never draws a full row: on 0.8.4 it asked `listLeads`
+ * for every column, and 1836 leads of `why`, `evidence` and `notes_json`
+ * exceeded the server function's output limit, so the dialog believed the
+ * selection was gone. Six columns per lead keep the same suggestion without
+ * the payload.
+ */
+export const listLeadBatchPool = createServerFn({ method: "GET" })
+  .middleware([deskMiddleware])
+  .handler(async ({ context }): Promise<BatchPoolLead[]> => {
+    const sql = await getSql();
+    const rows = await sql<BatchPoolLead>`
+      select l.id, l.headline, l.topic, l.status, l.newsworthiness, l.created_at
+      from leads l
+      where l.newsroom_id = ${owned(context)}
+    `;
+    return rows.map(toBatchPoolLead);
+  });
 
 /**
  * The Queue screen's window (Unit CZ-long-lists).

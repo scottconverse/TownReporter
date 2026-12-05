@@ -4,6 +4,10 @@ Current software version: **0.8.5** (released 2026-12-05). Publication state is 
 
 ## Unreleased
 
+### Desk
+
+- **"Draft the selected leads" works on a desk of thousands of leads.** The dialog's pool asked the server for every lead row, and 1836 leads of full rows exceeded the server function's output limit, so the dialog reported that the whole selection was gone and said "Start 0 stories". It now reads only the six fields the dialog uses — id, headline, section, status, score and date — about 370 KB for 2000 leads instead of 18.9 MB, with the suggested focus unchanged. If that read fails, the dialog says so, keeps the editor's selection, and Start still queues exactly the ticked leads (the server checks each one) (#459).
+
 ## 0.8.5 — 2026-12-05
 
 This release covers 2 changes after 0.8.4 (#456 and #457): 1 code change and 1 documentation change. The release guide is [docs/releases/0.8.5.md](docs/releases/0.8.5.md). The number after a change is the pull request that made it.
