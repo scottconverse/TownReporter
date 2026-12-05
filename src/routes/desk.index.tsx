@@ -1635,7 +1635,7 @@ function DeskHome() {
           in desk-astra.css. */}
       <div className="desk-home">
         <div className="desk-work">
-          <TodayInProgress jobs={deskJobs.data ?? []} leads={allLeads}
+          <TodayInProgress jobs={deskJobs.data ?? []} drafts={draftRows}
             isError={deskJobs.isError} isPending={deskJobs.isPending} refetch={() => deskJobs.refetch()} />
 
           {/*
@@ -2661,6 +2661,7 @@ function DeskHome() {
             <div className="mb-3 max-w-xl">
               <ModelPicker
                 scope="scan"
+                layout="stacked"
                 label="Model for this scan"
                 value={scanModel}
                 onChange={(choice) => {

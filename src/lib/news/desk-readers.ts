@@ -28,9 +28,11 @@ export const DESK_HOME_ROWS = 8;
  * One lead as Today's counts need it.
  *
  * `created_at` feeds "new today", `status` feeds Open / Held / printed, and
- * `article_slug` is what `TodayInProgress` reads to tell a finished story from
- * unfinished work. `headline` is kept because the paste box's duplicate check
- * reads it. Nothing else is drawn from a lead that is not one of the rows.
+ * `article_slug` is what the segments' own "Printed" marks read. (`TodayInProgress`
+ * no longer depends on it: it takes /desk/drafts' rows as the allow-list, so a
+ * failed leads read cannot put a published story back in progress.) `headline`
+ * is kept because the paste box's duplicate check reads it. Nothing else is
+ * drawn from a lead that is not one of the rows.
  */
 export type DeskHomeIndexRow = {
   id: number;
