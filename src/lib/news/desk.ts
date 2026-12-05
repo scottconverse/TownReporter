@@ -201,6 +201,8 @@ import {
   acknowledgeUncheckedInput,
   slugInput,
   sourceStatusInput,
+  sourceKillCountsInput,
+  leadSourceUrlsInput,
   suggestedSourceReviewInput,
   writeStoryInput,
   cleanPublishRequest,
@@ -1099,13 +1101,7 @@ export const listDeskHome = createServerFn({ method: "GET" })
  */
 export const listLeadSourceUrlsForRun = createServerFn({ method: "GET" })
   .middleware([deskMiddleware])
-  .validator((input: unknown) => {
-    const runId = (input as { runId?: unknown } | null)?.runId;
-    if (typeof runId !== "number" || !Number.isInteger(runId) || runId <= 0) {
-      throw new Error("A scan run id is required.");
-    }
-    return { runId };
-  })
+  .validator((input: unknown) => leadSourceUrlsInput.parse(input))
   .handler(async ({ context, data }): Promise<string[]> => {
     const sql = await getSql();
     const rows = await sql<{ source_urls: string | null }>`
@@ -1161,19 +1157,7 @@ export const listLeadSearchRows = createServerFn({ method: "GET" })
  */
 export const listSourceKillCounts = createServerFn({ method: "GET" })
   .middleware([deskMiddleware])
-  .validator((input: unknown) => {
-    const sources = (input as { sources?: unknown } | null)?.sources;
-    if (!Array.isArray(sources)) throw new Error("The watched sources are required.");
-    return {
-      sources: sources.filter(
-        (row): row is { id: number; url: string } =>
-          Boolean(row) &&
-          typeof row === "object" &&
-          Number.isInteger((row as { id?: unknown }).id) &&
-          typeof (row as { url?: unknown }).url === "string",
-      ),
-    };
-  })
+  .validator((input: unknown) => sourceKillCountsInput.parse(input))
   .handler(async ({ context, data }) => {
     const sql = await getSql();
     const rows = await sql<SourceKillRow>`
