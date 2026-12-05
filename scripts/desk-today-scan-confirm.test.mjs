@@ -63,6 +63,7 @@ const screen = await screenModule("src/routes/desk.index.tsx", {
   // harness stubs a module's exports by default; a null-returning `openLeads`
   // would crash the page rather than test it.
   "@/lib/news/desk-copy",
+  "@/lib/news/desk-readers",
   "@/lib/news/desk-drafts",
   "@/lib/news/story-readiness",
   "@/lib/news/draft-item",

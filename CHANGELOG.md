@@ -6,6 +6,7 @@ Current software version: **0.8.5** (released 2026-12-05). Publication state is 
 
 ### Desk
 
+- **No desk screen loads every full lead any more.** Today, Sources, Import and the desk search each read only what they draw or count, so a desk of thousands of leads no longer trips the server function's output limit (16 MB per answer) anywhere. At 5000 leads the full lead list is 43.9 MB; Today's read is now 0.98 MB, the batch pool and the import check 0.93 MB, the desk search 3.8 MB, and the Sources kill-pattern gate a few counts instead of the leads. Today's lists, counts, search results and kill-pattern numbers are unchanged (#459).
 - **"Draft the selected leads" works on a desk of thousands of leads.** The dialog's pool asked the server for every lead row, and 1836 leads of full rows exceeded the server function's output limit, so the dialog reported that the whole selection was gone and said "Start 0 stories". It now reads only the six fields the dialog uses — id, headline, section, status, score and date — about 370 KB for 2000 leads instead of 18.9 MB, with the suggested focus unchanged. If that read fails, the dialog says so, keeps the editor's selection, and Start still queues exactly the ticked leads (the server checks each one) (#459).
 
 ## 0.8.5 — 2026-12-05

@@ -30,7 +30,7 @@ import { jobHeadline, navRunningRows, useJobsDrawnOnPage } from "@/components/de
 import { DeskJobCard } from "@/components/JobCard";
 import { useDeskJobs } from "@/components/job-card-state";
 import { NAV_COUNT_POLL_MS, queueCountRefetchMs } from "@/lib/desk/queue-count-refresh";
-import { listFollowUps, listLeads, countDraftsDesk, countQueueLeads } from "@/lib/news/desk";
+import { listFollowUps, listLeadSearchRows, countDraftsDesk, countQueueLeads } from "@/lib/news/desk";
 import { listEditorials } from "@/lib/news/opinion";
 import type { JobProgressView } from "@/lib/news/job-progress";
 import { runningHeadLabel } from "@/lib/news/running-head-label";
@@ -292,7 +292,8 @@ export function DeskShell({
     a brief, a PDF read, a transcription or a routine edition, and the report's
     live walk found the box absent on all fourteen routes.
 
-    `["leads"]` is the key every desk page already uses for `listLeads()`.
+    `["leads"]` is the prefix every desk page's own lead reader is cached
+    under, so a write that invalidates the lead lists refreshes this nav too.
 
     CY item 6 adds three more keys to that list, and this comment used to claim
     otherwise ("nothing new is fetched that a desk screen was not already
@@ -800,7 +801,17 @@ function DeskSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const [term, setTerm] = useState("");
-  const leads = useQuery({ queryKey: ["leads"], queryFn: () => listLeads(), enabled: open });
+  /*
+    Only what the palette prints and matches on -- `listLeadSearchRows` -- not
+    every column of every lead. It is its own key under `["leads"]`, so a write
+    that invalidates the lead lists refreshes it too, without handing these
+    rows to a screen that reads full rows.
+  */
+  const leads = useQuery({
+    queryKey: ["leads", "desk-search"],
+    queryFn: () => listLeadSearchRows(),
+    enabled: open,
+  });
   const editorials = useQuery({
     queryKey: ["editorials"],
     queryFn: () => listEditorials(),
@@ -814,7 +825,7 @@ function DeskSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   }, [open]);
   const query = term.trim().toLocaleLowerCase();
   const pages = SEARCH_PAGES.filter((l) => l.label.toLocaleLowerCase().includes(query));
-  const matches = (leads.data ?? [])
+  const matches = (Array.isArray(leads.data) ? leads.data : [])
     .filter((l) =>
       `${l.story_headline ?? ""} ${l.headline} ${l.why} ${l.topic}`
         .toLocaleLowerCase()

@@ -76,6 +76,30 @@ describe("patching one lead's status into a cached list", () => {
     assert.equal(patchLeadsData("leads", 1, "held", "new"), "leads");
   });
 
+  it("patches Today's index and both drawn segments", async () => {
+    const home = {
+      rows: [
+        { id: 4, status: "new" },
+        { id: 5, status: "new" },
+      ],
+      open: [{ id: 4, headline: "Open", status: "new" }],
+      held: [] as { id: number; headline: string; status: string }[],
+    };
+    const qc = new QueryClient();
+    qc.setQueryData(["leads", "home"], home);
+    await leadStatusOptimistic(qc).optimistic({ id: 4, status: "held" });
+    const out = qc.getQueryData(["leads", "home"]) as typeof home;
+    assert.equal(out.rows[0]!.status, "held", "the index answers the counts");
+    assert.deepEqual(out.open, [], "the row leaves the open segment");
+    assert.deepEqual(
+      out.held.map((row) => row.id),
+      [4],
+      "and arrives in the held segment",
+    );
+    assert.equal(out.held[0]!.headline, "Open", "as the full row, not its slim index");
+    assert.equal(out.rows[1]!.status, "new", "the other lead is untouched");
+  });
+
   it("does not invent a row for a lead the cache has never held", () => {
     const rows = [{ id: 1, status: "new" }];
     assert.deepEqual(patchLeadsData(rows, 99, "held", undefined), rows);

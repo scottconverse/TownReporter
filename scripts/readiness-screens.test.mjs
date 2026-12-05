@@ -12,6 +12,7 @@ const real = [
   "@/lib/news/draft-item",
   "@/lib/news/check-gates",
   "@/lib/news/desk-copy",
+  "@/lib/news/desk-readers",
   "@/lib/news/story-readiness",
   "@/components/story-readiness-chip",
   "@/components/draft-item-boundary",

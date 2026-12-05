@@ -168,31 +168,26 @@ export function patchLeadsData(
   from: string | undefined,
   patch: LeadsPatch = {},
 ): unknown {
+  if (isDeskHomeShape(data)) {
+    /*
+      Today's reader (`listDeskHome`) holds an index plus the two segments it
+      draws. The index answers the counts, so a moved row's status is written
+      there; the segments are lists showing one tab each, so the same move
+      takes the row out of `open` or puts it into `held`, exactly as the
+      Queue's tabs.
+    */
+    return {
+      ...data,
+      rows: patchRowList(data.rows, id, status, patch).rows,
+      open: patchRowList(data.open, id, status, { ...patch, filter: "open" }).rows,
+      held: patchRowList(data.held, id, status, { ...patch, filter: "held" }).rows,
+    };
+  }
+
   const rows = rowsOf(data);
   if (!rows) return data;
 
-  const index = rows.findIndex((row) => isLead(row, id));
-  const held = index >= 0 ? rows[index] : undefined;
-  // The row as the move would leave it: the one in this list, or -- for a list
-  // it is arriving in -- the copy handed over by the caller.
-  const source = held ?? patch.incoming;
-  const moved = source ? { ...source, status } : undefined;
-  const stays = moved ? matchesTab(moved, patch.filter) && matchesView(moved, patch) : false;
-
-  let nextRows = rows;
-  let delta = 0;
-  if (held && moved && stays) {
-    nextRows = rows.map((row, at) => (at === index ? moved : row));
-  } else if (held) {
-    // The row is in a list its new status no longer qualifies for.
-    nextRows = rows.filter((_, at) => at !== index);
-    delta = -1;
-  } else if (moved && stays && patch.filter !== undefined) {
-    // Arriving in a tab this cache is holding -- but only a tab, never Today's
-    // whole list or the batch pool, which have no filter to arrive in.
-    nextRows = [moved, ...rows];
-    delta = 1;
-  }
+  const { rows: nextRows, delta } = patchRowList(rows, id, status, patch);
 
   if (Array.isArray(data)) return nextRows;
 
@@ -205,6 +200,47 @@ export function patchLeadsData(
     if (outOf && into && outOf !== into) out.counts = shiftTabCounts(out.counts, outOf, into);
   }
   return out;
+}
+
+/** One cached list with one lead's status moved in, out or across it. */
+function patchRowList(
+  rows: Leadish[],
+  id: number,
+  status: LeadStatusMove,
+  patch: LeadsPatch,
+): { rows: Leadish[]; delta: number } {
+  const index = rows.findIndex((row) => isLead(row, id));
+  const held = index >= 0 ? rows[index] : undefined;
+  // The row as the move would leave it: the one in this list, or -- for a list
+  // it is arriving in -- the copy handed over by the caller.
+  const source = held ?? patch.incoming;
+  const moved = source ? { ...source, status } : undefined;
+  const stays = moved ? matchesTab(moved, patch.filter) && matchesView(moved, patch) : false;
+
+  if (held && moved && stays) {
+    return { rows: rows.map((row, at) => (at === index ? moved : row)), delta: 0 };
+  }
+  if (held) {
+    // The row is in a list its new status no longer qualifies for.
+    return { rows: rows.filter((_, at) => at !== index), delta: -1 };
+  }
+  if (moved && stays && patch.filter !== undefined) {
+    // Arriving in a tab this cache is holding -- but only a tab, never Today's
+    // whole list or the batch pool, which have no filter to arrive in.
+    return { rows: [moved, ...rows], delta: 1 };
+  }
+  return { rows, delta: 0 };
+}
+
+/** Today's reader's shape: an index plus the two drawn segments. */
+function isDeskHomeShape(data: unknown): data is { rows: Leadish[]; open: Leadish[]; held: Leadish[] } {
+  return (
+    Boolean(data) &&
+    typeof data === "object" &&
+    Array.isArray((data as { rows?: unknown }).rows) &&
+    Array.isArray((data as { open?: unknown }).open) &&
+    Array.isArray((data as { held?: unknown }).held)
+  );
 }
 
 /**
@@ -255,8 +291,17 @@ function isStatusTab(value: unknown): value is StatusTab {
   return value === "open" || value === "held" || value === "killed";
 }
 
-/** The row itself, as some cache holds it, or undefined. */
+/**
+ * The row itself, as some cache holds it, or undefined.
+ *
+ * Today's home shape is read from its DRAWN segments first: the index rows are
+ * deliberately slim, and the row handed to a tab it is arriving in has to be
+ * the full one the screen can draw.
+ */
 function rowIn(data: unknown, id: number): Leadish | undefined {
+  if (isDeskHomeShape(data)) {
+    return [...data.open, ...data.held, ...data.rows].find((row) => isLead(row, id));
+  }
   return rowsOf(data)?.find((row) => row?.id === id);
 }
 
