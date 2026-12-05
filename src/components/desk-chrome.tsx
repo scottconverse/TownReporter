@@ -362,8 +362,9 @@ export function DeskShell({
   });
   /*
     The "Signals to review" pile, read from the SAME query key Today and
-    /desk/dark use, so this badge costs no request the screen is not already
-    making. The badge used to count investigations ("Open files"), which is a
+    /desk/dark use, so on those two screens the badge costs no request the
+    page is not already making. The badge used to count investigations
+    ("Open files"), which is a
     different pile under the same name: the walk of Dec 5 2026 read "Dark Desk
     0" in the nav while the card beside it and /desk/dark both said "Signals to
     review 5". A nav badge is the number its screen is about; the Dark Desk's
