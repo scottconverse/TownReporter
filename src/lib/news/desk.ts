@@ -1133,7 +1133,7 @@ export const listLeadSearchRows = createServerFn({ method: "GET" })
       result list itself is unchanged.
     */
     const rows = await sql<DeskSearchRow>`
-      select l.id, l.headline, left(l.why, 600) as why, l.topic, l.status,
+      select l.id, l.headline, coalesce(left(l.why, 600), '') as why, l.topic, l.status,
              coalesce(a.headline, (select nullif(d.headline, '') from drafts d
                where d.lead_id=l.id and d.newsroom_id=l.newsroom_id
                order by d.updated_at desc,d.id desc limit 1)) as story_headline
