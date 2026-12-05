@@ -825,8 +825,8 @@ export type WorthItemOnDeskReason =
 
 export function worthItemOnDeskReason(
   item: { id: string; title: string; source_url?: string },
-  investigations: { title: string }[],
-  claimedIds: string[] = [],
+  investigations: readonly { title: string }[],
+  claimedIds: readonly string[] = [],
 ): WorthItemOnDeskReason | null {
   if (claimedIds.includes(item.id)) return { kind: "opened", title: item.title };
   const covering = investigations.find((inv) => titlesOverlap(item.title, inv.title));
@@ -842,10 +842,26 @@ export function worthItemOnDeskLine(reason: WorthItemOnDeskReason): string {
 
 export function worthItemOnDesk(
   item: { id: string; title: string; source_url?: string },
-  investigations: { title: string }[],
-  claimedIds: string[] = [],
+  investigations: readonly { title: string }[],
+  claimedIds: readonly string[] = [],
 ): boolean {
   return worthItemOnDeskReason(item, investigations, claimedIds) != null;
+}
+
+/**
+ * "Signals to review": the count the Dark Desk screen, Today's Dark Desk card
+ * and the nav badge all print.
+ *
+ * One function so the three surfaces cannot disagree -- the walk of Dec 5 2026
+ * read "Dark Desk 0" in the nav beside a card and a page that both said 5.
+ * `claimedIds` belongs to the Dark Desk screen's in-session state; the badge
+ * and the card have no such state and use the default.
+ */
+export function signalsToReviewCount(
+  items: readonly { id: string; title: string; source_url?: string }[],
+  investigations: readonly { title: string }[],
+): number {
+  return items.filter((item) => !worthItemOnDesk(item, investigations)).length;
 }
 
 export function pileForStatus(status: string): "desk" | "aside" {

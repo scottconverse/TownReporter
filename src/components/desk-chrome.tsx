@@ -7,8 +7,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { signOut } from "@/lib/auth/client";
 import { leaveEditor } from "@/lib/news/claim";
-import { listInvestigations } from "@/lib/news/dark";
-import { chipLabel, createEditorCopy, editorTitle, pileForStatus, sentenceCase } from "@/lib/news/desk-copy";
+import { listInvestigations, listWorthALook } from "@/lib/news/dark";
+import { chipLabel, createEditorCopy, editorTitle, sentenceCase, signalsToReviewCount } from "@/lib/news/desk-copy";
 import { isAgentKind, matchesFollowUpFilter } from "@/lib/news/follow-up-copy";
 import { deskShellClassName } from "@/components/desk-chrome-utils";
 import { DESK_NAV, SEARCH_PAGES, navItemIsActive } from "@/lib/desk-nav";
@@ -360,6 +360,16 @@ export function DeskShell({
     queryKey: ["investigations"],
     queryFn: () => listInvestigations(),
   });
+  /*
+    The "Signals to review" pile, read from the SAME query key Today and
+    /desk/dark use, so this badge costs no request the screen is not already
+    making. The badge used to count investigations ("Open files"), which is a
+    different pile under the same name: the walk of Dec 5 2026 read "Dark Desk
+    0" in the nav while the card beside it and /desk/dark both said "Signals to
+    review 5". A nav badge is the number its screen is about; the Dark Desk's
+    own screen leads with the signals pile.
+  */
+  const worth = useQuery({ queryKey: ["worth-a-look"], queryFn: () => listWorthALook() });
   const running = (jobs.data ?? []).filter(
     (j) => j.status === "running" || j.status === "queued",
   );
@@ -376,9 +386,11 @@ export function DeskShell({
                  `matchesFollowUpFilter(row,"active")` (desk.follow-ups.tsx:95
                  -101). The drawing's own nav says 5 and its Today rail says
                  "5 active" of the same set.
-      Dark Desk  the investigations pile /desk/dark counts under the same name
-                 ("Open files"), i.e. `pileForStatus(r.status) === "desk"`
-                 (desk-copy.ts:412).
+      Dark Desk  the "Signals to review" count /desk/dark prints at the head
+                 of its first pile, and Today's Dark Desk card prints in the
+                 same words: the worth-a-look cards not already on a file
+                 (`worthItemOnDesk`). "Open files" is a separate pile on that
+                 page and is not this number.
 
     Every entry is `undefined` until its query has data, which is what keeps a
     slow screen from printing a confident 0.
@@ -394,8 +406,13 @@ export function DeskShell({
           (row) => isAgentKind(row.agent_kind) && matchesFollowUpFilter(row, "active"),
         ).length
       : undefined,
-    "Dark Desk": investigations.data
-      ? investigations.data.filter((r) => pileForStatus(r.status) === "desk").length
+    /*
+      The Dark Desk screen's own lead number: "Signals to review", which is
+      the worth-a-look cards not already attached to a file -- exactly the
+      `inbox` Today's Dark Desk panel and /desk/dark count.
+    */
+    "Dark Desk": investigations.data && worth.data
+      ? signalsToReviewCount(worth.data, investigations.data)
       : undefined,
   };
   useEffect(() => {
