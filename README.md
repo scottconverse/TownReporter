@@ -2,7 +2,7 @@
 
 > The public record is only the beginning.
 
-**Current software version: [0.8.4](docs/releases/0.8.4.md)** (2026-12-04). The live paper is [townreporter.org](https://townreporter.org), the Longmont, Colorado edition. [Download the Windows release](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.4) · [Landing page](https://scottconverse.github.io/TownReporter/) · [Manual](docs/manual.md) · [Changelog](CHANGELOG.md)
+**Current software version: [0.8.5](docs/releases/0.8.5.md)** (2026-12-05). The live paper is [townreporter.org](https://townreporter.org), the Longmont, Colorado edition. [Download the Windows release](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.5) · [Landing page](https://scottconverse.github.io/TownReporter/) · [Manual](docs/manual.md) · [Changelog](CHANGELOG.md)
 
 A civic newsroom you run yourself. A public paper on the front, a signed-in editor desk behind it. The working edition watches Longmont, Colorado: meetings, packets, minutes, money, contracts, and the YouTube tapes. Ordinary reporting is reviewed and published by a person. Approved sources can produce automatic roundups of library, recreation, community-event, registration, waste-collection and public-meeting notices through fixed templates.
 
@@ -14,7 +14,14 @@ MIT licensed. Clone it. Point it at your city.
 
 ---
 
-## What is new in 0.8.4
+## What is new in 0.8.5
+
+2 changes since 0.8.4 (#456 and #457): 1 code change and 1 documentation change. The long list is in the [changelog](CHANGELOG.md#085--2026-12-05) and the [release guide](docs/releases/0.8.5.md).
+
+- **The automatic City Council draft works on the live server.** The built server held two copies of the provider registry. Only the page copy learned that a local model was reachable, so the hourly clock refused with "No model is set up yet" even when Ollama was up. Automatic ladder rungs are now admitted by the readiness probe, the same way the Draft button decides. The Draft button does not change (#457).
+- **The docs say which version the live paper runs.** `SELF-HOSTING.md` and the release guides now say the live paper runs 0.8.4, deployed 2026-12-04 at about 9:48 PM Mountain (#456).
+
+## What was new in 0.8.4
 
 8 changes since 0.8.3 (#447 to #454): 6 code changes and 2 documentation changes. The long list is in the [changelog](CHANGELOG.md#084--2026-12-04) and the [release guide](docs/releases/0.8.4.md).
 
@@ -352,7 +359,7 @@ The full write-up, with the drawings, is [docs/manual.md](docs/manual.md) Parts 
 | Security policy and how to report a vulnerability          | [SECURITY.md](SECURITY.md)                                                                      |
 | **Architecture diagrams** (rendered SVG + Mermaid source)  | [docs/diagrams/README.md](docs/diagrams/README.md) · [scan architecture](docs/diagrams/scan-architecture.md) |
 | Screenshots and how they were taken                        | [docs/images/README.md](docs/images/README.md)                                                  |
-| Release history and per-version guides                     | [docs/releases/README.md](docs/releases/README.md) · [0.8.4](docs/releases/0.8.4.md)             |
+| Release history and per-version guides                     | [docs/releases/README.md](docs/releases/README.md) · [0.8.5](docs/releases/0.8.5.md)             |
 | Every change, line by line                                 | [CHANGELOG.md](CHANGELOG.md)                                                                    |
 | Third-party licenses                                       | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE)                           |
 | Landing page                                               | [docs/index.html](docs/index.html) · [live page](https://scottconverse.github.io/TownReporter/) |
@@ -366,9 +373,9 @@ GitHub Pages is the landing page, not the newsroom. It is served from `main` / `
 
 ## Install on Windows
 
-The release at [github.com/scottconverse/TownReporter/releases/tag/v0.8.4](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.4) carries three files: `TownReporter-0.8.4-windows-x64.zip`, its `.zip.json` (the exact source commit) and its `.zip.sha256` (the hash). Download the ZIP, not the "Source code" archive, and extract it completely into a folder you intend to keep. Open **Install TownReporter.cmd**. It downloads pinned Node and PostgreSQL, checks their hashes, installs the application, Chromium and a private database, and builds the app on your computer. The default local paper is **http://127.0.0.1:4388**, and the installer prints the one-time setup code for claiming the desk. A first manual workflow takes under an hour on a normal connection; that is a goal, not a measured result for every computer.
+The release at [github.com/scottconverse/TownReporter/releases/tag/v0.8.5](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.5) carries three files: `TownReporter-0.8.5-windows-x64.zip`, its `.zip.json` (the exact source commit) and its `.zip.sha256` (the hash). Download the ZIP, not the "Source code" archive, and extract it completely into a folder you intend to keep. Open **Install TownReporter.cmd**. It downloads pinned Node and PostgreSQL, checks their hashes, installs the application, Chromium and a private database, and builds the app on your computer. The default local paper is **http://127.0.0.1:4388**, and the installer prints the one-time setup code for claiming the desk. A first manual workflow takes under an hour on a normal connection; that is a goal, not a measured result for every computer.
 
-CI also builds a self-contained `TownReporter-<version>-Setup.exe` and its SHA-256 sidecar in the **windows-setup** Actions artifact. It bundles Node, PostgreSQL, Chromium and the compiled application and installs without downloading. It is not a release asset of 0.8.4, and no fresh-machine human acceptance of it is claimed here.
+CI also builds a self-contained `TownReporter-<version>-Setup.exe` and its SHA-256 sidecar in the **windows-setup** Actions artifact. It bundles Node, PostgreSQL, Chromium and the compiled application and installs without downloading. It is not a release asset of 0.8.5, and no fresh-machine human acceptance of it is claimed here.
 
 Follow the [Windows installation guide](docs/windows-install.md) for setup, start and stop, private data and troubleshooting. Public hosting and AI provider setup are separate from local installation.
 
@@ -654,7 +661,8 @@ Seventeen rendered diagrams, each with its Mermaid source beside it. The index i
 
 ## Recent releases
 
-- **[0.8.4](docs/releases/0.8.4.md)** (2026-12-04), the current version. A captured City Council meeting gets a real four-part score, a real headline and its own draft, retried hourly up to three times over three days. Dark Desk signals can be dismissed with Undo (migration 0169). The scheduled tasks run at Normal priority and the daily-scan alert uses the scheduler's time zone.
+- **[0.8.5](docs/releases/0.8.5.md)** (2026-12-05), the current version. The automatic City Council draft now resolves its model in the built server, so the hourly clock no longer refuses with "No model is set up yet" when a local model is up. The docs say the live paper runs 0.8.4 (no migration).
+- **[0.8.4](docs/releases/0.8.4.md)** (2026-12-04). A captured City Council meeting gets a real four-part score, a real headline and its own draft, retried hourly up to three times over three days. Dark Desk signals can be dismissed with Undo (migration 0169). The scheduled tasks run at Normal priority and the daily-scan alert uses the scheduler's time zone.
 - **[0.8.3](docs/releases/0.8.3.md)** (2026-12-01). The Dark Desk Reddit tip rows stack inside the narrow side panel: the title wraps, and the chip and the **File as tip** button stay inside it (no migration, CSS only).
 - **[0.8.2](docs/releases/0.8.2.md)** (2026-12-01). The Reddit check reads through the Arctic Shift archive instead of reddit.com or Redlib, and every post it files stays an unverified tip (no migration). Three documents name the version the live paper runs (#443).
 - **[0.8.1](docs/releases/0.8.1.md)** (2026-11-26). Every desk text box grows to fit its text: it grows as you type or paste, stops at 70% of the window height and then scrolls, shrinks when text is removed, and is never shorter than its empty size (the story editor fields keep their own sizing, and the reader site is unchanged). The lead-score drawing is added to `render.sh` and the diagram lists (no migration).
