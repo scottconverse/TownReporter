@@ -4,6 +4,10 @@ Current software version: **0.8.5** (released 2026-12-05). Publication state is 
 
 ## Unreleased
 
+### Desk
+
+- **Five desk faults the Dec 5 full walk found are fixed.** Source inventory counts read "357 read by the scan" again, with the space back between the number and its label (#9). Scan history lines its headings up with their values and keeps each row's Open control on the same line: the coverage sentence moved inside the opened report and the last column has one fixed width (#10). The source intake refuses Cloudflare `/cdn-cgi/` email-protection and challenge URLs, which are not pages, and decodes HTML entities in a suggested title so a source is never named "[email&#160;protected]" (#11). A follow-up finding's summary is cut on a word boundary with an ellipsis instead of mid-word (#14). `/desk/setup` sends an already-set-up owner to the Server page's "Paper setup" card instead of to Today (#6).
+
 ## 0.8.5 — 2026-12-05
 
 This release covers 2 changes after 0.8.4 (#456 and #457): 1 code change and 1 documentation change. The release guide is [docs/releases/0.8.5.md](docs/releases/0.8.5.md). The number after a change is the pull request that made it.

@@ -1,6 +1,24 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { sourceIdentity } from "./url-guard.ts";
+import { isNotAPageUrl, sourceIdentity } from "./url-guard.ts";
+
+describe("isNotAPageUrl (Dec 5 full walk, #11)", () => {
+  it("refuses a Cloudflare email-protection link as a source", () => {
+    assert.equal(
+      isNotAPageUrl(
+        "https://www.bouldercountyhelp.org/cdn-cgi/l/email-protection#8a9d8a9f8298",
+      ),
+      true,
+    );
+  });
+
+  it("refuses the rest of the /cdn-cgi/ tree and keeps real pages", () => {
+    assert.equal(isNotAPageUrl("https://example.org/cdn-cgi/challenge-platform/h/b"), true);
+    assert.equal(isNotAPageUrl("https://example.org/council/agenda"), false);
+    assert.equal(isNotAPageUrl("https://example.org/news/cdn-cgi/l/report"), false);
+    assert.equal(isNotAPageUrl("not a url"), false);
+  });
+});
 
 describe("sourceIdentity", () => {
   it("keeps different PrimeGov compiled packets distinct by meetingTemplateId", () => {

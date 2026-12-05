@@ -286,6 +286,41 @@ export function opsCardBySlug(slug: string): OpsCardDef | undefined {
 }
 
 /**
+ * The card an old `#hash` lands on.
+ *
+ * Kept beside the card list so a hash can only name a card that exists. The
+ * hashes below are the ones links outside this page already use; a hash that
+ * scrolls nowhere is a broken bookmark.
+ *
+ * `#custom-ai-connections` used to land on a panel of its own here. Unit CX
+ * moved that panel to the Models screen's second tab -- the drawn Writing
+ * models card links to it as "All connections" -- so the old bookmark now
+ * lands on the card that carries the link.
+ */
+export const OPS_HASH_CARDS: readonly { hash: string; card: OpsCardKey }[] = [
+  { hash: "custom-ai-connections", card: "writing-models" },
+  /* Checked before the substring tests below, so a link to the key box cannot
+     be swallowed by a wider match. */
+  { hash: "youtube-key", card: "youtube" },
+  /* "#named-outlets" opens the outlet list; a link that wants Sections still
+     says "section", which the outlets hash does not contain. */
+  { hash: "outlet", card: "named-outlets" },
+  { hash: "section", card: "sections" },
+  /* /desk/setup sends an already-onboarded owner here (PUB2 item 3): the
+     first-run form is gone, and the editable form lives in this card. */
+  { hash: "paper-setup", card: "paper-setup" },
+];
+
+export function opsCardForHash(hash: string): OpsCardKey | null {
+  const exact = OPS_HASH_CARDS.find((entry) => entry.hash === hash);
+  if (exact) return exact.card;
+  const partial = OPS_HASH_CARDS.find(
+    (entry) => entry.hash !== "youtube-key" && hash.includes(entry.hash),
+  );
+  return partial?.card ?? null;
+}
+
+/**
  * The drawn rows with no reading behind them on this machine.
  *
  * The drawing draws every card from one afternoon on one machine. One of its

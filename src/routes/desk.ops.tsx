@@ -30,7 +30,7 @@ import { DeskShell } from "@/components/desk-chrome";
 import { ListSkeleton } from "@/components/states";
 import { CardDoor, OpsCard, ReadOnlyNote, WritingModelChip } from "@/components/ops-panels";
 import { Chip } from "@/components/status-chip";
-import { OPS_CARDS, opsCard, type OpsCardDef, type OpsCardKey } from "@/lib/desk/ops-cards";
+import { OPS_CARDS, opsCard, opsCardForHash, type OpsCardDef, type OpsCardKey } from "@/lib/desk/ops-cards";
 import {
   dailyScanRows,
   editorsAccessRows,
@@ -85,42 +85,6 @@ export const Route = createFileRoute("/desk/ops")({
   }),
   component: OpsPage,
 });
-
-/**
- * The card an old `#hash` lands on.
- *
- * Unit CX removed the jump strip these anchors fed. The ids stay, on the card
- * that carries them and on the card's own screen, because
- * `scripts/named-outlets-e2e.mjs` and `scripts/sections-source-add-e2e.mjs`
- * still visit `/desk/ops#outlets` and `/desk/ops#sections`, and a hash that
- * scrolls nowhere is a broken bookmark.
- *
- * `#custom-ai-connections` used to land on a panel of its own here. Unit CX
- * moved that panel to the Models screen's second tab -- the drawn Writing
- * models card links to it as "All connections" -- so the old bookmark now
- * lands on the card that carries the link. A hash that scrolls nowhere is a
- * broken bookmark; one that scrolls to the door is a slightly stale bookmark,
- * which is what it is.
- */
-const HASH_CARDS: readonly { hash: string; card: OpsCardKey }[] = [
-  { hash: "custom-ai-connections", card: "writing-models" },
-  /* Checked before the substring tests below, so a link to the key box cannot
-     be swallowed by a wider match. */
-  { hash: "youtube-key", card: "youtube" },
-  /* "#named-outlets" opens the outlet list; a link that wants Sections still
-     says "section", which the outlets hash does not contain. */
-  { hash: "outlet", card: "named-outlets" },
-  { hash: "section", card: "sections" },
-];
-
-function cardForHash(hash: string): OpsCardKey | null {
-  const exact = HASH_CARDS.find((entry) => entry.hash === hash);
-  if (exact) return exact.card;
-  const partial = HASH_CARDS.find(
-    (entry) => entry.hash !== "youtube-key" && hash.includes(entry.hash),
-  );
-  return partial?.card ?? null;
-}
 
 /* --------------------------------------------------------------------------
    What each card reads
@@ -546,7 +510,7 @@ function OpsPage() {
   const libreOffice = useQuery({ queryKey: ["libreoffice-status"], queryFn: () => libreOfficeStatusFn() });
 
   useEffect(() => {
-    const key = signin ? "writing-models" : cardForHash(hash);
+    const key = signin ? "writing-models" : opsCardForHash(hash);
     if (!key) return;
     const anchor = opsCard(key).anchor;
     /* After paint, so the card is laid out before we scroll to it. */

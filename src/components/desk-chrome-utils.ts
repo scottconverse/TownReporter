@@ -39,10 +39,7 @@ export const inkGhost =
   `.desk-ltr.astra`'s own token remap (desk-astra.css:41-42), so the edge is
   ink on cream in light and bone on warm black in night.
 */
-export const countPress =
-  "pressable inline-flex min-h-11 items-center border border-ink px-3 hover:bg-paper-2";
-export const sortPress =
-  "pressable inline-flex min-h-11 items-center border border-ink px-2 text-left hover:bg-paper-2";
+export { countPress, sortPress } from "./desk-press-classes.ts";
 
 export const inputClass =
   "border border-rule bg-paper px-3 py-2 text-sm text-ink focus:border-ink focus:outline-2 focus:outline-offset-2 focus:outline-[var(--fg,var(--color-ink))] min-h-11";
