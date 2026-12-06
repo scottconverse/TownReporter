@@ -413,7 +413,7 @@ const editorDialogsUrl = await load("src/components/dialogs/editor-dialogs.tsx",
   "@/lib/news/custom-ai-settings": stub(
     "export const getCustomAiConnectionsFn = async () => ({ ok: true, connections: [] });",
   ),
-  "@/lib/news/dark": stub("export const openDarkInvestigation = async () => ({ ok: false, error: 'not here' });"),
+  "@/lib/news/dark": stub("export const openDarkInvestigation = async () => ({ ok: false, error: 'not here' }); export const listWorthALook = async () => [];"),
   "@/lib/news/desk": deskUrl,
   "@/components/scoped-actions": stub(`export {addLead, requestDraftReconciliationFn, openDarkInvestigation, fileLead, writeStoryFromInput} from ${JSON.stringify(deskUrl)}; export {chooseHeadline, holdLead, findSources} from ${JSON.stringify(actionsUrl)};`),
   "@/lib/news/draft-reconcile-actions": stub(

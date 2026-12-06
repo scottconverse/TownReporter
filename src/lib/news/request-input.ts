@@ -2064,6 +2064,26 @@ export const holdLeadInput = z.object({
  */
 export const sourceKillPatternInput = z.object({ sourceId: publishId });
 
+/**
+ * The two readers that moved a desk screen off `listLeads()` (PR 459).
+ *
+ * `leadSourceUrlsInput` is Today's "N new items filed" line: one scan run, and
+ * only its own leads are counted. `sourceKillCountsInput` is the Sources
+ * screen's kill-pattern gate: the watched rows it is about to draw, each an id
+ * and the URL that row is matched by. Both read; neither writes.
+ *
+ * The array is capped at 2,000 watched rows. A newsroom's accepted list is a
+ * couple hundred at the outside, and a request that names thousands is asking
+ * this single-person desk to count kills for rows no screen holds.
+ */
+export const leadSourceUrlsInput = z.object({ runId: rowId });
+
+export const sourceKillCountsInput = z.object({
+  sources: z
+    .array(z.object({ id: rowId, url: z.string().max(LIMITS.url) }))
+    .max(2_000),
+});
+
 export const findSourcesInput = z.object({
   override: z.array(z.string()).optional(),
   topic: z.string(),

@@ -497,6 +497,38 @@ export async function ensureSchemaOnce(
 }
 
 /**
+ * Run a one-time data task at most once per database, keyed by `name` in the
+ * same `_schema_ensure_state` marker table `ensureSchemaOnce` uses.
+ *
+ * This is for a BACKFILL, not DDL: `fn` does the work, and the marker is
+ * written only after it resolves, so a task that fails is retried on the next
+ * boot rather than being marked done. A task that has already run returns
+ * `false` without touching anything. The caller supplies the `name`; pick one
+ * that states what the task did (e.g. `"meeting-lead-backfill-085"`) so the
+ * marker table reads as a history of one-time work.
+ */
+export async function runOncePerDatabase(
+  sql: Sql,
+  name: string,
+  fn: () => Promise<void>,
+): Promise<boolean> {
+  await createEnsureStateTable(sql);
+  const [row] = await sql.query<{ name: string }>(
+    `select name from _schema_ensure_state where name = $1`,
+    [name],
+  );
+  if (row) return false;
+  await fn();
+  await sql.query(
+    `insert into _schema_ensure_state (name, fingerprint, ensured_at)
+     values ($1, 'once', now())
+     on conflict (name) do update set fingerprint = excluded.fingerprint, ensured_at = now()`,
+    [name],
+  );
+  return true;
+}
+
+/**
  * Read the `ensured_at` marker `ensureSchemaOnce` last wrote for `name`, as
  * text (avoids driver-specific timestamptz parsing -- see the OID_* parsers
  * above). `null` when the marker table or the row does not exist yet.

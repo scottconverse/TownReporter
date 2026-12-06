@@ -17,6 +17,7 @@ const real = [
   "@/lib/news/draft-item",
   "@/lib/news/check-gates",
   "@/lib/news/desk-copy",
+  "@/lib/news/desk-readers",
   "@/lib/news/story-readiness",
   "@/components/story-readiness-chip",
   "@/components/draft-item-boundary",
@@ -67,7 +68,11 @@ function emptyData() {
   return {
     "my-desk": { role: "owner", newsroomId: 1, claimed: true },
     sources: [],
-    leads: [heldLead],
+    leads: {
+      rows: [{ id: heldLead.id, headline: heldLead.headline, status: heldLead.status, created_at: heldLead.created_at, article_slug: null }],
+      open: [],
+      held: [heldLead],
+    },
     scans: [],
     "drafts-desk": [],
     "published-desk": [],

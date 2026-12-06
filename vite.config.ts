@@ -73,6 +73,18 @@ function schemaWarmupDevPlugin(): Plugin {
         if (typeof mod.runSchemaWarmup === "function") {
           await mod.runSchemaWarmup();
         }
+        /*
+          One-time data repairs, after the schema is current -- the same boot
+          step the built server runs from `server/plugins/schema-warmup.ts`.
+          Each task marks itself in `_schema_ensure_state`, so this costs one
+          lookup per task per dev-server start after the first.
+        */
+        const backfills = (await server.ssrLoadModule("/src/lib/boot-backfills.ts")) as {
+          runBootBackfills?: () => Promise<void>;
+        };
+        if (typeof backfills.runBootBackfills === "function") {
+          await backfills.runBootBackfills();
+        }
       } catch (err) {
         // Matches runSchemaWarmup's own contract (never crash the server on
         // one module's failure) — but a *dev*-server bootstrap module load

@@ -1934,6 +1934,22 @@ function WorthSelector({
         <span className="astra-file-m">{meta}</span>
       </button>
       <div className="astra-file-acts">
+        {/*
+          The control the 0.8.4 notes promised. "Open the file" was only ever
+          the dialog's primary button, reachable by pressing the card's body --
+          a walk of Dec 5 2026 searched every button on this screen and found
+          none by that name. It is an explicit button now, and it does what the
+          notes say: it opens the file with this signal's own question filled
+          in (`chooseSignal` prefills question and tip, never a model's words).
+        */}
+        <InkButton
+          small
+          tone="ghost"
+          onClick={onOpen}
+          ariaLabel={`Open the file: ${editorTitle(item.title)}`}
+        >
+          Open the file
+        </InkButton>
         <InkButton
           small
           tone="quiet"

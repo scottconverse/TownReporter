@@ -28,7 +28,7 @@ const { HoldLeadDialog } = await import(await moduleUrl("src/components/dialogs/
   "@/components/desk-chrome": chrome,
   "@/components/desk-chrome-utils": stub("export const announceToDesk=()=>{};"),
   "@/lib/news/dialog-press": await moduleUrl("src/lib/news/dialog-press.ts"),
-  "@/lib/news/dark": stub("export const openDarkInvestigation=()=>{};"),
+  "@/lib/news/dark": stub("export const openDarkInvestigation=()=>{}; export const listWorthALook=()=>[];"),
   "@/lib/news/desk": stub("export const addSource=()=>{},addSourcesBulk=()=>{},fileLead=()=>{},findPasteDuplicate=()=>{},listSources=()=>{},saveDraft=()=>{},suggestHeadlines=()=>{},writeStoryFromInput=()=>{};"),
   "@/lib/news/draft-reconcile-actions": stub("export const requestDraftReconciliationFn=()=>{};"),
   "@/lib/news/editor-dialog-actions": stub("export const holdLead=({data})=>globalThis.lifecycleHoldRequest(data); export const addLead=()=>{},chooseHeadline=()=>{},findSources=()=>{},sourceKillPattern=()=>{},weaveIntoStory=()=>{};"),

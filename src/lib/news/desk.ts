@@ -1,3 +1,15 @@
+import { toBatchPoolLead, type BatchPoolLead } from "./batch-pool.ts";
+import {
+  deskHomeHeld,
+  deskHomeOpen,
+  toDeskHomeIndexRow,
+  toDeskSearchRow,
+  toSourceKillRow,
+  type DeskHomeData,
+  type DeskSearchRow,
+  type SourceKillRow,
+} from "./desk-readers.ts";
+import { badSourceKillsBySource } from "./editor-dialog-logic.ts";
 import { jobToolRecorder } from "./tool-usage.ts";
 import { draftLooksCutOff, CUT_OFF_WARNING } from "./draft-completeness.ts";
 import { disclosureForPublishedStory } from "./ai-disclosure.ts";
@@ -189,6 +201,8 @@ import {
   acknowledgeUncheckedInput,
   slugInput,
   sourceStatusInput,
+  sourceKillCountsInput,
+  leadSourceUrlsInput,
   suggestedSourceReviewInput,
   writeStoryInput,
   cleanPublishRequest,
@@ -967,14 +981,49 @@ async function queryLeadRows(context: { newsroomId: number }) {
 }
 
 /**
- * Every lead, for the readers that genuinely need all of them: the batch
- * dialog's eligible pool, the Sources screen's kill-pattern gate, the import
- * screen and `findDuplicate`. The Queue SCREEN does not call this any more --
- * it calls `listQueuePage` below, which sends it 25 rows.
+ * Every lead, with every column.
+ *
+ * NO SCREEN CALLS THIS ANY MORE. It returns every column of every lead (about
+ * 30 MB on the live paper), which the server refuses to serialize past its
+ * 16 MB record limit, so each caller moved to a reader shaped to what it draws:
+ * `listQueuePage` (a window), `listLeadBatchPool` (six fields), `listDeskHome`
+ * (an index plus the rows drawn), `listLeadSearchRows` and
+ * `listSourceKillCounts`. It is left in place because it is the reference
+ * "every lead row" read -- and because removing an exported server function is
+ * a deploy-order question, not a payload one.
  */
 export const listLeads = createServerFn({ method: "GET" })
   .middleware([deskMiddleware])
   .handler(({ context }) => queryLeadRows(context));
+
+/**
+ * The batch dialog's pool, and only what the dialog uses.
+ *
+ * The dialog needs every lead because `suggestFocusLeads` balances across the
+ * whole queue, but it never draws a full row: on 0.8.4 it asked `listLeads`
+ * for every column, and 1836 leads of `why`, `evidence` and `notes_json`
+ * exceeded the server function's output limit, so the dialog believed the
+ * selection was gone. Six columns per lead keep the same suggestion without
+ * the payload.
+ */
+export const listLeadBatchPool = createServerFn({ method: "GET" })
+  .middleware([deskMiddleware])
+  .handler(async ({ context }): Promise<BatchPoolLead[]> => {
+    const sql = await getSql();
+    const rows = await sql<BatchPoolLead>`
+      select l.id, l.headline, l.topic, l.status, l.newsworthiness, l.created_at
+      from leads l
+      where l.newsroom_id = ${owned(context)}
+      -- The import screen's duplicate check also reads this pool, and it takes
+      -- the FIRST match; this is queryLeadRows' order so the match it picks
+      -- is the one listLeads would have picked.
+      order by (l.scan_run_id is null) desc,
+               date_trunc('minute', l.created_at) desc,
+               l.newsworthiness desc,
+               l.id desc
+    `;
+    return rows.map(toBatchPoolLead);
+  });
 
 /**
  * The Queue screen's window (Unit CZ-long-lists).
@@ -1016,6 +1065,107 @@ export const listQueuePage = createServerFn({ method: "GET" })
     );
     const { rows, total } = takeWindow(matched, data.offset, data.limit);
     return { rows, total, counts: queueCounts(all, printed, place) };
+  });
+
+/**
+ * Today's reader: the counts' index, and the rows the screen draws.
+ *
+ * Today used to read `listLeads()` and draw eight rows from it. That read
+ * returns every column of every lead (about 30 MB on the live paper), which
+ * the server refuses to serialize on a desk of a few thousand leads. The
+ * screen only DRAWS sixteen of them (the top eight open, the first eight
+ * held) and reads status, date and article link from the rest, so the rest
+ * travel as an index row (`desk-readers.ts`) and only the drawn rows keep
+ * their full shape.
+ *
+ * The order the screen sorts `open` by lives in `deskHomeOpen`, so the top
+ * eight are chosen here exactly as the screen chose them before.
+ */
+export const listDeskHome = createServerFn({ method: "GET" })
+  .middleware([deskMiddleware])
+  .handler(async ({ context }): Promise<DeskHomeData> => {
+    const all = await queryLeadRows(context);
+    return {
+      rows: all.map(toDeskHomeIndexRow),
+      open: deskHomeOpen(all),
+      held: deskHomeHeld(all),
+    };
+  });
+
+/**
+ * The source_urls of one scan run's leads, for Today's "N new items filed"
+ * line. Today used to find these by walking every lead it held; the walk only
+ * ever looked at the last run's leads, so that is all this reads.
+ *
+ * One array per lead, so the screen keeps its own per-lead de-duplication.
+ */
+export const listLeadSourceUrlsForRun = createServerFn({ method: "GET" })
+  .middleware([deskMiddleware])
+  .validator((input: unknown) => leadSourceUrlsInput.parse(input))
+  .handler(async ({ context, data }): Promise<string[]> => {
+    const sql = await getSql();
+    const rows = await sql<{ source_urls: string | null }>`
+      select source_urls from leads
+      where newsroom_id = ${owned(context)} and scan_run_id = ${data.runId}
+    `;
+    return rows.map((row) => row.source_urls ?? "");
+  });
+
+/**
+ * The desk search's rows: everything the palette prints or matches on, and
+ * nothing else. `story_headline` is the published or latest draft headline,
+ * resolved the same way `queryLeadRows` resolves it.
+ */
+export const listLeadSearchRows = createServerFn({ method: "GET" })
+  .middleware([deskMiddleware])
+  .handler(async ({ context }): Promise<DeskSearchRow[]> => {
+    const sql = await getSql();
+    /*
+      `why` is cut to its first 600 characters on the wire. The palette matches
+      its typed words against headline, story headline, topic and why; a lead's
+      summary can run to thousands of characters, and 5000 of those alone is
+      more than half the server's output limit. 600 keeps the sentence the
+      summary opens with -- where the words that name the story are -- and the
+      result list itself is unchanged.
+    */
+    const rows = await sql<DeskSearchRow>`
+      select l.id, l.headline, coalesce(left(l.why, 600), '') as why, l.topic, l.status,
+             coalesce(a.headline, (select nullif(d.headline, '') from drafts d
+               where d.lead_id=l.id and d.newsroom_id=l.newsroom_id
+               order by d.updated_at desc,d.id desc limit 1)) as story_headline
+      from leads l
+      left join articles a on a.lead_id = l.id and a.status = 'published'
+      where l.newsroom_id = ${owned(context)}
+      order by (l.scan_run_id is null) desc,
+               date_trunc('minute', l.created_at) desc,
+               l.newsworthiness desc,
+               l.id desc
+    `;
+    return rows.map(toDeskSearchRow);
+  });
+
+/**
+ * The Sources screen's kill-pattern gate: how many kills each watched source
+ * has, counted on the server.
+ *
+ * The screen used to pass every lead it had loaded through
+ * `badSourceKillsBySource`. That means reading every lead's kill fields to
+ * count at most 500 rows, and on a big desk the read itself was the failure.
+ * The same function runs here over the same rows -- only `id`, `killed_at`,
+ * `kill_reason` and `source_urls` -- and a source's counts are all that leave
+ * the server. The inputs are the watched rows the caller already has.
+ */
+export const listSourceKillCounts = createServerFn({ method: "GET" })
+  .middleware([deskMiddleware])
+  .validator((input: unknown) => sourceKillCountsInput.parse(input))
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    const rows = await sql<SourceKillRow>`
+      select id, killed_at, kill_reason, source_urls from leads
+      where newsroom_id = ${owned(context)}
+    `;
+    const counts = badSourceKillsBySource(data.sources, rows.map(toSourceKillRow));
+    return [...counts] as [number, { badSource: number; killedFromSource: number }][];
   });
 
 /**

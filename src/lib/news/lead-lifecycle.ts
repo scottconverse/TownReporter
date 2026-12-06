@@ -289,10 +289,12 @@ export interface LeadRestoreRequest {
  * comes back as `new`, and an explicit ask for `drafted` with no draft is refused
  * before anything is written.
  *
- * An Undo (no `keepRecord`) also clears what the kill wrote: `killed_at`, the
- * kill's reason (back to the reason the lead had before, `kill_prior_reason`)
- * and its reason link. A Bring back keeps `killed_at` and the kill's reason, so
- * the lead's history line still says when it was killed and why.
+ * Both ways back clear `killed_at`: a lead that is no longer killed must not
+ * carry a kill timestamp (walk of Dec 5 2026, lead 1816). An Undo (no
+ * `keepRecord`) also clears what the kill wrote -- the kill's reason (back to
+ * the reason the lead had before, `kill_prior_reason`) and its reason link. A
+ * Bring back keeps the kill's reason, so the lead's history line still says why
+ * it was killed.
  *
  * THE HOLD'S WAY BACK (TIA-2, walk step TIA-2). A HOLD had no undo of its own:
  * the toast's Undo re-sent the Hold's own write in reverse (`setLeadStatus` with
@@ -414,11 +416,19 @@ export async function restoreKilledLeadForEditor(
     }
   }
   const keep = data.keepRecord === true;
+  /*
+    A restored lead is not killed, so `killed_at` is cleared on BOTH ways back.
+    Bring back used to keep the timestamp as history, and the walk of Dec 5 2026
+    found lead 1816 back in New with `killed_at` still set: anything that reads
+    the column as "is this lead killed" then saw a killed lead that the Killed
+    pile did not list. The REASON survives a Bring back (the history line still
+    says why it was killed); the timestamp does not.
+  */
   const rows = await sql<{ id: number }>`
     update leads set status = ${back},
       kill_reason = case when ${keep}::boolean then kill_reason else kill_prior_reason end,
       kill_reason_url = case when ${keep}::boolean then kill_reason_url else null end,
-      killed_at = case when ${keep}::boolean then killed_at else null end,
+      killed_at = null,
       kill_prior_status = null,
       kill_prior_reason = null
     where id = ${data.id} and newsroom_id = ${newsroomId} and status in ('killed', 'held')

@@ -15,14 +15,15 @@ const { TodayInProgress } = await import(await moduleUrl("src/components/today-i
 }));
 
 test("Today In progress shows open drafts and omits killed and published stories", async (t) => {
-  const leads = [{ id: 440, status: "killed" }, { id: 437, status: "killed" }, { id: 415, status: "killed" },
-    { id: 22, status: "new", article_slug: "published-story" }, { id: 23, status: "drafted" }];
-  const jobs = leads.map(l => ({ id: l.id, leadId: l.id, kind: "draft", status: "completed", headline: "Story " + l.id }));
+  // The strip takes /desk/drafts' own rows as its allow-list (Dec 5 2026 walk):
+  // only lead 23 is still a draft; 22 is published and 440/437/415 are killed.
+  const drafts = [{ lead_id: 23 }];
+  const jobs = [440, 437, 415, 22, 23].map(id => ({ id, leadId: id, kind: "draft", status: "completed", headline: "Story " + id }));
   function Desk() {
     const [today, setToday] = React.useState(false);
     return React.createElement(React.Fragment, null,
       React.createElement("button", { onClick: () => setToday(true) }, "Today"),
-      today && React.createElement(TodayInProgress, { jobs, leads, isError: false, isPending: false, refetch() {} }));
+      today && React.createElement(TodayInProgress, { jobs, drafts, isError: false, isPending: false, refetch() {} }));
   }
   const container = document.getElementById("root"), root = createRoot(container);
   t.after(async () => { await React.act(async () => root.unmount()); });

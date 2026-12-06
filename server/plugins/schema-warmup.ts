@@ -1,5 +1,6 @@
 import { getMigrationGuardPromise } from "../../src/lib/migration-status.ts";
 import { getSchemaWarmupPromise } from "../../src/lib/schema-warmup.ts";
+import { runBootBackfills } from "../../src/lib/boot-backfills.ts";
 
 /**
  * Kick off the boot-time schema warm-up as soon as the built server's Nitro
@@ -24,7 +25,16 @@ import { getSchemaWarmupPromise } from "../../src/lib/schema-warmup.ts";
  * so it has the most possible time to finish before the middleware needs it.
  */
 export default function schemaWarmup() {
-  void getSchemaWarmupPromise();
+  void getSchemaWarmupPromise()
+    /*
+      One-time data repairs, after the schema exists. Started here rather than
+      in a request so a boot does it, and each task's own marker makes every
+      later boot a no-op. Failures are logged by `runBootBackfills` and retried
+      next boot; nothing here blocks serving. `.catch` on the warm-up keeps a
+      warm-up rejection from turning into an unhandled rejection here.
+    */
+    .then(() => runBootBackfills())
+    .catch((error) => console.error("[boot-backfill] could not start:", error));
   // The migration-ledger check (U18a-3) starts here too, for the same reason:
   // as early as possible, so its answer is waiting for the first request
   // rather than being discovered by it. `getMigrationGuardPromise` logs a

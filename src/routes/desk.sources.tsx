@@ -11,8 +11,8 @@ import { SourceNewsletter } from "@/components/source-newsletter";
 import { MoveButtons } from "@/components/source-moves";
 import { ListSkeleton, ScreenError } from "@/components/states";
 import {
-  listLeads,
   listScans,
+  listSourceKillCounts,
   listSourcesPage,
   replacementCandidates,
   reviewSuggestedSources,
@@ -21,7 +21,6 @@ import {
 import { checkOneSource, runScan, saveSourceScanPreference } from "@/components/scoped-actions";
 import { findReplacement } from "@/lib/news/editor-dialog-actions";
 import { PAGE_SIZE, WINDOW_MAX, showingLine } from "@/lib/news/list-window";
-import { badSourceKillsBySource } from "@/lib/news/editor-dialog-logic";
 import { myDesk } from "@/lib/news/claim";
 import { getDailyScanPolicy } from "@/lib/news/daily-scan";
 import { sourceStatusUndoTo, type SingleRowStatus } from "@/lib/news/source-status-undo";
@@ -469,17 +468,15 @@ function SourcesPage() {
 
     The panel is what counts, and mounting it to find out would put "No leads
     killed from this source yet." under every row, add a line to every row, and
-    cost one read per row. So the count is computed here from one read of the
-    leads the screen did not otherwise need -- `listLeads` is the Queue's own
-    reader, with no validator, so this adds no server function and no input
-    contract -- and only rows with a count above zero mount the panel, which
-    then re-reads for itself and prints both numbers.
+    cost one read per row. So the count is computed by `listSourceKillCounts`
+    over the same kill fields the gate used to load whole leads for -- and only
+    the counts come back. Only rows with a count above zero mount the panel,
+    which then re-reads for itself and prints both numbers.
 
-    WHAT THIS COSTS: one extra `listLeads` query per visit to this screen, when
-    at least one row is on watch, carrying the whole lead row (the Queue's
-    columns, including the duplicate-comparison block). It is gated on
-    `enabled` so an empty watch list pays nothing, and it is not invalidated
-    separately -- `["leads"]` is the key the scan runner already invalidates.
+    WHAT THIS COSTS: one small query per visit to this screen, when at least
+    one row is on watch. It is gated on `enabled` so an empty watch list pays
+    nothing, and it is not invalidated separately -- `["leads"]` is the key the
+    scan runner already invalidates.
 
     WHAT IT CANNOT DO: `badSourceKillsBySource` applies the same identity,
     linkage, reason test and 500-kill window as the panel, so the two agree
@@ -487,25 +484,34 @@ function SourcesPage() {
     against the panel's fresh read, and the panel wins, because the panel is
     what prints.
   */
-  const killPatternWanted = (counts?.accepted ?? 0) > 0;
-  const leadsForKills = useQuery({
-    queryKey: ["leads"],
-    queryFn: () => listLeads(),
+  const watchedSources = useMemo(
+    () =>
+      // A page is the right scope: the count only ever draws on a row that is
+      // on the screen.
+      sources
+        .filter((s) => s.status === "accepted" || s.status === "paused")
+        .map((s) => ({ id: s.id, url: s.url })),
+    [sources],
+  );
+  const killPatternWanted = (counts?.accepted ?? 0) > 0 && watchedSources.length > 0;
+  /*
+    The counts are computed on the server over the same rows the screen used to
+    load into the browser -- `badSourceKillsBySource`, same 500-kill window --
+    so a big desk pays for a small answer instead of a full lead read. The key
+    carries the watched rows because the counts are for exactly those.
+  */
+  const sourceKills = useQuery({
+    queryKey: [
+      "leads",
+      "source-kills",
+      watchedSources.map((s) => `${s.id}:${s.url}`).join("|"),
+    ],
+    queryFn: () => listSourceKillCounts({ data: { sources: watchedSources } }),
     enabled: killPatternWanted,
   });
   const killCounts = useMemo(
-    () =>
-      badSourceKillsBySource(
-        // Recomputed from the page inside the memo rather than from the rows
-        // the section renders, because that array is new on every render and
-        // would make the memo recompute every render. A page is the right
-        // scope: the count only ever draws on a row that is on the screen.
-        sources
-          .filter((s) => s.status === "accepted" || s.status === "paused")
-          .map((s) => ({ id: s.id, url: s.url })),
-        leadsForKills.data ?? [],
-      ),
-    [sources, leadsForKills.data],
+    () => new Map(Array.isArray(sourceKills.data) ? sourceKills.data : []),
+    [sourceKills.data],
   );
   return (
     <DeskShell title="Sources" kicker="What the desk watches, and whether it could check" hideTitle>

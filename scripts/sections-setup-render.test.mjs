@@ -165,7 +165,7 @@ const deskCopyUrl = moduleUrl(
 // never invoked -- no click can happen -- so it only has to exist and be shaped
 // like the real one.
 const deskServerStub = inlineModule(`
-  export async function listLeads() { return []; }
+  export async function listLeads() { return []; } export async function listLeadSearchRows() { return []; } export async function listSourceKillCounts() { return []; }
   /*
     FB1 unit 3: the shell's Running box reads the one desk-jobs query now,
     through @/components/job-card-state; nothing here needs a server reader.
@@ -273,7 +273,7 @@ const DESK_CHROME_IMPORTS = {
     CY item 6 put the Dark Desk and Follow-ups nav counts in the shell, so
     desk-chrome.tsx now imports these two modules. Nothing here reads them.
   */
-  "@/lib/news/dark": inlineModule("export async function listInvestigations() { return []; }"),
+  "@/lib/news/dark": inlineModule("export async function listInvestigations() { return []; } export async function listWorthALook() { return []; }"),
   "@/lib/news/follow-up-copy": inlineModule(
     "export function isAgentKind() { return false; } export function matchesFollowUpFilter() { return false; }",
   ),

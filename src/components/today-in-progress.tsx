@@ -1,17 +1,18 @@
 import { Link } from "@tanstack/react-router";
 import { SecHead } from "./desk-chrome";
 import type { JobProgressView } from "../lib/news/job-progress";
-import { todayInProgressJobs, todayClosedLeadIds } from "../lib/news/today-in-progress";
+import { todayInProgressJobs, todayOpenDraftLeadIds } from "../lib/news/today-in-progress";
 
 // Keep the Today strip's selection and cards together so the editor sees only open story work.
-export function TodayInProgress({ jobs, leads, isError, isPending, refetch }: {
+export function TodayInProgress({ jobs, drafts, isError, isPending, refetch }: {
   jobs: JobProgressView[];
-  leads: { id: number; status: string; article_slug?: string | null }[];
+  /** The rows /desk/drafts lists -- the same rule decides what is in progress. */
+  drafts: { lead_id: number }[];
   isError: boolean;
   isPending: boolean;
   refetch: () => unknown;
 }) {
-  const inProgress = todayInProgressJobs(jobs, todayClosedLeadIds(leads)).slice(0, 5);
+  const inProgress = todayInProgressJobs(jobs, todayOpenDraftLeadIds(drafts)).slice(0, 5);
   return (
     <section className="recent-story-work in-progress" aria-label="In progress">
       <SecHead
