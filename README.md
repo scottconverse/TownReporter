@@ -2,7 +2,7 @@
 
 > The public record is only the beginning.
 
-**Current software version: [0.8.5](docs/releases/0.8.5.md)** (2026-12-05). The live paper is [townreporter.org](https://townreporter.org), the Longmont, Colorado edition. [Download the Windows release](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.5) · [Landing page](https://scottconverse.github.io/TownReporter/) · [Manual](docs/manual.md) · [Changelog](CHANGELOG.md)
+**Current software version: [0.8.6](docs/releases/0.8.6.md)** (2026-12-05). The live paper is [townreporter.org](https://townreporter.org), the Longmont, Colorado edition. [Download the Windows release](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.6) · [Landing page](https://scottconverse.github.io/TownReporter/) · [Manual](docs/manual.md) · [Changelog](CHANGELOG.md)
 
 A civic newsroom you run yourself. A public paper on the front, a signed-in editor desk behind it. The working edition watches Longmont, Colorado: meetings, packets, minutes, money, contracts, and the YouTube tapes. Ordinary reporting is reviewed and published by a person. Approved sources can produce automatic roundups of library, recreation, community-event, registration, waste-collection and public-meeting notices through fixed templates.
 
@@ -14,7 +14,14 @@ MIT licensed. Clone it. Point it at your city.
 
 ---
 
-## What is new in 0.8.5
+## What is new in 0.8.6
+
+2 changes since 0.8.5 (#459 and #460): 2 code changes. The long list is in the [changelog](CHANGELOG.md#086--2026-12-05) and the [release guide](docs/releases/0.8.6.md).
+
+- **No desk screen loads every full lead.** Today, Sources, Import and the desk search each read only what they draw or count, so a desk of thousands of leads no longer trips the server function's 16 MB output limit, and "Draft the selected leads" no longer says "Start 0 stories". The same change re-scores old meeting leads at boot, drops published stories from Today's "In progress", makes one Dark Desk count, fits the model rail, adds "Open the file" to Dark Desk signals, and lets Bring back clear `killed_at` (#459).
+- **Five faults from the Dec 5 walk are fixed.** Inventory counts keep their spacing, Scan history lines up, the wire decodes source names and refuses Cloudflare `/cdn-cgi/` URLs, a follow-up summary cuts on a word, and `/desk/setup` goes to Paper setup (#460).
+
+## What was new in 0.8.5
 
 2 changes since 0.8.4 (#456 and #457): 1 code change and 1 documentation change. The long list is in the [changelog](CHANGELOG.md#085--2026-12-05) and the [release guide](docs/releases/0.8.5.md).
 
@@ -359,7 +366,7 @@ The full write-up, with the drawings, is [docs/manual.md](docs/manual.md) Parts 
 | Security policy and how to report a vulnerability          | [SECURITY.md](SECURITY.md)                                                                      |
 | **Architecture diagrams** (rendered SVG + Mermaid source)  | [docs/diagrams/README.md](docs/diagrams/README.md) · [scan architecture](docs/diagrams/scan-architecture.md) |
 | Screenshots and how they were taken                        | [docs/images/README.md](docs/images/README.md)                                                  |
-| Release history and per-version guides                     | [docs/releases/README.md](docs/releases/README.md) · [0.8.5](docs/releases/0.8.5.md)             |
+| Release history and per-version guides                     | [docs/releases/README.md](docs/releases/README.md) · [0.8.6](docs/releases/0.8.6.md)             |
 | Every change, line by line                                 | [CHANGELOG.md](CHANGELOG.md)                                                                    |
 | Third-party licenses                                       | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE)                           |
 | Landing page                                               | [docs/index.html](docs/index.html) · [live page](https://scottconverse.github.io/TownReporter/) |
@@ -373,9 +380,9 @@ GitHub Pages is the landing page, not the newsroom. It is served from `main` / `
 
 ## Install on Windows
 
-The release at [github.com/scottconverse/TownReporter/releases/tag/v0.8.5](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.5) carries three files: `TownReporter-0.8.5-windows-x64.zip`, its `.zip.json` (the exact source commit) and its `.zip.sha256` (the hash). Download the ZIP, not the "Source code" archive, and extract it completely into a folder you intend to keep. Open **Install TownReporter.cmd**. It downloads pinned Node and PostgreSQL, checks their hashes, installs the application, Chromium and a private database, and builds the app on your computer. The default local paper is **http://127.0.0.1:4388**, and the installer prints the one-time setup code for claiming the desk. A first manual workflow takes under an hour on a normal connection; that is a goal, not a measured result for every computer.
+The release at [github.com/scottconverse/TownReporter/releases/tag/v0.8.6](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.6) carries three files: `TownReporter-0.8.6-windows-x64.zip`, its `.zip.json` (the exact source commit) and its `.zip.sha256` (the hash). Download the ZIP, not the "Source code" archive, and extract it completely into a folder you intend to keep. Open **Install TownReporter.cmd**. It downloads pinned Node and PostgreSQL, checks their hashes, installs the application, Chromium and a private database, and builds the app on your computer. The default local paper is **http://127.0.0.1:4388**, and the installer prints the one-time setup code for claiming the desk. A first manual workflow takes under an hour on a normal connection; that is a goal, not a measured result for every computer.
 
-CI also builds a self-contained `TownReporter-<version>-Setup.exe` and its SHA-256 sidecar in the **windows-setup** Actions artifact. It bundles Node, PostgreSQL, Chromium and the compiled application and installs without downloading. It is not a release asset of 0.8.5, and no fresh-machine human acceptance of it is claimed here.
+CI also builds a self-contained `TownReporter-<version>-Setup.exe` and its SHA-256 sidecar in the **windows-setup** Actions artifact. It bundles Node, PostgreSQL, Chromium and the compiled application and installs without downloading. It is not a release asset of 0.8.6, and no fresh-machine human acceptance of it is claimed here.
 
 Follow the [Windows installation guide](docs/windows-install.md) for setup, start and stop, private data and troubleshooting. Public hosting and AI provider setup are separate from local installation.
 
@@ -661,7 +668,8 @@ Seventeen rendered diagrams, each with its Mermaid source beside it. The index i
 
 ## Recent releases
 
-- **[0.8.5](docs/releases/0.8.5.md)** (2026-12-05), the current version. The automatic City Council draft now resolves its model in the built server, so the hourly clock no longer refuses with "No model is set up yet" when a local model is up. The docs say the live paper runs 0.8.4 (no migration).
+- **[0.8.6](docs/releases/0.8.6.md)** (2026-12-05), the current version. No desk screen loads every full lead any more, so Today, Sources, Import, the desk search and "Draft the selected leads" work on a desk of thousands of leads. Old meeting leads are re-scored at boot, and the faults from the Dec 5 walk are fixed (no migration).
+- **[0.8.5](docs/releases/0.8.5.md)** (2026-12-05). The automatic City Council draft now resolves its model in the built server, so the hourly clock no longer refuses with "No model is set up yet" when a local model is up. The docs say the live paper runs 0.8.4 (no migration).
 - **[0.8.4](docs/releases/0.8.4.md)** (2026-12-04). A captured City Council meeting gets a real four-part score, a real headline and its own draft, retried hourly up to three times over three days. Dark Desk signals can be dismissed with Undo (migration 0169). The scheduled tasks run at Normal priority and the daily-scan alert uses the scheduler's time zone.
 - **[0.8.3](docs/releases/0.8.3.md)** (2026-12-01). The Dark Desk Reddit tip rows stack inside the narrow side panel: the title wraps, and the chip and the **File as tip** button stay inside it (no migration, CSS only).
 - **[0.8.2](docs/releases/0.8.2.md)** (2026-12-01). The Reddit check reads through the Arctic Shift archive instead of reddit.com or Redlib, and every post it files stays an unverified tip (no migration). Three documents name the version the live paper runs (#443).
