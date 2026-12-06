@@ -58,6 +58,7 @@ import {
 } from "./search-web.ts";
 import type { IngestDocument, OcrOptions } from "./ingest.ts";
 import type { FollowUpRow } from "./types.ts";
+import { clipAtWord } from "./text-clip.ts";
 
 /**
  * The three agents behind an AI follow-up: what a `recheck`, `search` or
@@ -260,7 +261,7 @@ async function recheckFinding(
   if (outcome === "moved") {
     summary = "The page now redirects somewhere else.";
   } else if (current && previous) {
-    summary = watchChangeText(previous.full_text, current.full_text).slice(0, 600);
+    summary = clipAtWord(watchChangeText(previous.full_text, current.full_text), 600);
   }
   return {
     title: current?.title?.trim() || what,
@@ -436,7 +437,7 @@ async function judgeSearchHits(input: SearchJudgeInput): Promise<SearchJudgeResu
       return { ok: false, error: "the model's answer could not be read" };
     }
     const url = typeof parsed.url === "string" ? parsed.url.slice(0, 500) : "";
-    const summary = typeof parsed.summary === "string" ? parsed.summary.slice(0, 240) : "";
+    const summary = typeof parsed.summary === "string" ? clipAtWord(parsed.summary, 240) : "";
     handle?.finish({ result: parsed.answers === true && url ? "answers" : "no-answer" });
     // A true with no URL is not usable as a finding: the card links to the
     // result, and a finding nobody can open is not one.
@@ -561,7 +562,7 @@ export async function runSearchAgent(
       state: "no-change",
       finding: {
         title: verdict.title || question,
-        summary: `Still the same result: ${verdict.summary || verdict.url}`.slice(0, 600),
+        summary: clipAtWord(`Still the same result: ${verdict.summary || verdict.url}`, 600),
         url: verdict.url,
         reason: "",
         changed: false,

@@ -244,6 +244,27 @@ export function isSearchResultUrl(raw: string): boolean {
   return false;
 }
 
+/**
+ * A URL that is not a page and can never be a source.
+ *
+ * Cloudflare rewrites every mailto: link on a protected site to
+ * `/cdn-cgi/l/email-protection#<hex>`. The scan proposed one of those as a
+ * source (Dec 5 full walk, #11): seven consecutive fetches, every one a 404,
+ * because the address is not a document and the hex fragment is not a page.
+ * The same prefix serves challenge and beacon endpoints, none of which is
+ * something the desk can read. Refuse the whole `/cdn-cgi/` tree here, at the
+ * one URL rule both the source intake and the manual add read.
+ */
+export function isNotAPageUrl(raw: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return false;
+  }
+  return url.pathname.toLowerCase().startsWith("/cdn-cgi/");
+}
+
 export async function sha256(text: string) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(buf))

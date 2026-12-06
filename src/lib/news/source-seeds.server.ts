@@ -7,7 +7,8 @@ import { parseHttpUrl, parseSourceLines } from "./source-lines.ts";
 import { markRegistrySource } from "./registry/registry-sources.server.ts";
 import { ensureRegistryDirectorySeed } from "./registry/directory-seed.server.ts";
 import { storableText } from "./storable-text.ts";
-import { assertHttpUrl, isSearchResultUrl, sourceIdentity } from "./url-guard.ts";
+import { assertHttpUrl, isNotAPageUrl, isSearchResultUrl, sourceIdentity } from "./url-guard.ts";
+import { decodeHtmlEntities } from "./html-entities.ts";
 
 /** Seed only the configured, onboarded newsroom that owns this editor action. */
 export async function ensureNewsroomSources(userId: string, newsroomId = DEFAULT_NEWSROOM_ID) {
@@ -264,7 +265,8 @@ export async function saveAcceptedNewsroomSource(input: {
   kind: string;
   tier: string;
 }): Promise<(SourceRow & { alreadyExisted: boolean }) | null> {
-  const label = input.title.trim();
+  if (isNotAPageUrl(input.url)) return null;
+  const label = decodeHtmlEntities(input.title).trim();
   return withTransaction(async (sql) => {
     await sql`select id from newsrooms where id=${input.newsroomId} for update`;
     const identity = sourceIdentity(input.url);
@@ -333,6 +335,10 @@ export async function insertProposedNewsroomSource(sql: Sql, input: {
   // `false` is the same answer as "already a source" -- nothing was proposed --
   // which is exactly what it means.
   if (isSearchResultUrl(input.url)) return false;
+  // A Cloudflare email-protection or challenge endpoint is not a page the desk
+  // can read, so it is not a source. Same answer as a search results page:
+  // nothing was proposed. (Dec 5 full walk, #11.)
+  if (isNotAPageUrl(input.url)) return false;
 
   // Serialize suggestions for this newsroom, the way seeding and accepting do.
   // The dedupe below is read-then-write, so two passes proposing the same page
@@ -397,7 +403,9 @@ export async function insertProposedNewsroomSource(sql: Sql, input: {
     `storableText`, not `postgresText`: this is the desk's suggestion, not the
     captured page. See storable-text.ts.
   */
-  const title = storableText(input.title);
+  // Entities are decoded on the way in, so the wire and every other surface
+  // print the page's name rather than "[email&#160;protected]" (walk #11).
+  const title = storableText(decodeHtmlEntities(input.title));
   const reason = storableText(input.reason ?? "").trim().slice(0, REASON_MAX) || null;
   const by = input.proposedBy ?? null;
   const scanRunId = input.scanRunId ?? null;

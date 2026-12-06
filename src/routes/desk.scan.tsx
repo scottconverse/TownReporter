@@ -454,26 +454,32 @@ function ScanPage() {
                     <span><span className="r2-scan-label">Fetched</span>{s.sources_fetched}</span>
                     <span><span className="r2-scan-label">Leads filed</span>{s.leads_created}</span>
                     <div><span className="r2-scan-label">Status</span><span className={`astra-chip ${cancelledReceipt ? "" : s.error ? "fail" : s.stalled ? "warn" : !s.finished_at ? "run" : ""}`}>{cancelledReceipt ?? (s.error ? "Failed" : s.stalled ? "Stalled" : !s.finished_at ? "Running" : "Complete")}</span></div>
-                    <div className="r2-scan-details">
+                    <details className="r2-scan-details">
+                      <summary className="btn quiet" aria-label={`Open scan from ${formatListDateTime(s.started_at)}`}>Open</summary>
+                      <div className="r2-scan-report">
+                      {/*
+                        The coverage line lives INSIDE the opened report. It
+                        used to sit beside the summary as a sixth grid cell,
+                        which pushed the summary onto a second line and, because
+                        the header and every row are separate grids, changed the
+                        column widths so the headings no longer sat over their
+                        values. Five cells on both rows keeps them in step.
+                      */}
                       <ScanSourceCoverageList
                         entries={parseScanSourceCoverage(s.source_coverage)}
                         asOf={s.started_at}
                         listId={`scan-coverage-${s.id}`}
                         formatListDateTime={formatListDateTime}
                       />
-                      <details className="mt-2">
-                        <summary className="btn quiet" aria-label={`Open scan from ${formatListDateTime(s.started_at)}`}>Open</summary>
-                        <div className="r2-scan-report">
-                        {s.execution_origin ? <p>{s.execution_origin === "scheduled" ? "Scheduled daily scan" : "Manual scan"}</p> : null}
-                        <p className="scan-line">{cancelledReceipt ?? scanRowLine(s)}</p>
-                        {!cancelledReceipt && s.leads_created > 0 && s.summary ? <p className="wire-sum">{s.summary}</p> : null}
-                        {s.finished_at || s.error ? <>
-                          {failedSourcesLine(parseFailedSources(s.failed_sources)) ? <p className="wire-warn">{failedSourcesLine(parseFailedSources(s.failed_sources))}</p> : null}
-                          {cancelledReceipt ? <p className="wire-warn">{editorScanError(s.error)}</p> : s.stalled ? <p className="wire-warn">{stalledRunCopy("scan")}</p> : s.leads_created === 0 ? <p className="wire-sum">{scanZeroWhy(s)}</p> : s.error ? <p className="wire-warn">{editorScanError(s.error)}</p> : null}
-                        </> : null}
-                        </div>
-                      </details>
-                    </div>
+                      {s.execution_origin ? <p>{s.execution_origin === "scheduled" ? "Scheduled daily scan" : "Manual scan"}</p> : null}
+                      <p className="scan-line">{cancelledReceipt ?? scanRowLine(s)}</p>
+                      {!cancelledReceipt && s.leads_created > 0 && s.summary ? <p className="wire-sum">{s.summary}</p> : null}
+                      {s.finished_at || s.error ? <>
+                        {failedSourcesLine(parseFailedSources(s.failed_sources)) ? <p className="wire-warn">{failedSourcesLine(parseFailedSources(s.failed_sources))}</p> : null}
+                        {cancelledReceipt ? <p className="wire-warn">{editorScanError(s.error)}</p> : s.stalled ? <p className="wire-warn">{stalledRunCopy("scan")}</p> : s.leads_created === 0 ? <p className="wire-sum">{scanZeroWhy(s)}</p> : s.error ? <p className="wire-warn">{editorScanError(s.error)}</p> : null}
+                      </> : null}
+                      </div>
+                    </details>
                   </div>
                   );
                 })}

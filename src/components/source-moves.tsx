@@ -3,7 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActionButton, rowActionPhase } from "@/components/action-button";
 import { SecHead } from "@/components/desk-chrome";
-import { countPress, sortPress } from "@/components/desk-chrome-utils";
+import { sortPress } from "@/components/desk-chrome-utils";
+import { SourceCountButton } from "@/components/source-count-button.ts";
 import { getSourceScores, moveSourceByEditor } from "@/lib/news/desk";
 import {
   STATUS_WORDS,
@@ -165,14 +166,13 @@ export function SourceMovesPanel({
   const stripButton = (status: SourceFilter, label: string, count: number) => {
     const on = filter === status;
     return (
-      <button
-        type="button"
-        className={countPress + (on ? " font-bold" : "")}
-        aria-pressed={on}
-        onClick={() => onFilter?.(on ? null : status)}
-      >
-        <strong>{count}</strong> {label}
-      </button>
+      <SourceCountButton
+        key={status}
+        label={label}
+        count={count}
+        on={on}
+        onPress={() => onFilter?.(on ? null : status)}
+      />
     );
   };
 

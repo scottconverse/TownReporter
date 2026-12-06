@@ -17,10 +17,12 @@
   would have overwritten the paper's identity with whatever was typed into it.
   The flag now comes from the same server answer the Server panel reads
   (`firstRunSetupState`, query key `["first-run-setup"]`), and an already
-  onboarded owner is redirected to /desk -- the first-run gate in desk.index
-  redirects the other way, so the two answers cannot fight. Editing an
-  onboarded paper still happens exactly as before, through the Server page's
-  own "Paper setup" section, which pre-fills the saved values.
+  onboarded owner is redirected to the Server page's "Paper setup" card
+  (`/desk/ops#paper-setup`) -- the first-run gate in desk.index redirects the
+  other way, so the two answers cannot fight. Editing an onboarded paper
+  happens exactly as before, through that same card, which pre-fills the saved
+  values. (It used to redirect to /desk, which showed Today rather than any
+  setup page; Dec 5 full walk, #6.)
 
   THE DECISION KEYS OFF THE `onboarded` FLAG AND NOTHING ELSE. The live
   production paper is `onboarded = true` with EMPTY name, city and state
@@ -75,7 +77,14 @@ function SetupPage() {
   */
   const alreadySetUp = me.data?.role === "owner" && setupState.data?.needsSetup === false;
   useEffect(() => {
-    if (alreadySetUp) void navigate({ to: "/desk" });
+    /*
+      An onboarded owner has nothing to do on the first-run form, so send them
+      to the page that edits the paper they already have: the Server screen's
+      "Paper setup" card (`#paper-setup` opens and scrolls to it). This used to
+      bounce to /desk, which showed Today and hid the setup page the URL
+      promised (Dec 5 full walk, #6).
+    */
+    if (alreadySetUp) void navigate({ to: "/desk/ops", hash: "paper-setup" });
   }, [alreadySetUp, navigate]);
 
   if (me.isPending || current.isPending || setupState.isPending || !setupState.isFetchedAfterMount) {

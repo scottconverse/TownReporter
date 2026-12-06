@@ -8683,7 +8683,11 @@
 .desk-ltr.astra .r2-scan-head,
 .desk-ltr.astra .r2-scan-row {
   display: grid;
-  grid-template-columns: minmax(180px, 2fr) minmax(70px, 1fr) minmax(90px, 1fr) minmax(90px, 1fr) auto;
+  /* A fixed last track, not `auto`: the heading and each row are separate
+     grids, so an `auto` track sized by different content ("Details" vs the
+     "Open" summary) gave them different column widths and the headings no
+     longer sat over their values. 8rem holds the widest of the two. */
+  grid-template-columns: minmax(180px, 2fr) minmax(70px, 1fr) minmax(90px, 1fr) minmax(90px, 1fr) 8rem;
   align-items: center;
   gap: 16px;
   padding: 14px 0;
