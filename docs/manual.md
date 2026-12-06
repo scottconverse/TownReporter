@@ -169,7 +169,7 @@ If the setup code is wrong, the account is still made and you stay signed in. Fi
 4. **Starting watch list**: add rows of **URL** and **Title** (**Add another**, **Remove**). These become your first sources.
 5. Press **Save and open the desk**.
 
-Saving writes the choices to the database, sets the front-page kicker, adds the watch list as sources, rewrites the welcome article for your city and opens the desk. Until the owner saves, the public paper shows “Not yet set up”. Every choice can be changed later on **Server → Paper setup**. No code edit or rebuild is needed. The setup form can only be used once; opening `/desk/setup` on a finished paper sends you back to Today.
+Saving writes the choices to the database, sets the front-page kicker, adds the watch list as sources, rewrites the welcome article for your city and opens the desk. Until the owner saves, the public paper shows “Not yet set up”. Every choice can be changed later on **Server → Paper setup**. No code edit or rebuild is needed. The setup form can only be used once; opening `/desk/setup` on a finished paper sends you to the **Paper setup** card on the Server page.
 
 If a local model program (LM Studio or Ollama) is running with nothing loaded when you finish, Today shows a **Choose your writing model** card to the owner. See [Models](#models).
 
@@ -246,7 +246,7 @@ Read it top to bottom:
 3. **Today’s work.** Four cells: **Pick leads** (new today, button **Review leads**), **Draft** (writing now, **Watch drafts**), **Check** (drafts waiting on you, **Check draft**) and **Publish** (drafts ready, **Review edition**). The numbered square of the next step that has work is yellow.
 4. **Running now.** Cards for what is running, each with **Cancel** and an open button such as **Open your story** or **Open the scan**.
 5. **Tonight’s edition.** Stories that are through writing. Each row has the section, the headline and one chip: **✓ Ready**, **✓ Verified**, **! N to check**, **! Not checked yet**, **✕ Not ready**, **… Checking facts**, or **Writing · 2:18** / **Queued**. The button changes with the state: **Watch**, **Retry**, **Check**, **Continue**, **Start story**, **Review**. A story prints only when you press Publish on its page; this list prints nothing.
-6. **In progress.** Up to five stories you have started, each with **View progress** or **Open draft**. Nothing here prints until you press Publish.
+6. **In progress.** Up to five stories you have started and not yet published, each with **View progress** or **Open draft**. A story drops off this list once it is published. Nothing here prints until you press Publish.
 7. **New leads.** The best leads from the last finished scan, best first. Two buttons switch between **Open · N** and **Held · N**. Each row shows a score out of 20, chips, the headline, the why-line, evidence squares, the section and age. Buttons: **Start story** (S), **Hold** (H), **Kill** (X). A **Model for Start story** picker sits above the list. Kill keeps the row in place for about 10 seconds with **Killed.**, the headline and **Undo**; the bottom strip still says **Lead killed.** with **Undo**. Hold shows a message with **Undo**. A held lead shows **Release**; a killed lead shows **Undo**. **All leads in the Queue →** goes to the Queue.
 8. **The right rail.**
    - **AI follow-ups**: the latest findings, with **Review finding** and **All follow-ups**.
@@ -418,7 +418,7 @@ The picker on the scan panel is for that press only. If a scan is already runnin
 - **Kill with a reason** (More ▾) and **Kill this lead** on the story page open the full **Kill this lead** dialog with quick fills (**Not news**, **Already printed**, **Outside our area**, **Bad source or unreadable**), your own words and an optional link. **Kill as duplicate** remains in the More ▾ menu.
 - **Hold with a reason** lets you say **Waiting on a record or date**, **Waiting on an AI follow-up** or **Not now, maybe later**, plus a note. A held lead waits under Held until you press **Release**.
 - If a lead has a draft or a published story, Kill and Hold warn first with **Kill anyway** or **Hold anyway**. The draft and the story are kept.
-- **Bring back** returns a killed lead to the Queue, and a drafted lead comes back as Drafted.
+- **Bring back** returns a killed lead to the Queue, and a drafted lead comes back as Drafted. It clears the kill timestamp; the kill reason is kept for the history line.
 - **Delete** (in More ▾) asks once, in the row: “Deletes this lead and any draft on it.” Press **Yes, delete** or **Keep**. A deleted lead is kept for 30 days under **Server → Recently deleted**, and **Undo** appears where you deleted it. A published story stays on the paper.
 
 ### Came back, and possible duplicates
@@ -674,13 +674,13 @@ Dark Desk searches the city and state saved in Paper setup, plus the county save
 Piles show five files at a time (**Show all N**):
 
 - **Open files** — files you are working. Each row shows a status line such as “Reading · 3 of 12 records”, “Stopped · 12 records”, “Case file ready · 12 records”, “Found an answer”, or “Sent to the queue”.
-- **Signals to review** — things the desk noticed: a missing report, a record that changed, an overdue item, an unverified tip. Pressing a card opens **Start a Dark Desk file** with the card’s text filled in; it does not start digging by itself.
+- **Signals to review** — things the desk noticed: a missing report, a record that changed, an overdue item, an unverified tip. Pressing a card opens **Start a Dark Desk file** with the card’s text filled in; it does not start digging by itself. Each row also carries **Open the file**, which fills the file’s question, and a quiet **Dismiss** that removes the signal with a ten-second **Undo**. Dismissing deletes nothing: a lead’s status and draft are untouched.
 - **Waiting on an AI follow-up** — files that have a follow-up or a page watch attached.
 - **Set aside** — files you set aside or closed. Nothing is deleted.
 
 The **Reading · N of M records** line under **Open files** updates every 3 seconds while a file is being investigated.
 
-The **Dark Desk** number in the navigation counts open files and files waiting on a follow-up.
+The **Dark Desk** number in the navigation is the **Signals to review** count the page and Today’s card print, not the separate **Open files** pile.
 
 At the foot of the rail, **Check r/<name> for signals** reads the paper’s Reddit source (see below).
 
@@ -2429,6 +2429,19 @@ publishes when satisfied with the citations the draft actually used. Nothing on
 this path prints on its own, and a stale citation is a warning the editor can
 print over, not a block.
 
+A captured City Council meeting also files a lead with a real four-part score
+and a headline taken from the first substantive agenda item, skipping
+procedural business such as call to order, roll call, minutes and adjournment.
+The session is floored at impact 4 and immediacy 4 for seven days after the
+meeting. The meeting starts the same draft job **Start story** starts,
+unattended; the draft lands in Drafts and is never published. If that first
+press is refused, the hourly tick finds the lead again and makes up to three
+automatic attempts over three days, each recorded as a `meeting-auto-draft`
+audit. Killed and held leads are never drafted, and boards and commissions get
+the score and headline only. Meeting leads filed before 0.8.4 whose
+transcript-story score was 0 are re-scored and re-headed once at boot, with no
+model call; the boot log says how many.
+
 ```mermaid
 flowchart TB
     subgraph where["Where the recording comes from"]
@@ -2692,7 +2705,7 @@ flowchart TB
 | `/evidence/compare`                          | Two captures of the same URL, side by side                                                 |
 | `/get-the-code` · `/TownReporter.zip`        | Download this newsroom's own source                                                        |
 | `/login`                                     | Create an editor account, or sign in                                                       |
-| `/desk/setup`                                | First-run paper setup; redirects away after setup is complete                              |
+| `/desk/setup`                                | First-run paper setup; an already-set-up owner is sent to the Server page’s **Paper setup** card |
 | `/desk`                                      | The desk — what needs you                                                                  |
 | `/desk/sources`                              | Watch list, and bulk paste                                                                 |
 | `/desk/inventory`                            | The ranked source table: status, news score, reads, last lead, and the move buttons (read-only suggestions; nothing is culled) |

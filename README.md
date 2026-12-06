@@ -217,13 +217,14 @@ Every item here is in the code of this release. The full manual covers each one 
 
 **Report and write**
 
-- Queue, Drafts and the story workbench: story direction, Draft with AI, Redraft, **Start N stories** (drafts every ticked lead as one batch on one named model), Hold, Kill, and Undo.
+- Queue, Drafts and the story workbench: story direction, Draft with AI, Redraft, **Start N stories** (drafts every ticked lead as one batch on one model you pick, Automatic included), Hold, Kill, and Undo.
 - Assignment-based reporting packages: a coverage ledger, source-linked claims, readiness, and a run receipt beside every draft. Whole-meeting coverage with an editor-visible action ledger and vote counts that are never guessed.
+- **Captured City Council meetings** file a lead with a real four-part score and a headline from the first substantive agenda item, then start their own unattended draft, retried hourly up to three times over three days. The draft lands in Drafts and is never published.
 - **Add documents** reads PDF, Word, text and pictures (OCR), and now Excel, PowerPoint and LibreOffice files through headless LibreOffice. Install [LibreOffice](https://www.libreoffice.org/download/) on the computer to use that last part; the Server page shows whether it was found.
 - **Find evidence** and search by meaning (desk only), described below.
 - Evidence checks: the AI judges each claim against its pinned passage, and you review the exceptions. A draft with no recorded claims says **Not checked yet**.
 - **Opinion** writes an unsigned editorial from a subject, a sentence or a URL, in a voice file you keep on your own disk.
-- **Dark Desk** investigates a person, document, URL, rumor or gap with two dials, **Dig** and **Nerve**. It has no publish button.
+- **Dark Desk** investigates a person, document, URL, rumor or gap with its **Digging model**, thinking effort and a **Quick**, **Standard** or **Deep** depth. It has no publish button. Each **Signals to review** row can be opened with **Open the file** or dismissed with a ten-second **Undo**.
 - **Follow-ups** are AI agents that keep working on a question: re-check pages, search public records, or watch for the next agenda.
 
 **Publish**
@@ -291,7 +292,7 @@ A council meeting arrives as a recording, not as an article. Nothing on this pat
 
 1. **Capture.** **Run meetings now** reads the meeting video channels and stores a transcript revision. Each revision is content-addressed and immutable: a new recording is a new revision, never an edit of the old one. Audio is write-once, and a hash mismatch offers **Capture again**, which makes a new capture.
 2. **A lead in the Queue.** Capture files an ordinary lead, the same kind a scan files, carrying the transcript citations it drew from.
-3. **Direction, then draft.** The editor says which decision or question to cover. The draft is written from a bounded slice of the transcript, not the whole tape, and starts on a transcript aligned to the agenda when one exists.
+3. **Direction, then draft.** The editor says which decision or question to cover. The draft is written from a bounded slice of the transcript, not the whole tape, and starts on a transcript aligned to the agenda when one exists. A City Council session also floors the lead at impact 4 and immediacy 4 for seven days after the meeting and starts the same draft job **Start story** starts, unattended; the draft lands in Drafts and is never published. If that first press is refused, the hourly tick retries up to three times over three days. Killed and held leads are never drafted, and boards and commissions get the score and headline only.
 4. **The draft shows its evidence.** The citations it actually used are saved and read off what the draft says. They are never inherited from the material it was given.
 5. **Names are checked.** Unverified meeting speakers are masked in the saved copy as "an unidentified speaker", including a two-word office such as "Mayor Pro Tem".
 6. **The gate.** Publication warns when a citation is missing, malformed, or no longer matches the recording, and the editor decides.
@@ -319,7 +320,7 @@ TownReporter is one Node 22 web application (TanStack Start on Vite) with a Post
 
 - **Front end.** The public paper and the desk are React routes in `src/routes`. The paper is self-contained: fonts are served from this machine, there is no analytics script, and a cold load makes zero requests to an outside host.
 - **Server functions.** Every desk and Dark Desk mutation runs through `deskMiddleware`, which resolves the signed-in user and requires owner or editor membership.
-- **Database.** Migrations in `migrations/` (0001 to 0168); the server answers 503 until the database matches them. Without `DATABASE_URL` it runs on an embedded database that is lost when the process stops.
+- **Database.** Migrations in `migrations/` (0001 to 0169); the server answers 503 until the database matches them. Without `DATABASE_URL` it runs on an embedded database that is lost when the process stops.
 - **Lead scores.** The model rates each lead 1 to 5 on four parts. The desk adds them (`src/lib/news/lead-score.ts`). `leads.newsworthiness` keeps the 4-20 total and `leads.score_parts` keeps the parts and reasons:
 
 ```mermaid
@@ -449,7 +450,7 @@ If `LLM_BASE_URL`, or the `LLM_API_KEY` + `LLM_MODEL` pair, names a gateway, Aut
 
 A named pick is the recorded first choice. The Story page names the model while a draft runs ("Writer: <model> · picked: <pick>"), afterward shows **Last draft: <model>, <time>**, and shows every hop of a failover in order. An explicit pick that is unavailable is refused before it is queued, with how to restore it. **Draft anyway** is offered where a warning allows it.
 
-- **Queue → Start N stories** opens **Draft the selected leads**. It runs one editor-chosen batch of the eligible ticked leads, any number, on one named model, never Automatic. It retains each lead's saved research scope, shows each lead's durable result, and never publishes a story.
+- **Queue → Start N stories** opens **Draft the selected leads**. It runs one editor-chosen batch of the eligible ticked leads, any number, on one model chosen for the batch (Automatic is allowed). It retains each lead's saved research scope, shows each lead's durable result, and never publishes a story.
 - **Daily Scan** uses the same named choices. It stores the requested model with the schedule and the runtime actually used on each job. A usage limit no longer pauses the daily scan.
 - **Local model** supports individual models discovered on LM Studio, Ollama and llama.cpp, or a configured `LLM_BASE_URL` with `LLM_MODEL` and optional `LLM_API_KEY`. The owner can set it under **Models → Connections → Local & self-hosted**. A DeepSeek pick never follows the Local model setting to another server. See [docs/local-models.md](docs/local-models.md).
 - **Supplied-only scope** tells the writer to use only the material you supplied, with no web search or fetch.
@@ -551,7 +552,7 @@ The server refuses to serve a database that is behind its migrations (HTTP 503) 
 | `/desk/published`                            | Live stories + public corrections                                                                                         |
 | `/desk/opinion`                              | Opinion. Writes an unsigned editorial.                                                                                    |
 | `/desk/follow-ups`                           | AI follow-ups that keep working on a question                                                                             |
-| `/desk/dark`                                 | Dark Desk. Investigates. Never prints. Two dials.                                                                         |
+| `/desk/dark`                                 | Dark Desk. Investigates. Never prints. Digging model, effort and depth.                                                   |
 | `/desk/sources` · `/desk/scan`               | Watch list + bulk paste · Scan history (the expensive button, not a loop)                                                 |
 | `/desk/models`                               | Models: who does what, connections, the Local model                                                                       |
 | `/desk/registry`                             | Registry: the community directory. Import, edit, review changes, verify, publish.                                         |
@@ -600,8 +601,8 @@ Give it a subject, a sentence, or a URL and it asks the selected provider for an
 **Does anything leave my machine when I use the desk?**
 Yes, and it is worth knowing which things. Reading the paper sends nothing anywhere: fonts are served from this machine, there is no analytics script, and a cold load makes zero requests to any outside host; the browser-based `npm run smoke` check enforces this. That only covers the reader. Working the desk is different: pages you watch and documents you pull are fetched from the sites that host them; Scan and Dark Desk model calls go to the configured provider; Story calls go to the effective provider stored for that run (which may be Codex, Claude, Ollama or a configured gateway); and searches (the research pass, PULL, and every Dark Desk hop) go to a third-party search chain, tried in order: Exa's hosted endpoint (`https://mcp.exa.ai/mcp`), then DuckDuckGo, Bing, Brave and Wikipedia. None needs an API key, and there is no setting to keep a search on this machine; the chain runs unconditionally (`src/lib/news/search-web.ts`). That means a name, an LLC, or a contract number you type into Dark Desk is seen by whichever provider answers it. Search by meaning runs inside this server process and stores vectors only.
 
-**What are the Dark Desk dials?**
-_Dig_ is how far it chases: hops, searches, whether it leaves the watch list. _Nerve_ is how speculative it may be: how sure it has to be before it writes a signal down, and whether it may propose a theory or only ask a question. Three floors never move at any setting: no invented claims of paid influence, everything is labelled, and every theory carries what would kill it.
+**What are the Dark Desk settings?**
+**Settings → How hard to dig** sets the **Digging model**, the **Thinking effort**, and a default depth of **Quick** (10 records · 20 minutes), **Standard** (30 records · 2 hours) or **Deep** (100 records · 8 hours) that each new file opens on. Three floors never move at any setting: no invented claims of paid influence, everything is labelled, and every theory carries what would kill it.
 
 **Can two people edit?**
 The first signed-in user is owner. Under **Server → Invite an editor**, the owner enters an email and copies a one-time link. It expires in seven days, works only for that address, and creates an editor seat without sharing the owner login. See [docs/setup.md](docs/setup.md#a-second-editor).

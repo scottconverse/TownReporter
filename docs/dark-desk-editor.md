@@ -40,6 +40,7 @@ If any answer needs database language, the screen is not done.
 - **Do not send an editor to the public `/evidence/…` pages** for unpublished captures. Those pages show only records cited in a printed story.
 - **Warnings warn.** Starting, continuing, retrying, sending to the queue and checking Reddit open **Before you continue** with one “anyway” button when the paper is not set up, a round is running on another model, or an hourly cap is passed. The one hard stop is the Reddit check’s limit of six an hour.
 - **Undo exists** for **Set aside**, **Close: no finding** and **Send to the queue**, for about ten seconds.
+- **A signal can be opened or dismissed.** Each **Signals to review** row carries **Open the file**, which fills the file's question, and a quiet **Dismiss** with a ten-second **Undo**. Dismissing deletes nothing: a lead's status and draft are untouched.
 - **Appearance follows the desk.** Dark Desk obeys the same **Dark / Light** and **Aa Large** choices as every other desk screen.
 
 ## Language
