@@ -2,7 +2,7 @@
 
 Repository documentation version: **0.8.6**
 
-Release baseline: **0.8.6**, released 2026-12-05 (tag `v0.8.6`). The live paper runs 0.8.4, deployed 2026-12-04 at about 9:48 PM Mountain; 0.8.5 was released but not deployed, and 0.8.6 replaces it and is planned for deployment on 2026-12-05. The two code changes after 0.8.5 are PR #459 and PR #460: no desk screen loads every full lead any more, and five faults from the Dec 5 walk are fixed. The 0.8.6 release adds the version number and its documents on top of those changes. There is no migration. The release assets are `TownReporter-0.8.6-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
+Release baseline: **0.8.6**, released 2026-12-05 (tag `v0.8.6`). The live paper runs 0.8.6, deployed 2026-12-05 at about 7:27 PM Mountain. 0.8.5 was released but never deployed; 0.8.6 replaced it. The two code changes after 0.8.5 are PR #459 and PR #460: no desk screen loads every full lead any more, and five faults from the Dec 5 walk are fixed. The 0.8.6 release adds the version number and its documents on top of those changes. There is no migration. The release assets are `TownReporter-0.8.6-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
 
 **New installations:** use the [Windows installation guide](docs/windows-install.md), not the machine-specific scripts described below.
 
