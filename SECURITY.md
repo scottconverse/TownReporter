@@ -9,8 +9,8 @@ usual for this project.
 
 | Version | Supported |
 |---|---|
-| 0.6.x | Yes — fixes land on the current release |
-| < 0.6 | No. Upgrade before reporting, in case the issue is already closed. |
+| 0.8.x | Yes — fixes land on the current release |
+| < 0.8 | No. Upgrade before reporting, in case the issue is already closed. |
 
 There is one active release line, maintained by one person.
 
