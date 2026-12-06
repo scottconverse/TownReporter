@@ -245,11 +245,17 @@ test("an Undo of a kill leaves the lead as it was before the kill; a Bring back 
     // Lead 2: new, killed with a reason, then brought back from the Killed pile.
     assert.equal((await setLeadStatusForEditor(sql, 7, { id: 2, status: "killed", killReason: "Duplicate of Council" })).ok, true);
     const [killedAt] = await sql<{ killed_at: string }>`select killed_at::text from leads where id = 2`;
+    assert.notEqual(killedAt.killed_at, null);
     assert.deepEqual(await restoreKilledLeadForEditor(sql, 7, { id: 2, keepRecord: true }), { ok: true, status: "new" });
     const [kept] = await sql<{ status: string; killed_at: string | null; kill_reason: string | null }>`
       select status, killed_at::text, kill_reason from leads where id = 2
     `;
-    assert.deepEqual(kept, { status: "new", killed_at: killedAt.killed_at, kill_reason: "Duplicate of Council" });
+    /*
+      Dec 5 2026 walk: lead 1816 came back to New with killed_at still set. A
+      restored lead is not killed, so the timestamp goes; the reason stays, as
+      the Bring back record.
+    */
+    assert.deepEqual(kept, { status: "new", killed_at: null, kill_reason: "Duplicate of Council" });
     await db.close();
   } catch (error) {
     await db.close();

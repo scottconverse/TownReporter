@@ -75,6 +75,7 @@ import {
   workingLeads,
   workingQueueEmptyCopy,
   worthItemOnDesk,
+  signalsToReviewCount,
   worthTitle,
   recordKindFromUrl,
   excerptForEditor,
@@ -631,6 +632,21 @@ describe("Worth a Look presentation", () => {
       worthItemOnDesk({ id: "claimed", title: "Anything" }, [], ["claimed"]),
       true,
     );
+  });
+
+  it("counts Signals to review the same way the Dark Desk screen does", () => {
+    /*
+      Dec 5 2026 walk: the nav badge said "Dark Desk 0" (it counted open
+      files) while the card and /desk/dark both said "Signals to review 5".
+      The badge now prints this count over the same worth-a-look rows.
+    */
+    const items = [
+      { id: "anomaly:1", title: "Water quality report overdue" },
+      { id: "anomaly:2", title: "Transportation Extension document" },
+      { id: "anomaly:3", title: "Budget office removed" },
+    ];
+    assert.equal(signalsToReviewCount(items, [{ title: "Transportation Extension document" }]), 2);
+    assert.equal(signalsToReviewCount(items, []), 3);
   });
 
   it("labels a captured PDF as a document an editor can read", () => {

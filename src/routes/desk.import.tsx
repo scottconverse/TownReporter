@@ -5,7 +5,7 @@ import { DeskShell, InkButton, SecHead } from "@/components/desk-chrome";
 import { announceToDesk, areaClass, inputClass } from "@/components/desk-chrome-utils";
 import { ModelPicker } from "@/components/model-picker";
 import { useEditorSections } from "@/lib/use-sections";
-import { importFinishedStories, listLeads, listPublishedDesk, structureImportStories } from "@/lib/news/desk";
+import { importFinishedStories, listLeadBatchPool, listPublishedDesk, structureImportStories } from "@/lib/news/desk";
 import {
   IMPORT_DISCLOSURES,
   IMPORT_LIMITS,
@@ -66,7 +66,12 @@ export const Route = createFileRoute("/desk/import")({
 function ImportPage() {
   const qc = useQueryClient();
   const { sections } = useEditorSections();
-  const leads = useQuery({ queryKey: ["leads"], queryFn: () => listLeads() });
+  /*
+    The duplicate check reads only `id` and `headline`, so it shares the Queue's
+    batch pool (`["leads", "batch-pool"]`, the same six fields, the same
+    order): the Queue's copy answers this screen too when both are open.
+  */
+  const leads = useQuery({ queryKey: ["leads", "batch-pool"], queryFn: () => listLeadBatchPool() });
   const published = useQuery({ queryKey: ["published-desk"], queryFn: () => listPublishedDesk() });
 
   const [text, setText] = useState("");
@@ -115,7 +120,9 @@ function ImportPage() {
     const map = new Map<string, DuplicateWarning>();
     for (const card of cards) {
       const warning = findDuplicate(card, {
-        leads: leads.data ?? [],
+        // A DOM fixture may answer every `["leads"]` key with the same value;
+        // only a list of leads is one.
+        leads: Array.isArray(leads.data) ? leads.data : [],
         published: published.data ?? [],
       });
       if (warning) map.set(card.key, warning);

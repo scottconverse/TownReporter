@@ -33,7 +33,7 @@ import { KillDialog } from "@/components/dialogs/KillDialog";
 import { EditLeadDialog } from "@/components/dialogs/EditLeadDialog";
 import { AddFollowUpButton } from "@/components/add-follow-up-button";
 import { ListSkeleton, Notice, ScreenError } from "@/components/states";
-import { deleteLead, listLeads, listPublishedDesk, listQueuePage, listScans, restoreKilledLead, setLeadStatus } from "@/lib/news/desk";
+import { deleteLead, listLeadBatchPool, listPublishedDesk, listQueuePage, listScans, restoreKilledLead, setLeadStatus } from "@/lib/news/desk";
 import { draftLead, fileLead, runScan } from "@/components/scoped-actions";
 import { restoreTrashItem } from "@/lib/news/trash";
 import {
@@ -1197,17 +1197,26 @@ function QueuePage() {
     needs every lead: `suggestFocusLeads` balances a suggested set across the
     whole queue, and a window of 25 would balance it across whichever 25 rows
     sorted first. Kept lazy -- fetched only while the dialog is open -- so the
-    screen never reads the full list to draw a table it is not showing. It is
-    the same reader the screen used before the window (`listLeads`), so the
-    suggestion it produces is unchanged.
+    screen never reads the full list to draw a table it is not showing. The
+    reader is `listLeadBatchPool`: every lead, but only the six fields this
+    dialog uses, because the full rows of a 2000-lead desk exceeded the
+    server function's output limit on 0.8.4. The suggestion is unchanged --
+    suggestFocusLeads ranks on those same six fields.
   */
   const batchPool = useQuery({
     queryKey: ["leads", "batch-pool"],
-    queryFn: () => listLeads(),
+    queryFn: () => listLeadBatchPool(),
     enabled: panel === "batch",
   });
   const batchEligible = batchPool.data ?? [];
   const batchPoolPending = panel === "batch" && batchPool.isPending;
+  /*
+    A pool that could not be read says nothing about the leads: keep the
+    editor's selection whole and let Start send it (the server checks each
+    lead again). "Not on the desk any more" is only a claim a loaded pool can
+    support.
+  */
+  const batchPoolFailed = panel === "batch" && batchPool.isError;
   /*
     The list the batch dialog is about to queue: the bulk bar's selection,
     held still while the dialog is open so that adding suggested focus to it
@@ -1215,9 +1224,9 @@ function QueuePage() {
     lead still on this desk. Saved lifecycle state is warned about by the
     server and does not remove an editor's selection.
   */
-  const selectedBatchLeads = batchLeadIds.filter((leadId) =>
-    batchEligible.some((lead) => lead.id === leadId),
-  );
+  const selectedBatchLeads = batchPoolFailed
+    ? batchLeadIds
+    : batchLeadIds.filter((leadId) => batchEligible.some((lead) => lead.id === leadId));
   /*
     The same selection as rows, so the dialog can name what it is about to
     queue instead of only counting it: "3 of 5 selected" tells an editor how
@@ -2501,6 +2510,18 @@ function QueuePage() {
           */}
           {batchPoolPending ? (
             <p className="meta" role="status">Loading the leads you selected…</p>
+          ) : batchPoolFailed ? (
+            /*
+              The pool failed, so this dialog cannot name the leads or tell
+              which are still on the desk. It must not claim the selection is
+              gone: Start sends exactly the ids the editor ticked and the
+              server checks them.
+            */
+            <Notice kind="err">
+              Could not load the desk's leads, so this list cannot name them. Your {batchLeadIds.length}{" "}
+              {batchLeadIds.length === 1 ? "lead is" : "leads are"} still selected and Start will queue{" "}
+              {batchLeadIds.length === 1 ? "it" : "them"}; the server checks each one.
+            </Notice>
           ) : batchLeadIds.length > selectedBatchLeads.length ? (
             <p className="meta" role="status">
               {batchLeadIds.length - selectedBatchLeads.length} of the {batchLeadIds.length} leads you

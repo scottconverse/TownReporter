@@ -7,8 +7,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { signOut } from "@/lib/auth/client";
 import { leaveEditor } from "@/lib/news/claim";
-import { listInvestigations } from "@/lib/news/dark";
-import { chipLabel, createEditorCopy, editorTitle, pileForStatus, sentenceCase } from "@/lib/news/desk-copy";
+import { listInvestigations, listWorthALook } from "@/lib/news/dark";
+import { chipLabel, createEditorCopy, editorTitle, sentenceCase, signalsToReviewCount } from "@/lib/news/desk-copy";
 import { isAgentKind, matchesFollowUpFilter } from "@/lib/news/follow-up-copy";
 import { deskShellClassName } from "@/components/desk-chrome-utils";
 import { DESK_NAV, SEARCH_PAGES, navItemIsActive } from "@/lib/desk-nav";
@@ -30,7 +30,7 @@ import { jobHeadline, navRunningRows, useJobsDrawnOnPage } from "@/components/de
 import { DeskJobCard } from "@/components/JobCard";
 import { useDeskJobs } from "@/components/job-card-state";
 import { NAV_COUNT_POLL_MS, queueCountRefetchMs } from "@/lib/desk/queue-count-refresh";
-import { listFollowUps, listLeads, countDraftsDesk, countQueueLeads } from "@/lib/news/desk";
+import { listFollowUps, listLeadSearchRows, countDraftsDesk, countQueueLeads } from "@/lib/news/desk";
 import { listEditorials } from "@/lib/news/opinion";
 import type { JobProgressView } from "@/lib/news/job-progress";
 import { runningHeadLabel } from "@/lib/news/running-head-label";
@@ -292,7 +292,8 @@ export function DeskShell({
     a brief, a PDF read, a transcription or a routine edition, and the report's
     live walk found the box absent on all fourteen routes.
 
-    `["leads"]` is the key every desk page already uses for `listLeads()`.
+    `["leads"]` is the prefix every desk page's own lead reader is cached
+    under, so a write that invalidates the lead lists refreshes this nav too.
 
     CY item 6 adds three more keys to that list, and this comment used to claim
     otherwise ("nothing new is fetched that a desk screen was not already
@@ -359,6 +360,17 @@ export function DeskShell({
     queryKey: ["investigations"],
     queryFn: () => listInvestigations(),
   });
+  /*
+    The "Signals to review" pile, read from the SAME query key Today and
+    /desk/dark use, so on those two screens the badge costs no request the
+    page is not already making. The badge used to count investigations
+    ("Open files"), which is a
+    different pile under the same name: the walk of Dec 5 2026 read "Dark Desk
+    0" in the nav while the card beside it and /desk/dark both said "Signals to
+    review 5". A nav badge is the number its screen is about; the Dark Desk's
+    own screen leads with the signals pile.
+  */
+  const worth = useQuery({ queryKey: ["worth-a-look"], queryFn: () => listWorthALook() });
   const running = (jobs.data ?? []).filter(
     (j) => j.status === "running" || j.status === "queued",
   );
@@ -375,9 +387,11 @@ export function DeskShell({
                  `matchesFollowUpFilter(row,"active")` (desk.follow-ups.tsx:95
                  -101). The drawing's own nav says 5 and its Today rail says
                  "5 active" of the same set.
-      Dark Desk  the investigations pile /desk/dark counts under the same name
-                 ("Open files"), i.e. `pileForStatus(r.status) === "desk"`
-                 (desk-copy.ts:412).
+      Dark Desk  the "Signals to review" count /desk/dark prints at the head
+                 of its first pile, and Today's Dark Desk card prints in the
+                 same words: the worth-a-look cards not already on a file
+                 (`worthItemOnDesk`). "Open files" is a separate pile on that
+                 page and is not this number.
 
     Every entry is `undefined` until its query has data, which is what keeps a
     slow screen from printing a confident 0.
@@ -393,8 +407,13 @@ export function DeskShell({
           (row) => isAgentKind(row.agent_kind) && matchesFollowUpFilter(row, "active"),
         ).length
       : undefined,
-    "Dark Desk": investigations.data
-      ? investigations.data.filter((r) => pileForStatus(r.status) === "desk").length
+    /*
+      The Dark Desk screen's own lead number: "Signals to review", which is
+      the worth-a-look cards not already attached to a file -- exactly the
+      `inbox` Today's Dark Desk panel and /desk/dark count.
+    */
+    "Dark Desk": investigations.data && worth.data
+      ? signalsToReviewCount(worth.data, investigations.data)
       : undefined,
   };
   useEffect(() => {
@@ -800,7 +819,17 @@ function DeskSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const [term, setTerm] = useState("");
-  const leads = useQuery({ queryKey: ["leads"], queryFn: () => listLeads(), enabled: open });
+  /*
+    Only what the palette prints and matches on -- `listLeadSearchRows` -- not
+    every column of every lead. It is its own key under `["leads"]`, so a write
+    that invalidates the lead lists refreshes it too, without handing these
+    rows to a screen that reads full rows.
+  */
+  const leads = useQuery({
+    queryKey: ["leads", "desk-search"],
+    queryFn: () => listLeadSearchRows(),
+    enabled: open,
+  });
   const editorials = useQuery({
     queryKey: ["editorials"],
     queryFn: () => listEditorials(),
@@ -814,7 +843,7 @@ function DeskSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   }, [open]);
   const query = term.trim().toLocaleLowerCase();
   const pages = SEARCH_PAGES.filter((l) => l.label.toLocaleLowerCase().includes(query));
-  const matches = (leads.data ?? [])
+  const matches = (Array.isArray(leads.data) ? leads.data : [])
     .filter((l) =>
       `${l.story_headline ?? ""} ${l.headline} ${l.why} ${l.topic}`
         .toLocaleLowerCase()

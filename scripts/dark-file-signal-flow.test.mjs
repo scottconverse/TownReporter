@@ -44,3 +44,41 @@ test("a signal opens the file dialog with its own question and tip, ready to ope
     container.remove();
   }
 });
+
+test("the Dark Desk draws a real 'Open the file' control on every signal", async () => {
+  /*
+    Dec 5 2026 walk: PR 452's notes promise "Open the file" opens a file with
+    its question filled, but no control by that name existed -- the button was
+    only the dialog's primary, reachable by pressing the card's body. It is an
+    explicit button now, and it does what the notes say.
+  */
+  globalThis.__darkFlow.fixtures.investigations = [];
+  globalThis.__darkFlow.fixtures["worth-a-look"] = [{
+    id: "signal:open",
+    kind: "notice",
+    title: "A notice may be missing",
+    happened: "The latest listing could not be found.",
+    why: "The page may have changed.",
+    evidence: "A saved listing link returned no result.",
+    source_url: "https://example.test/notices",
+    question: "Was a notice removed?",
+    seed: "Check the saved notice page for a listing.",
+    priority: 1,
+  }];
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await React.act(async () => root.render(h(Route.component)));
+  try {
+    const control = [...container.querySelectorAll("button")]
+      .find((button) => button.textContent?.trim() === "Open the file");
+    assert.ok(control, "a control named 'Open the file' should exist on the signal");
+    await React.act(async () => control.dispatchEvent(new window.Event("click", { bubbles: true })));
+    const dialog = container.querySelector('[role="dialog"]');
+    assert.ok(dialog, "Open the file should open the file's dialog");
+    assert.equal(dialog.dataset.question, "Was a notice removed?");
+  } finally {
+    await React.act(async () => root.unmount());
+    container.remove();
+  }
+});
