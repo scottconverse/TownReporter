@@ -131,6 +131,7 @@ import { ProviderSignInButton } from "@/components/provider-signin-button";
 import { looksLikeProviderAuthFailure } from "@/lib/news/preflight";
 import { wireScanLine } from "@/lib/news/scan-wire-line";
 import { deskGreeting } from "@/lib/news/desk-greeting";
+import { decodeHtmlEntities } from "@/lib/news/html-entities";
 
 export const Route = createFileRoute("/desk/")({ component: DeskHome });
 
@@ -2645,8 +2646,8 @@ function DeskHome() {
               <div className="wire-sources">
                 {wireRows.map(({ s, tone, label, note }) => (
                   <div className="wire-source" key={s.id}>
-                    <span className="wire-source-name" title={s.title}>
-                      {s.title}
+                    <span className="wire-source-name" title={decodeHtmlEntities(s.title)}>
+                      {decodeHtmlEntities(s.title)}
                     </span>
                     <span className={"wire-chip " + tone}>{label}</span>
                     <p className="wire-source-note">{note}</p>
