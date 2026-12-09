@@ -4,6 +4,10 @@ Current software version: **0.8.6** (released 2026-12-05). Publication state is 
 
 ## Unreleased
 
+### Desk
+
+- **The morning scan survives a Claude Code update and walks the whole model list.** Claude Code's own updater replaced the npm program with a native install on Dec 7, 2026, and the running paper kept handing the deleted path to every scan call: Dec 8 and Dec 9 filed 0 leads while Codex was signed in the whole time. A memoized program path is now re-checked before use, and a spawn that finds the program gone forgets it and looks again. A DeepSeek call whose program is missing finishes on the Ollama HTTP road instead of failing, while a working Claude program still runs DeepSeek inside it. A scan now walks down its list — DeepSeek, Local model, Codex Sol 6.1 (balanced), Claude Sonnet for Automatic; the editor's saved fallbacks then Codex Sol and Claude Sonnet for a hand pick — until a model answers, records each switch, and a preflight checks the transport the call will really use. "Claude Code CLI not found" is reported as unavailable, not as a lapsed sign-in.
+
 ## 0.8.6 — 2026-12-05
 
 This release covers 2 changes after 0.8.5 (#459 and #460): 2 code changes. The release guide is [docs/releases/0.8.6.md](docs/releases/0.8.6.md). The number after a change is the pull request that made it.

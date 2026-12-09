@@ -164,6 +164,35 @@ it("D153 CLI errors return to failover without any direct HTTP fallback", async 
   } finally { globalThis.fetch = originalFetch; }
 });
 
+it("runs DeepSeek on the Ollama HTTP road when the Claude program disappeared", async () => {
+  /*
+    Dec 7 2026: a Claude Code update replaced the npm binary; the running server
+    kept spawning the deleted path and all 39 scan batches died with "Claude
+    Code CLI not found" while Ollama answered 200 the whole time. A missing
+    program is not a model failure -- the same request must go over HTTP.
+  */
+  const upstream = await endpoint((req, res) => {
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+      model,
+      choices: [{ message: { role: "assistant", content: '{"leads":[]}' }, finish_reason: "stop" }],
+    }));
+  });
+  try {
+    const missing = "Claude Code CLI not found. Install it (npm i -g @anthropic-ai/claude-code) and sign in with `claude`, set CLAUDE_CLI_PATH to its binary, or set ANTHROPIC_API_KEY instead.";
+    const result = await grokChat("S", "U", 10, {
+      choice: "local-model",
+      localModel: { id: model, baseUrl: upstream.baseUrl + "/v1" },
+      timeoutMs: 5000,
+    }, {
+      findClaudeCli: async () => "/definitely/missing/claude.exe",
+      claudeCode: async () => ({ ok: false, error: missing }),
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.text, '{"leads":[]}');
+    assert.equal(result.meta?.provider, "openai-compatible");
+  } finally { await upstream.close(); }
+});
+
 it("D153 ordinary Claude retains its environment and effort without DeepSeek overrides", async () => {
   await withEnv({ CLAUDE_CLI_PATH: fake, ANTHROPIC_AUTH_TOKEN: "fixture-operator-login", FAKE_D153_EXPECTED_TOKEN: "fixture-operator-login", FAKE_D153_RELAY: "0" }, async () => {
     const result = await claudeCodeChat({ system: "S", user: "U", model: "claude-sonnet-4-5", reasoningEffort: "medium", timeoutMs: 5000 });

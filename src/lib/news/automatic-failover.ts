@@ -101,7 +101,7 @@ export function looksLikeProviderQuota(detail: string | null | undefined): boole
 export function looksLikeProviderUnavailable(detail: string | null | undefined): boolean {
   return (
     Boolean(detail) &&
-    /\bunavailable\b|unreachable|connection refused|failed to connect|failed to fetch|network error|cli not found|Gemini program was not found|Gemini program could not start|connection is disabled|connection is (?:disabled, )?deleted|has no model|(?:api|http|status|error)[^\r\n]{0,20}\b5\d\d\b|\(5\d\d\)|service unavailable|model unloaded by (?:user|api)|model (?:was |has been )unloaded|no models? (?:is |are )?loaded|model is not loaded/i.test(
+    /\bunavailable\b|unreachable|connection refused|failed to connect|failed to fetch|network error|cli not found|Gemini program was not found|Gemini program could not start|program (?:was )?not found|could not (?:be )?start|not recognized as an internal or external command|enoent|connection is disabled|connection is (?:disabled, )?deleted|has no model|(?:api|http|status|error)[^\r\n]{0,20}\b5\d\d\b|\(5\d\d\)|service unavailable|model unloaded by (?:user|api)|model (?:was |has been )unloaded|no models? (?:is |are )?loaded|model is not loaded/i.test(
       detail!,
     )
   );

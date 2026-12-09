@@ -232,8 +232,8 @@ describe("runScanChatWithFailover", () => {
     assert.equal(result.ok, false);
     assert.deepEqual(
       grokCalls,
-      ["claude-frontier", "deepseek-flash"],
-      "a hand-picked model not on the ladder falls to its first rung",
+      ["claude-frontier", "codex-balanced", "claude-sonnet"],
+      "a hand-picked model not on the ladder walks the hand-pick ladder, not Automatic's rungs",
     );
     assert.equal(probeCalled, true);
   });
@@ -317,7 +317,8 @@ describe("runScanChatWithFailover", () => {
    * Unit Y item 3, second half of the hop: a stutter is about the model, not
    * about the position in the ladder, so the rung a mid-run failover lands on
    * gets the same one second ask the first rung got before its reply is called
-   * unreadable. There is no further rung to fall to here.
+   * unreadable. The walk then continues down the list rather than stopping on
+   * the rung it happened to land on.
    */
   it("retries the rung a mid-run failover lands on once before calling its reply unreadable", async () => {
     const grokCalls: unknown[] = [];
@@ -348,8 +349,16 @@ describe("runScanChatWithFailover", () => {
     assert.equal(result.error, "Qwen 3.6 35B sent a reply the desk could not read (unreadable JSON).");
     assert.deepEqual(
       grokCalls,
-      ["deepseek-flash", "qwen-local", "qwen-local"],
-      "the hopped-to rung is asked twice, exactly like the first rung",
+      [
+        "deepseek-flash",
+        "qwen-local",
+        "qwen-local",
+        "codex-balanced",
+        "codex-balanced",
+        "claude-sonnet",
+        "claude-sonnet",
+      ],
+      "each rung is asked twice, and a stutter on one moves the walk to the next",
     );
   });
 

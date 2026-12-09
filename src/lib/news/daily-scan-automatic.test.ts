@@ -10,8 +10,9 @@
  *   1. an Automatic policy resolves to the first rung, DeepSeek v4.1 Flash 1017;
  *   2. a rung that has to be loaded and is not is SKIPPED, with the reason
  *      recorded, and the ladder moves on to the next ready rung;
- *   3. a run already pinned to a rung still fails over mid-run, one hop, with
- *      the same reason phrase and switch note a story gets;
+ *   3. a run already pinned to a rung fails over mid-run, walking down the
+ *      list until a model answers, with the same reason phrase and switch
+ *      note a story gets;
  *   4. a policy with no runtime reads as Automatic, the scan policy schema
  *      accepts "auto", and a hand pick keeps today's behaviour (the
  *      Automatic rungs are still not reachable by a stored hand pick).
@@ -343,6 +344,107 @@ describe("daily scan on Automatic", () => {
         }
       },
     );
+  });
+
+  it("does not pass the DeepSeek preflight on a missing Claude program", async () => {
+    /*
+      Dec 8 2026: the preflight asked the Ollama endpoint, got 200, and let the
+      run start on deepseek-flash -- whose call actually runs inside the Claude
+      CLI, whose binary had been deleted the day before. The preflight must
+      check the transport the call will really use.
+    */
+    const { resetClaudeCliCache } = await import("./ai-claude-code.server.ts");
+    await withEnvAsync(
+      {
+        CLAUDE_CLI_PATH: "C:\\definitely\\missing\\claude.exe",
+        TOWNREPORTER_DEEPSEEK_BASE_URL: "http://127.0.0.1:11434/v1",
+      },
+      async () => {
+        resetClaudeCliCache();
+        try {
+          const probe = await probeProvider("deepseek-flash", 1, undefined, "forced");
+          assert.equal(probe.ok, false);
+          assert.match(String(probe.error), /Claude Code CLI not found/i);
+        } finally {
+          resetClaudeCliCache();
+        }
+      },
+    );
+  });
+
+  it("Dec 8: a Local model whose Claude program is gone resolves to Codex Sol and is called unavailable", async () => {
+    const missing =
+      "Claude Code CLI not found. Install it (npm i -g @anthropic-ai/claude-code) and sign in with `claude`, set CLAUDE_CLI_PATH to its binary, or set ANTHROPIC_API_KEY instead.";
+    const calls: string[] = [];
+    const fakeValidate = async (_newsroomId: number, runtime: string) => {
+      calls.push(runtime);
+      if (runtime === "codex-balanced") {
+        return {
+          runtime: "codex-balanced",
+          modelChoice: "codex-balanced",
+          transport: "codex" as const,
+          model: "gpt-5.2-codex",
+        };
+      }
+      throw new Error(missing);
+    };
+    const receipt = await validateDailyRuntime(1, "local-model", null, fakeValidate as never);
+    assert.equal(receipt.requestedRuntime, "local-model");
+    assert.equal(receipt.resolvedRuntime, "codex-balanced");
+    // The missing program is "unavailable", never "sign-in lapsed".
+    assert.match(String(receipt.switchReason), /Local model was unavailable/i);
+    assert.doesNotMatch(String(receipt.switchReason), /sign-in|signed out|log ?in/i);
+    // Automatic's internal rungs are never a hand pick's destination.
+    assert.equal(calls.includes("deepseek-flash"), false);
+  });
+
+  it("Dec 8: a run whose first models lose the Claude program walks down to Codex Sol and files leads", async () => {
+    /*
+      A single hop was the bug: the run moved to the next rung, that rung failed
+      on the same missing program, and the batch stopped with Codex -- signed in
+      the whole time -- never tried. Every model in the list that fails
+      technically moves the unfinished read on.
+    */
+    resetLocalCatalogCacheForTests();
+    const missing =
+      "Claude Code CLI not found. Install it (npm i -g @anthropic-ai/claude-code) and sign in with `claude`, set CLAUDE_CLI_PATH to its binary, or set ANTHROPIC_API_KEY instead.";
+    await withEnvAsync({ ...BARE }, async () => {
+      const calls: string[] = [];
+      const switched: string[] = [];
+      const reply = await runScanChatWithFailover({
+        job: { id: 9, model_choice: "deepseek-flash", model_choice_source: "scheduled" },
+        newsroomId: 1,
+        system: "You are the desk.",
+        user: "Read the sources.",
+        maxTokens: 100,
+        timeoutMs: () => 1000,
+        grokChat: (async (
+          _system: string,
+          _user: string,
+          _maxTokens: number,
+          options: { choice?: string } | undefined,
+        ) => {
+          calls.push(String(options?.choice));
+          return options?.choice === "codex-balanced"
+            ? { ok: true, text: '{"leads":[]}' }
+            : { ok: false, error: missing };
+        }) as never,
+        probe: (async (choice: string) =>
+          choice === "claude-sonnet"
+            ? { ok: false, error: "Claude Code CLI not found." }
+            : { ok: true, label: choice }) as never,
+        setModelChoice: async () => {},
+        setStage: async () => {},
+        onSwitch: async (receipt) => { switched.push(receipt.switchReason); },
+      });
+      assert.equal(reply.ok, true);
+      assert.equal(reply.text, '{"leads":[]}');
+      // deepseek -> Local model -> Codex Sol, three models tried, leads filed.
+      assert.deepEqual(calls, ["deepseek-flash", "qwen-local", "codex-balanced"]);
+      assert.equal(switched.length, 2);
+      assert.match(switched[0], /was unavailable/i);
+    });
+    resetLocalCatalogCacheForTests();
   });
 
   it("reads a policy with no runtime as Automatic, and leaves a hand pick alone", async () => {

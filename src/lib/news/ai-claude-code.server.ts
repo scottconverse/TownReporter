@@ -243,11 +243,26 @@ let resolvedBin: string | undefined;
  * First candidate that exists on disk, or null. A found path is memoized; a miss
  * is not, so a CLI installed after the first look (or a boot-time look made
  * before the profile was readable) is found on the next call, not at restart.
+ *
+ * A memoized path is only returned while it still EXISTS. Claude Code's own
+ * updater replaced the npm copy under scoop with a native install on Dec 7
+ * 2026, and the long-running app kept handing the deleted path to every spawn
+ * until it was restarted -- the Models page showed "Not signed in" next to a
+ * program that was gone. Re-checking one path costs a stat per call and makes
+ * a moved program heal on the next call instead of at the next restart.
  */
 export async function findClaudeCli(): Promise<string | null> {
-  if (resolvedBin !== undefined) return resolvedBin;
-  await npmGlobalPrefix();
   const { access } = await import("node:fs/promises");
+  if (resolvedBin !== undefined) {
+    try {
+      await access(resolvedBin);
+      return resolvedBin;
+    } catch {
+      // The program moved or was removed: forget the path and search again.
+      resolvedBin = undefined;
+    }
+  }
+  await npmGlobalPrefix();
   /*
     An explicit CLAUDE_CLI_PATH is the whole answer: it wins, and a miss there
     does not fall through to a copy the operator did not name (today's rule).
@@ -276,10 +291,44 @@ export function resetClaudeCliCache() {
   resolvedBin = undefined;
 }
 
+/**
+ * The program itself is gone or will not start -- not a model, auth or quota
+ * failure. Callers use this to forget a stale path and (for DeepSeek) to take
+ * the HTTP road rather than report a failure nobody can act on.
+ */
+const CLI_UNAVAILABLE_RE =
+  /cli not found|enoent|not recognized as an internal or external command|cannot find the file|program (?:was )?not found|could not (?:be )?start|failed to start/i;
+
+export function isClaudeCliUnavailable(detail: string | null | undefined): boolean {
+  if (!detail) return false;
+  return detail === CLAUDE_CLI_MISSING || CLI_UNAVAILABLE_RE.test(detail);
+}
+
+/**
+ * Run a CLI-backed operation once more when it failed because the program is
+ * missing. `findClaudeCli()` now notices a deleted memo on its own, so the
+ * second pass searches again and picks up a program that moved between the
+ * first look and the spawn. One retry, never a loop.
+ */
+async function retryClaudeCliOnce<T extends { ok: boolean; error?: unknown }>(
+  run: () => Promise<T>,
+): Promise<T> {
+  const first = await run();
+  if (first.ok || !isClaudeCliUnavailable(String(first.error ?? ""))) return first;
+  resetClaudeCliCache();
+  return run();
+}
+
 export const CLAUDE_CLI_MISSING =
   "Claude Code CLI not found. Install it (npm i -g @anthropic-ai/claude-code) and sign in with `claude`, set CLAUDE_CLI_PATH to its binary, or set ANTHROPIC_API_KEY instead.";
 
-export async function probeClaudeCode(label = "Claude"): Promise<
+export function probeClaudeCode(
+  label = "Claude",
+): Promise<{ ok: true; label: string } | { ok: false; error: string }> {
+  return retryClaudeCliOnce(() => runProbeClaudeCode(label));
+}
+
+async function runProbeClaudeCode(label = "Claude"): Promise<
   { ok: true; label: string } | { ok: false; error: string }
 > {
   const bin = await findClaudeCli();
@@ -453,7 +502,7 @@ function applyDeepSeekRelayEnv(
  * One prompt, one answer. The user text goes over stdin, never argv: the desk
  * sends packs up to ~28k characters and Windows caps a command line at ~32k.
  */
-export async function claudeCodeChat(opts: {
+async function runClaudeCodeChat(opts: {
   /** DeepSeek uses the same full-tool CLI with a per-call relay and credentials. */
   deepSeek?: {
     baseUrl: string;
@@ -738,6 +787,17 @@ export async function claudeCodeChat(opts: {
   });
 }
 
+/**
+ * One prompt, one answer. See `runClaudeCodeChat`; a missing program is retried
+ * once after the memoized path is forgotten (a Claude Code update can replace
+ * the binary while the server keeps running).
+ */
+export function claudeCodeChat(
+  opts: Parameters<typeof runClaudeCodeChat>[0],
+): Promise<ClaudeCodeResult> {
+  return retryClaudeCliOnce(() => runClaudeCodeChat(opts));
+}
+
 /* ------------------------------------------------------------------ *
  * Agent runs: one prompt, a working folder, and whatever the agent does next.
  * ------------------------------------------------------------------ */
@@ -918,7 +978,7 @@ function oneLine(text: string, maxChars: number): string {
  * killed: an agent that is left running would keep spending with nobody
  * reading its answer.
  */
-export async function claudeCodeAgentRun(opts: {
+async function runClaudeCodeAgentRun(opts: {
   /** The folder the agent works in. It is created by the caller, not here. */
   workDir: string;
   /** The whole assignment, sent on stdin. */
@@ -1108,8 +1168,14 @@ export async function claudeCodeAgentRun(opts: {
   });
 }
 
+export function claudeCodeAgentRun(
+  opts: Parameters<typeof runClaudeCodeAgentRun>[0],
+): ReturnType<typeof runClaudeCodeAgentRun> {
+  return retryClaudeCliOnce(() => runClaudeCodeAgentRun(opts));
+}
+
 /** OCR input transport, with the same full tools as ordinary chat. */
-export async function claudeCodeReadChat(opts: {
+async function runClaudeCodeReadChat(opts: {
   /** Instructions plus the exact file path to read, in one user message. */
   prompt: string;
   filePath: string;
@@ -1186,6 +1252,12 @@ export async function claudeCodeReadChat(opts: {
     });
     child.stdin?.end(userMessage);
   });
+}
+
+export function claudeCodeReadChat(
+  opts: Parameters<typeof runClaudeCodeReadChat>[0],
+): Promise<ClaudeCodeResult> {
+  return retryClaudeCliOnce(() => runClaudeCodeReadChat(opts));
 }
 
 /** Pull the answer out of `--output-format json`. Exported for tests. */

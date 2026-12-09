@@ -10,8 +10,10 @@
  * reason about in isolation.
  */
 import type { EffectiveProviderChoice, ProviderProbe, LocalModelOverride, grokChat } from "./ai.ts";
-import { providerBudget, readableReplyOrRetry } from "./ai.ts";
+import { AUTOMATIC_LADDER, providerBudget, readableReplyOrRetry } from "./ai.ts";
 import {
+  FORCED_FAILOVER_LADDER,
+  isAutomaticRungId,
   modelEffort as validatedModelEffort,
   type ModelEffort,
   type ProviderOverrides,
@@ -116,13 +118,29 @@ export type RunScanChatWithFailoverInput = {
 };
 
 /**
+ * The models a scan may move to, in the order the Models page shows for
+ * "Daily scan & lead filing".
+ *
+ * A run that Automatic resolved sits on one of Automatic's own rungs, so it
+ * keeps walking that ladder (DeepSeek, Local model, Codex Sol, Claude Sonnet).
+ * A hand pick has no rung position: it walks the editor's scheduled fallbacks
+ * (resolved before the job was queued) and then FORCED_FAILOVER_LADDER, which
+ * is Codex Sol and then Claude Sonnet. It must never be handed to one of
+ * Automatic's internal rungs on the way -- the Dec 8 2026 run did exactly that
+ * and died on the same missing program it had just left.
+ */
+function scanFailoverLadder(current: string): readonly string[] {
+  return isAutomaticRungId(current) ? AUTOMATIC_LADDER : FORCED_FAILOVER_LADDER;
+}
+
+/**
  * Run the scan's one AI read on the job's pinned model. If it fails and the
- * job has a login-lapse-shaped OR timeout/no-output-shaped
- * error, try exactly one later rung of AUTOMATIC_LADDER, once -- reusing the
- * SAME `system`/`user` text, never re-fetching sources. A refusal or any
- * second failure on the new rung is returned
- * as-is (see automatic-failover.ts's `planAutomaticFailover` for exactly
- * what counts).
+ * job has a technical failure (missing program, unavailable, auth, quota,
+ * timeout, unreadable reply), move the unfinished read to the next model in
+ * the scan's hierarchy and keep going until one answers or the list runs out.
+ * The SAME `system`/`user` text is reused, and sources are never re-fetched. A
+ * content refusal ends the run (automatic-failover.ts's `planAutomaticFailover`
+ * owns exactly what counts, and the owner's rule that a refusal is final).
  */
 export async function runScanChatWithFailover(
   input: RunScanChatWithFailoverInput,
@@ -163,59 +181,73 @@ export async function runScanChatWithFailover(
     read: (text) => (input.read && !input.read(text) ? null : text),
     label: modelChoiceLabel(firstChoice),
   });
-  const ai: GrokResult = reply.ok
+  let ai: GrokResult = reply.ok
     ? { ok: true, text: reply.value, ...(reply.meta ? { meta: reply.meta } : {}) }
     : { ok: false, error: reply.error, ...(reply.meta ? { meta: reply.meta } : {}) };
   if (ai.ok) return ai;
 
-  const plan = await planAutomaticFailover({
-    source: job.model_choice_source ?? "editor",
-    current: job.model_choice,
-    error: ai.error,
-    probe,
-    /*
-      D159 (Scott, Oct 19 2026, "a"): the SCHEDULED daily scan may leave a
-      hand-picked Local model mid-run. On Oct 11 the scan's "Local model" was
-      DeepSeek on Ollama's cloud; its monthly limit failed the whole morning's
-      scan because Local was never switched. An editor's own Local pick still
-      stays put.
-    */
-    allowExplicitLocalFailover: job.model_choice_source === "scheduled",
-  });
-  if (!plan) return ai;
-
-  const previousLabel = modelChoiceLabel(job.model_choice);
-  const nextEffort = input.modelEffort == null
-    ? null
-    : validatedModelEffort(plan.next, input.modelEffort);
-  const switchReason = failoverReasonPhrase(previousLabel, plan.reason);
-  const switchNote = failoverNoteSentence(plan.label, previousLabel, plan.reason);
-  await input.onSwitch?.({
-    previousChoice: job.model_choice,
-    nextChoice: plan.next,
-    previousLabel,
-    nextLabel: plan.label,
-    nextEffort,
-    reason: plan.reason,
-    switchReason,
-    switchNote,
-  });
-  await setModelChoice(job.id, plan.next);
-  await setStage(job.id, `Switched to ${plan.label}: ${switchReason}`);
-  await input.setFailoverNote?.(job.id, switchNote);
   /*
-    The rung the hop landed on gets the same one second ask (Unit Y item 3). A
-    stutter is about the model, not about the position in the ladder, and here
-    there is no further rung to fall to -- so without this a batch that failed
-    over onto a stuttering rung would be reported as a success whose text is
-    not JSON at all, which is the one outcome the caller's parse cannot use.
+    Walk down the list, one model at a time, until one answers. A single hop
+    was the Dec 8 2026 bug: the batch moved local-model -> deepseek-flash, that
+    rung failed on the same missing Claude program, and the run stopped with
+    Codex -- signed in the whole time -- never tried. `tried` keeps the walk
+    finite even when the list wraps for a hand pick.
   */
-  const hop = await readableReplyOrRetry({
-    attempt: () => runOn(plan.next, nextEffort),
-    read: (text) => (input.read && !input.read(text) ? null : text),
-    label: plan.label,
-  });
-  return hop.ok
-    ? { ok: true, text: hop.value, ...(hop.meta ? { meta: hop.meta } : {}) }
-    : { ok: false, error: hop.error, ...(hop.meta ? { meta: hop.meta } : {}) };
+  const tried = new Set<string>([effectiveStoryModelChoice(job.model_choice)]);
+  let current = job.model_choice;
+  for (;;) {
+    const plan = await planAutomaticFailover({
+      source: job.model_choice_source ?? "editor",
+      current,
+      error: ai.error,
+      probe,
+      ladder: scanFailoverLadder(current),
+      /*
+        D159 (Scott, Oct 19 2026, "a"): the SCHEDULED daily scan may leave a
+        hand-picked Local model mid-run. On Oct 11 the scan's "Local model" was
+        DeepSeek on Ollama's cloud; its monthly limit failed the whole morning's
+        scan because Local was never switched. An editor's own Local pick still
+        stays put.
+      */
+      allowExplicitLocalFailover: job.model_choice_source === "scheduled",
+    });
+    if (!plan || tried.has(plan.next)) return ai;
+    tried.add(plan.next);
+
+    const previousLabel = modelChoiceLabel(current);
+    const nextEffort = input.modelEffort == null
+      ? null
+      : validatedModelEffort(plan.next, input.modelEffort);
+    const switchReason = failoverReasonPhrase(previousLabel, plan.reason);
+    const switchNote = failoverNoteSentence(plan.label, previousLabel, plan.reason);
+    await input.onSwitch?.({
+      previousChoice: current,
+      nextChoice: plan.next,
+      previousLabel,
+      nextLabel: plan.label,
+      nextEffort,
+      reason: plan.reason,
+      switchReason,
+      switchNote,
+    });
+    await setModelChoice(job.id, plan.next);
+    await setStage(job.id, `Switched to ${plan.label}: ${switchReason}`);
+    await input.setFailoverNote?.(job.id, switchNote);
+    current = plan.next;
+    /*
+      The rung the hop landed on gets the same one second ask (Unit Y item 3). A
+      stutter is about the model, not about the position in the ladder, and a
+      batch reported as a success whose text is not JSON is the one outcome the
+      caller's parse cannot use.
+    */
+    const hop = await readableReplyOrRetry({
+      attempt: () => runOn(plan.next as EffectiveProviderChoice, nextEffort),
+      read: (text) => (input.read && !input.read(text) ? null : text),
+      label: plan.label,
+    });
+    if (hop.ok) {
+      return { ok: true, text: hop.value, ...(hop.meta ? { meta: hop.meta } : {}) };
+    }
+    ai = { ok: false, error: hop.error, ...(hop.meta ? { meta: hop.meta } : {}) };
+  }
 }

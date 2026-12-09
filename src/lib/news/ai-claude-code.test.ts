@@ -315,6 +315,44 @@ describe("findClaudeCli finds a standard install (D212)", () => {
     }
   });
 
+  it("replaces a memoized path whose program was removed by an update", async () => {
+    /*
+      Dec 7 2026: a Claude Code update installed the native binary and removed
+      the npm copy the running app had memoized. `findClaudeCli()` kept
+      returning the deleted path until the app was restarted. The next call
+      must notice the memo is gone and find the new program.
+    */
+    const profile = await mkdtemp(join(tmpdir(), "tr-claude-moved-"));
+    const appData = await mkdtemp(join(tmpdir(), "tr-claude-appdata-"));
+    const prefix = await mkdtemp(join(tmpdir(), "tr-claude-npm-"));
+    const oldBin = npmInstallUnder(prefix);
+    const newBin = nativeInstallUnder(profile);
+    const restore = withEnv({
+      APPDATA: appData,
+      CLAUDE_CLI_PATH: undefined,
+      HOME: undefined,
+      USERPROFILE: profile,
+      PATH: "",
+    });
+    resetClaudeCliCache();
+    injectNpmPrefix(prefix);
+    try {
+      await writeCli(oldBin);
+      assert.equal(await findClaudeCli(), oldBin);
+      // The update: the npm copy disappears, the native installer appears.
+      await rm(oldBin, { force: true });
+      await writeCli(newBin);
+      assert.equal(await findClaudeCli(), newBin);
+    } finally {
+      restore();
+      injectNpmPrefix(undefined);
+      resetClaudeCliCache();
+      await rm(profile, { recursive: true, force: true });
+      await rm(appData, { recursive: true, force: true });
+      await rm(prefix, { recursive: true, force: true });
+    }
+  });
+
   it("finds the claude binary in a PATH directory", async () => {
     const profile = await mkdtemp(join(tmpdir(), "tr-claude-path-profile-"));
     const appData = await mkdtemp(join(tmpdir(), "tr-claude-appdata-"));

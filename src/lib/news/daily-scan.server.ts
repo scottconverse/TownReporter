@@ -27,6 +27,32 @@ import { automaticFailoverReason, failoverNoteSentence, failoverReasonPhrase, lo
 } from "./automatic-failover.ts";
 import { modelChoiceLabel } from "./model-choice.ts";
 
+/**
+ * The list a hand-picked scheduled runtime moves down when its first choice
+ * fails: the editor's saved fallbacks for "Daily scan & lead filing", then
+ * `FORCED_FAILOVER_LADDER`.
+ *
+ * Read best-effort. A missing table or a database-less unit-test process must
+ * not stop a run from failing over; the static ladder is still a correct walk.
+ * Automatic rungs are not added here -- a hand pick must not land on one of
+ * Automatic's internal rungs (see `FORCED_FAILOVER_LADDER`'s comment).
+ */
+async function handPickFailoverLadder(newsroomId: number): Promise<readonly string[]> {
+  const saved: string[] = [];
+  try {
+    const { readModelAssignments } = await import("./model-assignments-store.ts");
+    for (const row of await readModelAssignments(newsroomId)) {
+      if (row.jobKey !== "scan" || row.rank < 1) continue;
+      if ((PICKER_PROVIDER_IDS as readonly string[]).includes(row.providerId)) {
+        saved.push(row.providerId);
+      }
+    }
+  } catch {
+    /* no schema, no database, or a read the desk cannot make: use the static ladder */
+  }
+  return [...new Set([...saved, ...FORCED_FAILOVER_LADDER])];
+}
+
 export async function validateDailyRuntime(
   newsroomId: number,
   runtime: DailyScanRuntime,
@@ -77,7 +103,7 @@ export async function validateDailyRuntime(
     // (Unit AA) -- a policy with no hand-pick reaches this one only by failing
     // over from a hand pick. The membership filter is belt-and-braces for a
     // stored runtime that is no longer offered.
-    const ladder: readonly string[] = FORCED_FAILOVER_LADDER;
+    const ladder = await handPickFailoverLadder(newsroomId);
     const at = ladder.indexOf(runtime);
     const forward = at >= 0 ? ladder.slice(at + 1) : ladder;
     const candidates = (forward.length ? forward : ladder).filter(

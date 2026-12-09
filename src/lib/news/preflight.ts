@@ -72,8 +72,18 @@ const PROVIDER_AUTH_GUIDANCE = {
 const PROVIDER_AUTH_RE =
   /signed out|not signed in|not logged|unauthorized|sign in|rejected.*credentials|credentials.*rejected|invalid.*(?:credential|api key)|oauth.*expired|(?:login|auth(?:entication)?|session).*expired|expired.*(?:oauth|login|auth(?:entication)?|session)|failed to authenticate|re-?authenticate|\b401\b/i;
 
+/**
+ * "The program is not on this machine", which is NOT a sign-in failure even
+ * though `CLAUDE_CLI_MISSING` tells the reader to install it and then sign in.
+ * The old classifier matched that "sign in" and reported every Dec 8 2026
+ * batch as "Local model sign-in lapsed" on a machine whose Claude binary had
+ * simply been replaced. Real auth texts do not contain these phrases.
+ */
+const CLI_MISSING_RE =
+  /cli not found|enoent|not recognized as an internal or external command|cannot find the file|program (?:was )?not found|could not (?:be )?start|failed to start/i;
+
 export function looksLikeProviderAuthFailure(detail: string | null | undefined): boolean {
-  return Boolean(detail) && PROVIDER_AUTH_RE.test(detail!);
+  return Boolean(detail) && !CLI_MISSING_RE.test(detail!) && PROVIDER_AUTH_RE.test(detail!);
 }
 
 /**

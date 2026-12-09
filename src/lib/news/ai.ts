@@ -914,6 +914,18 @@ export async function probeProvider(
     */
     const notLoaded = localPickNotLoadedMessage(localOverride, localCatalog);
     if (notLoaded) return { ok: false, error: notLoaded };
+    /*
+      A DeepSeek run with the Claude Code switch on goes through the Claude CLI
+      (rule 24), not straight down this HTTP endpoint. That endpoint answering
+      is therefore not proof the call can happen: on Dec 8 2026 the Ollama port
+      answered 200 while the CLI's binary had been deleted by an update, so the
+      preflight passed and all 39 batches failed on a missing program. Check
+      the transport the call will really use, so the ladder moves on instead.
+    */
+    if (isDeepSeekFlashModel(provider.model) && env("TOWNREPORTER_CLAUDE_CODE") !== "0") {
+      const { findClaudeCli, CLAUDE_CLI_MISSING } = await claudeServer();
+      if (!(await findClaudeCli())) return { ok: false, error: CLAUDE_CLI_MISSING };
+    }
     const result = await probeOpenAi(provider);
     if (!result.ok) return result;
     return {
@@ -1176,9 +1188,14 @@ export async function grokChat(
       DeepSeek goes by its HTTP endpoint. With the switch unset, DeepSeek still
       runs inside the Claude Code CLI (rule 24).
     */
+    let cli: Awaited<ReturnType<typeof claudeServer>>;
     try {
-      const cli = await claudeServer();
-      if (env("TOWNREPORTER_CLAUDE_CODE") !== "0" && await (adapters?.findClaudeCli ?? cli.findClaudeCli)()) {
+      cli = await claudeServer();
+    } catch {
+      return { ok: false, error: "DeepSeek Claude Code request failed." };
+    }
+    if (env("TOWNREPORTER_CLAUDE_CODE") !== "0" && await (adapters?.findClaudeCli ?? cli.findClaudeCli)()) {
+      try {
         const result = await (adapters?.claudeCode ?? cli.claudeCodeChat)({
           system: researchSystem(system, true), user, model, timeoutMs,
           deepSeek: {
@@ -1189,13 +1206,27 @@ export async function grokChat(
             effort: deepSeekRunEffort(opts?.reasoningEffort),
           },
         });
-        return {
-          ...result,
-          ...(result.meta ? { meta: { ...result.meta, provider: "deepseek-flash", model } } : {}),
-        };
+        /*
+          The program was removed or replaced while this server kept running
+          (a Claude Code update did exactly that on Dec 7 2026). That is not the
+          model failing -- the Ollama endpoint is still there -- so forget the
+          dead path and finish this same request on the HTTP road rather than
+          failing every batch. A real timeout, auth lapse, quota stop or
+          refusal is returned as-is; only a missing program falls through.
+        */
+        if (result.ok || !cli.isClaudeCliUnavailable(result.error)) {
+          return {
+            ...result,
+            ...(result.meta ? { meta: { ...result.meta, provider: "deepseek-flash", model } } : {}),
+          };
+        }
+        cli.resetClaudeCliCache();
+      } catch (e) {
+        if (!cli.isClaudeCliUnavailable(e instanceof Error ? e.message : String(e))) {
+          return { ok: false, error: "DeepSeek Claude Code request failed." };
+        }
+        cli.resetClaudeCliCache();
       }
-    } catch {
-      return { ok: false, error: "DeepSeek Claude Code request failed." };
     }
     // A missing binary, or the switch above set to 0, takes the HTTP road.
     provider = { ...endpoint, kind: "openai" };
