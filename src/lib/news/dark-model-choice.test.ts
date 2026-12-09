@@ -117,14 +117,6 @@ const NOTHING = { TOWNREPORTER_CLAUDE_CODE: "0", TOWNREPORTER_CODEX: "0" };
 const DEEPSEEK_READY = {
   TOWNREPORTER_DEEPSEEK_BASE_URL: DEEPSEEK_URL,
   TOWNREPORTER_CODEX: "0",
-  /*
-    This fixture is a machine whose only model is the stubbed DeepSeek HTTP
-    endpoint: there is no Claude Code program, and the desk's own switch says
-    so, which is what makes DeepSeek go by its endpoint (rule 24's CLI road is
-    off). Without it the preflight rightly refuses the rung on a runner that
-    has no Claude program, and this test would be proving a different machine.
-  */
-  TOWNREPORTER_CLAUDE_CODE: "0",
 };
 
 let originalFetch: typeof globalThis.fetch;

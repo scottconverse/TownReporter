@@ -914,21 +914,18 @@ export async function probeProvider(
     */
     const notLoaded = localPickNotLoadedMessage(localOverride, localCatalog);
     if (notLoaded) return { ok: false, error: notLoaded };
+    /*
+      The probe asks the transport the call will really use. A DeepSeek model
+      with the Claude Code switch on runs inside the Claude CLI (rule 24), but
+      when the program is missing the call itself falls to this HTTP road
+      (`grokChat`'s DeepSeek branch), so the endpoint answering IS the answer.
+      The Dec 8 2026 failure was the two disagreeing: a memoized CLI path that
+      had been deleted made the CALL take the CLI road while this probe had
+      checked the endpoint. `findClaudeCli()` now verifies its memo, so a moved
+      program is found (or, if truly absent, the call takes this same road).
+    */
     const result = await probeOpenAi(provider);
     if (!result.ok) return result;
-    /*
-      A DeepSeek run with the Claude Code switch on goes through the Claude CLI
-      (rule 24), not straight down this HTTP endpoint. That endpoint answering
-      is therefore not proof the call can happen: on Dec 8 2026 the Ollama port
-      answered 200 while the CLI's binary had been deleted by an update, so the
-      preflight passed and all 39 batches failed on a missing program. With the
-      endpoint healthy, check the transport the call will really use, so the
-      ladder moves on instead.
-    */
-    if (isDeepSeekFlashModel(provider.model) && env("TOWNREPORTER_CLAUDE_CODE") !== "0") {
-      const { findClaudeCli, CLAUDE_CLI_MISSING } = await claudeServer();
-      if (!(await findClaudeCli())) return { ok: false, error: CLAUDE_CLI_MISSING };
-    }
     return {
       ...result,
       choice: choice === "configured" ? "configured" : storyModelChoice(choice),

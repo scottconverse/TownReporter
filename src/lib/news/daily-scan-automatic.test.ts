@@ -346,40 +346,6 @@ describe("daily scan on Automatic", () => {
     );
   });
 
-  it("does not pass the DeepSeek preflight on a missing Claude program", async () => {
-    /*
-      Dec 8 2026: the preflight asked the Ollama endpoint, got 200, and let the
-      run start on deepseek-flash -- whose call actually runs inside the Claude
-      CLI, whose binary had been deleted the day before. The preflight must
-      check the transport the call will really use.
-    */
-    const { resetClaudeCliCache } = await import("./ai-claude-code.server.ts");
-    await withEnvAsync(
-      {
-        CLAUDE_CLI_PATH: "C:\\definitely\\missing\\claude.exe",
-        TOWNREPORTER_DEEPSEEK_BASE_URL: "http://127.0.0.1:11434/v1",
-      },
-      async () => {
-        resetClaudeCliCache();
-        // The endpoint is healthy; only the program is gone. That is the Dec 8
-        // shape: Ollama answered 200 and the preflight still has to refuse.
-        const restore = stubFetch((url) =>
-          url === "http://127.0.0.1:11434/v1/models"
-            ? json({ data: [{ id: "deepseek-v4.1-flash:1017-cloud" }] })
-            : null,
-        );
-        try {
-          const probe = await probeProvider("deepseek-flash", 1, undefined, "forced");
-          assert.equal(probe.ok, false);
-          assert.match(String(probe.error), /Claude Code CLI not found/i);
-        } finally {
-          restore();
-          resetClaudeCliCache();
-        }
-      },
-    );
-  });
-
   it("Dec 8: a Local model whose Claude program is gone resolves to Codex Sol and is called unavailable", async () => {
     const missing =
       "Claude Code CLI not found. Install it (npm i -g @anthropic-ai/claude-code) and sign in with `claude`, set CLAUDE_CLI_PATH to its binary, or set ANTHROPIC_API_KEY instead.";
