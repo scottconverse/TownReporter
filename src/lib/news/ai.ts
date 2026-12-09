@@ -914,20 +914,21 @@ export async function probeProvider(
     */
     const notLoaded = localPickNotLoadedMessage(localOverride, localCatalog);
     if (notLoaded) return { ok: false, error: notLoaded };
+    const result = await probeOpenAi(provider);
+    if (!result.ok) return result;
     /*
       A DeepSeek run with the Claude Code switch on goes through the Claude CLI
       (rule 24), not straight down this HTTP endpoint. That endpoint answering
       is therefore not proof the call can happen: on Dec 8 2026 the Ollama port
       answered 200 while the CLI's binary had been deleted by an update, so the
-      preflight passed and all 39 batches failed on a missing program. Check
-      the transport the call will really use, so the ladder moves on instead.
+      preflight passed and all 39 batches failed on a missing program. With the
+      endpoint healthy, check the transport the call will really use, so the
+      ladder moves on instead.
     */
     if (isDeepSeekFlashModel(provider.model) && env("TOWNREPORTER_CLAUDE_CODE") !== "0") {
       const { findClaudeCli, CLAUDE_CLI_MISSING } = await claudeServer();
       if (!(await findClaudeCli())) return { ok: false, error: CLAUDE_CLI_MISSING };
     }
-    const result = await probeOpenAi(provider);
-    if (!result.ok) return result;
     return {
       ...result,
       choice: choice === "configured" ? "configured" : storyModelChoice(choice),

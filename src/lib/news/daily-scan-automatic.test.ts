@@ -361,11 +361,19 @@ describe("daily scan on Automatic", () => {
       },
       async () => {
         resetClaudeCliCache();
+        // The endpoint is healthy; only the program is gone. That is the Dec 8
+        // shape: Ollama answered 200 and the preflight still has to refuse.
+        const restore = stubFetch((url) =>
+          url === "http://127.0.0.1:11434/v1/models"
+            ? json({ data: [{ id: "deepseek-v4.1-flash:1017-cloud" }] })
+            : null,
+        );
         try {
           const probe = await probeProvider("deepseek-flash", 1, undefined, "forced");
           assert.equal(probe.ok, false);
           assert.match(String(probe.error), /Claude Code CLI not found/i);
         } finally {
+          restore();
           resetClaudeCliCache();
         }
       },

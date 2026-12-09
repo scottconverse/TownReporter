@@ -894,6 +894,12 @@ jobs:
           HOST: 127.0.0.1
           FAILOVER_BASE_URL: http://127.0.0.1:3317
           TOWNREPORTER_DEEPSEEK_BASE_URL: http://127.0.0.1:3318/v1
+          # This step runs the HTTP road on purpose: the fake DeepSeek endpoint
+          # is rung 1 and the runner has no Claude Code program. The desk's own
+          # switch says so, so the DeepSeek preflight checks the endpoint it
+          # will really call instead of refusing the rung for a missing CLI
+          # (the CLI road has its own step below, with the relay fake).
+          TOWNREPORTER_CLAUDE_CODE: "0"
           CODEX_CLI_PATH: scripts/fakes/fake-codex-cli.mjs
           FAKE_CODEX_SIGNED_IN: "1"
           FAKE_CODEX_VALID_DRAFT: "1"
@@ -1012,6 +1018,10 @@ jobs:
           HOST: 127.0.0.1
           STORY_QUOTA_FAILOVER_BASE_URL: http://127.0.0.1:3320
           TOWNREPORTER_DEEPSEEK_BASE_URL: http://127.0.0.1:3321/v1
+          # The fake DeepSeek endpoint is the first rung and this runner has no
+          # Claude Code program; the desk's own switch names that road, so the
+          # preflight checks the endpoint the call will really use.
+          TOWNREPORTER_CLAUDE_CODE: "0"
           CODEX_CLI_PATH: scripts/fakes/fake-codex-cli.mjs
           FAKE_CODEX_SIGNED_IN: "1"
           FAKE_CODEX_VALID_DRAFT: "1"
