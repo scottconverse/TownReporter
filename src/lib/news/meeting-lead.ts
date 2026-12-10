@@ -104,6 +104,12 @@ const PROCEDURAL_TITLE = new RegExp(
     String.raw`\badjourn(?:ment|ed|s|ing)?\b`,
     String.raw`\bapproval\s+of\s+(?:the\s+)?agenda\b`,
     String.raw`\bagenda\s+approval\b`,
+    // Walk 465, fault 2: "Public Hearing" and "Consent Agenda" are headers,
+    // not news. Lead 1801 was titled "item 7 Public Hearing (2026-11-30)" --
+    // agenda furniture with no resident impact -- while the session's
+    // substantive items went unnamed.
+    String.raw`\bpublic\s+hearings?\b`,
+    String.raw`\bconsent\s+agenda\b`,
   ].join("|"),
   "i",
 );

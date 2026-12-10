@@ -1681,7 +1681,7 @@ function WatchRows({
                     </a>
                   </p>
                 ) : null}
-                <p className="astra-row-meta">Kind describes the source; Tier describes its evidence level.</p>
+                <p className="astra-row-meta source-kind-legend">Kind describes the source; Tier describes its evidence level.</p>
                 {s.review_note?.trim() ? (
                   <p className="astra-row-meta">Source review: {s.review_note}</p>
                 ) : null}

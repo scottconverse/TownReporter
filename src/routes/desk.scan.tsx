@@ -7,7 +7,7 @@ import { ScanSourceCoverageList } from "@/components/scan-source-coverage";
 import { ListSkeleton, Notice, ScreenError } from "@/components/states";
 import { deleteScanSourcePackFn, listAcceptedScanSources, listScanSourcePacksFn, listScans, listSources, renameScanSourcePackFn, saveScanSourcePackFn } from "@/lib/news/desk";
 import { runScan } from "@/components/scoped-actions";
-import { editorActionError, editorScanError, scanCountsLine, scanCoverageLine, scanRowLine, parseFailedSources, failedSourcesLine, scanZeroWhy, stalledRunCopy } from "@/lib/news/desk-copy";
+import { editorActionError, editorScanError, scanCliNotFoundNote, scanCountsLine, scanCoverageLine, scanRowLine, parseFailedSources, failedSourcesLine, scanZeroWhy, stalledRunCopy } from "@/lib/news/desk-copy";
 import { parseScanSourceCoverage } from "@/lib/news/scan-source-coverage";
 import { usePaperDateFormatters } from "@/lib/paper-context-state";
 import { useDeskAction } from "@/components/desk-action";
@@ -477,6 +477,15 @@ function ScanPage() {
                       {s.finished_at || s.error ? <>
                         {failedSourcesLine(parseFailedSources(s.failed_sources)) ? <p className="wire-warn">{failedSourcesLine(parseFailedSources(s.failed_sources))}</p> : null}
                         {cancelledReceipt ? <p className="wire-warn">{editorScanError(s.error)}</p> : s.stalled ? <p className="wire-warn">{stalledRunCopy("scan")}</p> : s.leads_created === 0 ? <p className="wire-sum">{scanZeroWhy(s)}</p> : s.error ? <p className="wire-warn">{editorScanError(s.error)}</p> : null}
+                        {/*
+                          Walk 465, fault 3: these rows are true history. The
+                          note says the CLI-missing cause was fixed so a Failed
+                          row beside an "installed" Server page reads as old,
+                          not as a live contradiction. Normal-size text.
+                        */}
+                        {scanCliNotFoundNote(s.error) ? (
+                          <p className="scan-line">{scanCliNotFoundNote(s.error)}</p>
+                        ) : null}
                       </> : null}
                       </div>
                     </details>

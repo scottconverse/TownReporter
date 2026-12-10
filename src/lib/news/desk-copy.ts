@@ -1301,6 +1301,18 @@ export function editorActionError(
   return plainEditorText(t);
 }
 
+/**
+ * Walk 465, fault 3: the Dec 8 and Dec 9 6 a.m. rows failed because the scan
+ * could not find the Claude Code CLI, before PR 464 fixed the cause. The rows
+ * are true history and stay; this note says so in plain words so a failed row
+ * beside a Server page that says "installed" is not a contradiction.
+ */
+export function scanCliNotFoundNote(raw: string | null | undefined): string | null {
+  return raw && /Claude Code CLI not found/i.test(raw)
+    ? "Older failure: the scan could not find the Claude Code CLI. Fixed Dec 10 (PR 464)."
+    : null;
+}
+
 /** Scan-facing model errors. Do not reuse Dark Desk “Keep digging” copy. */
 export function editorScanError(raw: string | null | undefined): string | null {
   if (!raw?.trim()) return null;

@@ -127,8 +127,13 @@ describe("buildScanBatches (P0-5 truncation fix)", () => {
   it("cutAtSentenceEnd trims to the last full stop and falls back only for one unpunctuated sentence", () => {
     assert.equal(cutAtSentenceEnd("One. Two. Three.", 9), "One. Two.");
     assert.equal(cutAtSentenceEnd("Short.", 50), "Short.");
-    // No sentence end inside the budget: the raw cut is kept rather than
-    // dropping the whole paragraph.
-    assert.equal(cutAtSentenceEnd("a".repeat(20), 5), "aaaaa");
+    // Walk 465, fault 4: no sentence end inside the budget, so the cut stops
+    // at a word boundary and says it was cut instead of leaving a half-word.
+    assert.equal(cutAtSentenceEnd("a".repeat(20), 5), "aaaa…");
+    assert.equal(
+      cutAtSentenceEnd("paid for with a nearly $50,000 State History of the block", 44),
+      "paid for with a nearly $50,000 State…",
+      "the partial word is dropped and an ellipsis marks the cut",
+    );
   });
 });

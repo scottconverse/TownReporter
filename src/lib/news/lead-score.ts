@@ -42,6 +42,42 @@ const LABEL: Record<ScorePart, string> = {
   novelty: "Novelty",
 };
 
+/**
+ * The reason a meeting lead carries when no model scored it
+ * (./meeting-lead-score.ts `unscoredMeetingScore`). The parts still hold the
+ * desk's floor numbers, but they are not a model's judgement and must never be
+ * drawn as a real score. The value lives here so every reader of the four
+ * parts can recognise it without importing the meeting module.
+ */
+export const NOT_SCORED_REASON = "Not scored: no model was available.";
+
+/**
+ * The desk's own reasons when the council floor raises a part
+ * (./meeting-lead-score.ts). Kept here beside the no-model reason so a reader
+ * of the stored parts can tell a desk fallback from a model's judgement
+ * without importing the meeting module.
+ */
+export const MEETING_FLOOR_IMPACT_REASON = "City Council decisions apply to the whole city.";
+export const MEETING_FLOOR_IMMEDIACY_REASON = "City Council met within the last 7 days.";
+
+const DESK_FALLBACK_REASONS = new Set([
+  NOT_SCORED_REASON,
+  MEETING_FLOOR_IMPACT_REASON,
+  MEETING_FLOOR_IMMEDIACY_REASON,
+]);
+
+/**
+ * True when no part carries a model's own reason: every part is either the
+ * no-model answer or the desk's council floor, so the numbers beside them are
+ * the desk's fallback, not a score. A real model score that the floor later
+ * raised still has at least one of its own reasons (or an empty one), so it is
+ * not mistaken for a fallback.
+ */
+export function isUnscoredParts(parts: ScoreParts | null | undefined): boolean {
+  if (!parts) return false;
+  return SCORE_PARTS.every((p) => DESK_FALLBACK_REASONS.has(parts.reasons[p]));
+}
+
 /** The prompt sentence that asks for the parts. The scan and "Research and score it" both use it. */
 export function scorePartsInstruction(field: string): string {
   return (
@@ -132,6 +168,9 @@ export function parseStoredScoreParts(raw: unknown): ScoreParts | null {
  * row and the story page all print this, so the wording is written once.
  */
 export function scorePartsLine(parts: ScoreParts): string {
+  if (isUnscoredParts(parts)) {
+    return SCORE_PARTS.map((p) => `${LABEL[p]} Not scored`).join(" · ");
+  }
   return SCORE_PARTS.map((p) => `${LABEL[p]} ${parts[p]}`).join(" · ");
 }
 
@@ -141,11 +180,15 @@ export function scorePartsLine(parts: ScoreParts): string {
  * with nothing after it.
  */
 export function scorePartReasonLines(parts: ScoreParts): string[] {
+  // The no-model reason is one fact about the whole lead, not four separate
+  // reasons: the caller prints it once in words instead of four times.
+  if (isUnscoredParts(parts)) return [];
   return SCORE_PARTS.filter((p) => parts.reasons[p]).map((p) => `${LABEL[p]}: ${parts.reasons[p]}`);
 }
 
 /** The tooltip on the Queue's score: the total, the four parts, then each reason on its own line. */
 export function scoreTooltip(total: number, parts: ScoreParts | null): string {
+  if (isUnscoredParts(parts)) return NOT_SCORED_REASON;
   const head = `Newsworthiness ${total}/20`;
   if (!parts) return head;
   return [head, scorePartsLine(parts), ...scorePartReasonLines(parts)].join("\n");

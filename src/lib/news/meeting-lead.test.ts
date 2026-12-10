@@ -407,6 +407,38 @@ describe("the subject picker names the news, in agenda order", () => {
     assert.equal(subject?.item, "21");
   });
 
+  /*
+    Walk 465, fault 2: lead 1801 was titled "Historic Preservation Commission -
+    December 3, 2026: item 7 Public Hearing (2026-11-30)" -- the agenda's own
+    header, not the item with resident impact. A Public Hearing header and a
+    Consent Agenda block are furniture like roll call, so the picker skips
+    them and names the substantive item the session actually covered.
+  */
+  it("prefers an item with resident impact over a Public Hearing header", () => {
+    const subject = meetingLeadSubject({
+      items: [
+        { item: "1", title: "Call to Order" },
+        { item: "7", title: "Public Hearing (2026-11-30)" },
+        { item: "8", title: "320 Main Street demolition — resident comments" },
+      ],
+      votes: [],
+    });
+    assert.ok(subject);
+    assert.equal(subject.item, "8");
+    assert.doesNotMatch(subject.text, /public hearing/i);
+  });
+
+  it("prefers a substantive item over a Consent Agenda block", () => {
+    const subject = meetingLeadSubject({
+      items: [
+        { item: "4", title: "Consent Agenda" },
+        { item: "6", title: "Water rate increase for residents" },
+      ],
+      votes: [],
+    });
+    assert.equal(subject?.item, "6");
+  });
+
   it("sorts numerically, so 10 comes after 9 and 4A after 4", () => {
     const sorted = sortAgendaItems([
       { item: "10" }, { item: "9" }, { item: "4A" }, { item: "4" }, { item: "2" },

@@ -27,10 +27,23 @@ export function lastSentenceStop(text: string): number {
   return -1;
 }
 
-/** Cut `text` to at most `limit` characters, ending on a full sentence when one fits. */
+/**
+ * Cut `text` to at most `limit` characters, ending on a full sentence when one
+ * fits.
+ *
+ * Walk 465, fault 4: when no full stop fit inside the limit, the old fallback
+ * returned a raw `slice(0, limit)` -- "…a nearly $50,000 State Histor" -- and
+ * the next sentence was joined straight onto the half-word. A cut with no
+ * sentence to end on now stops at a word boundary and says it was cut with an
+ * ellipsis, so no reader ever sees two sentences fused through a chopped word.
+ */
 export function cutAtSentenceEnd(text: string, limit: number): string {
   if (text.length <= limit) return text;
   const cut = text.slice(0, limit);
   const stop = lastSentenceStop(cut);
-  return stop > 0 ? cut.slice(0, stop + 1).trim() : cut.trim();
+  if (stop > 0) return cut.slice(0, stop + 1).trim();
+  // Reserve one character for the ellipsis, then drop the partial last word.
+  const room = text.slice(0, Math.max(0, limit - 1));
+  const wordEnd = room.replace(/\s+\S*$/, "").trimEnd();
+  return wordEnd ? `${wordEnd}…` : `${cut.trimEnd()}…`;
 }

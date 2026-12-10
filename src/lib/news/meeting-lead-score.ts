@@ -1,4 +1,11 @@
-import type { ScoreParts } from "./lead-score.ts";
+import {
+  MEETING_FLOOR_IMMEDIACY_REASON,
+  MEETING_FLOOR_IMPACT_REASON,
+  NOT_SCORED_REASON,
+  type ScoreParts,
+} from "./lead-score.ts";
+
+export { NOT_SCORED_REASON };
 
 /**
  * The four-part score a captured meeting lead gets (Scott's order, Dec 4 2026).
@@ -19,10 +26,9 @@ import type { ScoreParts } from "./lead-score.ts";
 
 export const COUNCIL_SCORE_FLOOR = 4;
 export const COUNCIL_FLOOR_WINDOW_DAYS = 7;
-export const NOT_SCORED_REASON = "Not scored: no model was available.";
 
-const IMPACT_FLOOR_REASON = "City Council decisions apply to the whole city.";
-const IMMEDIACY_FLOOR_REASON = "City Council met within the last 7 days.";
+const IMPACT_FLOOR_REASON = MEETING_FLOOR_IMPACT_REASON;
+const IMMEDIACY_FLOOR_REASON = MEETING_FLOOR_IMMEDIACY_REASON;
 
 /** A council session, by the recording's own title ("City Council Regular Session"). */
 export function isCityCouncilMeeting(bodyName: string): boolean {

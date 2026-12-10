@@ -37,6 +37,7 @@ import {
   editorPauseReason,
   editorPauseIsPageFailure,
   editorScanError,
+  scanCliNotFoundNote,
   editorStatus,
   flakyFailureCopy,
   followUpsRailCopy,
@@ -1434,6 +1435,23 @@ describe("a lapsed provider login is a sign-in problem, not a retry", () => {
     assert.ok(msg);
     assert.match(msg!, /Claude Code did not answer in time/i);
     assert.doesNotMatch(msg!, /sign in again/);
+  });
+});
+
+describe("walk 465, fault 3: an old CLI-missing scan row says it is fixed", () => {
+  const live =
+    "Claude Code CLI not found. Install it (npm i -g @anthropic-ai/claude-code) and sign in with `claude`, set CLAUDE_CLI_PAT…";
+
+  it("adds the plain note to a row whose error is the CLI-not-found text", () => {
+    assert.equal(
+      scanCliNotFoundNote(live),
+      "Older failure: the scan could not find the Claude Code CLI. Fixed Dec 10 (PR 464).",
+    );
+  });
+
+  it("adds nothing to any other error", () => {
+    assert.equal(scanCliNotFoundNote("Claude Code request timed out after 150s"), null);
+    assert.equal(scanCliNotFoundNote(null), null);
   });
 });
 

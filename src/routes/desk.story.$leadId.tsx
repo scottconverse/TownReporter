@@ -57,6 +57,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { draftNotSavedWords, draftWaitingWords, editorTitle, sharedModelWaitWords } from "@/lib/news/desk-copy";
 import {
+  NOT_SCORED_REASON,
+  isUnscoredParts,
   parseStoredScoreParts,
   scorePartReasonLines,
   scorePartsLine,
@@ -3126,7 +3128,20 @@ function StoryPage() {
           edit. A lead scored before the four parts existed shows the total
           alone, the same as the Queue's score badge.
         */}
-        {leadScoreTotal === null ? null : (
+        {leadScoreTotal === null ? null : isUnscoredParts(leadScoreParts) ? (
+          /*
+            A meeting lead the model did not score carries the desk's fallback
+            numbers in `score_parts`, but they are not a judgement. Drawing
+            "Score 8/20" beside four "Not scored: no model was available" lines
+            said the lead had been scored when it had not (walk 465, fault 2),
+            so the fallback is never drawn as a score.
+          */
+          <div className="astra-wb-score">
+            <p className="meta">Score: Not scored</p>
+            {leadScoreParts ? <p className="meta">{scorePartsLine(leadScoreParts)}</p> : null}
+            <p className="note">{NOT_SCORED_REASON}</p>
+          </div>
+        ) : (
           <div className="astra-wb-score">
             <p className="meta">Score {leadScoreTotal}/20</p>
             {leadScoreParts ? <p className="meta">{scorePartsLine(leadScoreParts)}</p> : null}

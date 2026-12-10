@@ -1050,6 +1050,21 @@
   border-color: var(--a);
   color: #111;
 }
+/*
+  Walk 465, fault 2: a lead no model scored says so in words. The words need
+  the badge to widen; shrinking the font to fit the 44px square would trade a
+  false score for unreadable text.
+*/
+.desk-ltr.astra .score.unscored {
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: calc(44px * var(--ts));
+  padding: 4px 10px;
+  font: 600 calc(16px * var(--ts))/1.4 var(--fd);
+  white-space: normal;
+  text-align: center;
+}
 .desk-ltr.astra .astra-metrics {
   display: flex;
   gap: 0;
@@ -7203,6 +7218,18 @@
   white-space: nowrap;
 }
 .desk-ltr.astra .astra-row.src .src-name .source-coverage-age {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+/*
+  Walk 465, fault 5: the "Kind describes the source; Tier describes its
+  evidence level." legend was caught by the one-line ellipsis rule above and
+  clipped at "evidence le…" on every card. It is a sentence, so it wraps in
+  full at the same size rather than being shortened.
+*/
+.desk-ltr.astra .astra-row.src .src-name .source-kind-legend {
   overflow: visible;
   overflow-wrap: anywhere;
   text-overflow: clip;

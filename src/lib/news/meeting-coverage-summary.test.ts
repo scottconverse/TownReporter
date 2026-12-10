@@ -61,4 +61,27 @@ describe("M-3 scan_runs carries the meetings coverage line", () => {
     });
     assert.equal(parsed, "Nothing crossed the filing bar.");
   });
+
+  /*
+    Walk 465, fault 4: the persisted summary read "…a nearly $50,000 State
+    Histor This scan left out 1 standing page…". The model's unpunctuated
+    paragraph was cut mid-word and the desk's sentence was joined straight onto
+    the fragment. The cut now stops at a word boundary and marks itself.
+  */
+  it("never joins the next sentence onto a chopped word", () => {
+    const paragraph =
+      "Longmont announced a slate of 17 new downtown history pedestals paid for with a nearly $50,000 State History grant";
+    const decisions = "This scan left out 1 standing page.";
+    const parsed = composeScanRunSummary({
+      editorSummary: paragraph,
+      decisionsSentence: decisions,
+      summaryLimit: decisions.length + 1 + 80,
+    });
+    assert.match(parsed, /\.$/, "the receipt still ends the summary");
+    assert.ok(
+      parsed.includes(`… ${decisions}`),
+      `the cut paragraph must end on a word with an ellipsis before the next sentence: ${parsed}`,
+    );
+    assert.doesNotMatch(parsed, /State Histor This scan/, "no mid-word join");
+  });
 });

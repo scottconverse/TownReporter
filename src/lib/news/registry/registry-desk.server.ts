@@ -705,6 +705,11 @@ export async function listUnpublishedRegistryEntries(
  * Every published service in this newsroom, newest first, with the values the
  * editor's Edit form starts from. Listing them rather than only counting them
  * is what lets the editor fix one without taking it down first.
+ *
+ * Walk 465, fault 6: this query used to stop at `limit 200`, so the section's
+ * "Showing 25 of N published entries" said 200 while the freshness tile
+ * counted all 202. The two are the same set now: the list carries every
+ * published entry and the window ("Show 25 more") does the paging.
  */
 export async function listPublishedRegistryEntries(
   sql: Sql,
@@ -715,8 +720,7 @@ export async function listPublishedRegistryEntries(
        from services s
        ${ENTRY_JOINS}
       where s.newsroom_id = $1 and s.published = true
-      order by s.updated_at desc, s.id desc
-      limit 200`,
+      order by s.updated_at desc, s.id desc`,
     [newsroomId],
   );
 

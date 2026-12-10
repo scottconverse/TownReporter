@@ -34,7 +34,7 @@ import { listFollowUps, listLeadSearchRows, countDraftsDesk, countQueueLeads } f
 import { listEditorials } from "@/lib/news/opinion";
 import type { JobProgressView } from "@/lib/news/job-progress";
 import { runningHeadLabel } from "@/lib/news/running-head-label";
-import { parseStoredScoreParts, scoreTooltip } from "@/lib/news/lead-score";
+import { isUnscoredParts, parseStoredScoreParts, scoreTooltip } from "@/lib/news/lead-score";
 
 const users = new WeakMap<Document, { count: number; dispose: () => void }>();
 
@@ -1392,10 +1392,23 @@ export function Field({
 }
 
 export function Score({ v, parts }: { v: number; parts?: unknown }) {
+  const parsed = parseStoredScoreParts(parts);
+  /*
+    A meeting lead no model scored carries fallback numbers (walk 465, fault
+    2). They are not a score, so the badge says "Not scored" instead of
+    drawing them as one.
+  */
+  if (isUnscoredParts(parsed)) {
+    return (
+      <span className="score unscored" title={scoreTooltip(v, parsed)}>
+        Not scored
+      </span>
+    );
+  }
   return (
     <span
       className={"score" + (v >= 14 ? " hot" : v >= 10 ? " warm" : "")}
-      title={scoreTooltip(v, parseStoredScoreParts(parts))}
+      title={scoreTooltip(v, parsed)}
     >
       {v}
     </span>
