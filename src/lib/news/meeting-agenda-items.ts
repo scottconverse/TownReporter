@@ -1,6 +1,7 @@
 import { fetchPublicHttp } from "./fetch-url.ts";
 import { compiledDocumentUrl, preferredDocuments, type PrimeGovDocument, type PrimeGovMeeting } from "./primegov.ts";
 import type { PacketItem } from "./meeting-story-section5.ts";
+import { extractPdfTextOffThread } from "./pdf-text.ts";
 
 const ITEM_LINE = /^\s*(\d{1,2})\.\s+([^\n]{3,120})$/gm;
 
@@ -169,9 +170,10 @@ export async function packetItemsFromAgendaText(text: string): Promise<PacketIte
 }
 
 async function extractPdfText(bytes: Uint8Array): Promise<string> {
-  const { extractText } = await import("unpdf");
-  const result = await extractText(bytes, { mergePages: true });
-  return String((result as { text?: unknown }).text ?? "");
+  // Off the main thread (Dec 10 2026) so a large agenda cannot stall the
+  // event loop; same `mergePages` result shape as before.
+  const text = await extractPdfTextOffThread(bytes, { mergePages: true });
+  return String(text ?? "");
 }
 
 function agendaDocument(meeting: PrimeGovMeeting): PrimeGovDocument | null {

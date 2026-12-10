@@ -1,5 +1,6 @@
 import { startUnattendedScheduler } from "../../src/lib/news/unattended-scheduler.ts";
 import { getSql } from "../../src/lib/db.ts";
+import { getSchemaWarmupPromise } from "../../src/lib/schema-warmup.ts";
 import { reconcileConfiguredMeetingArtifactStorage } from "../../src/lib/news/meeting-artifact-reconciliation.ts";
 
 /**
@@ -23,5 +24,8 @@ export default async function unattendedClock() {
   if (reconciliation.failed.length) {
     console.error("[meeting-artifacts] startup reconciliation could not check every configured newsroom", reconciliation.failed);
   }
-  startUnattendedScheduler();
+  // Resumed jobs wait for the schema warm-up plus a 20 s grace period
+  // (Dec 10 2026) so the first page requests are served first. The warm-up is
+  // already started by `server/plugins/schema-warmup.ts`; this shares it.
+  startUnattendedScheduler({ waitForWarmup: getSchemaWarmupPromise });
 }

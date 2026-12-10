@@ -25,6 +25,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import { libreOfficeKindForName, type LibreOfficeKind } from "./story-document-text.ts";
+import { extractPdfTextOffThread } from "./pdf-text.ts";
 
 export const LIBREOFFICE_DOWNLOAD_URL = "https://www.libreoffice.org/download/";
 export const LIBREOFFICE_INSTALL_MESSAGE = "Install LibreOffice to read Excel and PowerPoint files";
@@ -293,9 +294,9 @@ function extensionOf(filename: string) {
 }
 
 async function pdfPages(pdf: Uint8Array): Promise<string[]> {
-  const { extractText } = await import("unpdf");
-  const result = await extractText(Uint8Array.from(pdf), { mergePages: false });
-  const pages = Array.isArray(result.text) ? result.text : [String(result.text ?? "")];
+  // Off the main thread (Dec 10 2026): PDF parsing must never block pages.
+  const text = await extractPdfTextOffThread(pdf, { mergePages: false });
+  const pages = Array.isArray(text) ? text : [String(text ?? "")];
   return pages.map((page) => String(page ?? "").trim());
 }
 

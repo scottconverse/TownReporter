@@ -56,6 +56,11 @@ function makeRoot(t, { chunk = true } = {}) {
   const seed = join(root, SEED_REL);
   mkdirSync(join(seed, ".."), { recursive: true });
   writeFileSync(seed, JSON.stringify({ services: 151 }));
+  // The PDF text worker is started by a runtime URL (Dec 10 2026), so the copy
+  // script must place it in the server bundle too.
+  const pdfWorker = join(root, "src/lib/news/pdf-text-worker.mjs");
+  mkdirSync(join(pdfWorker, ".."), { recursive: true });
+  writeFileSync(pdfWorker, "// worker fixture\n");
   if (chunk) {
     const chunks = join(server, "_chunks");
     mkdirSync(chunks, { recursive: true });
@@ -94,6 +99,10 @@ test("a standalone Node build carries the matching render runtime without an anc
     "playwright-core": "1.62.1",
   });
   assert.ok(existsSync(join(server, "_libs/pglite.wasm")));
+  assert.ok(
+    existsSync(join(server, "pdf-text-worker.mjs")),
+    "expected the PDF text worker beside the server bundle",
+  );
 });
 
 test("the directory seed lands beside every built chunk that reads it", (t) => {

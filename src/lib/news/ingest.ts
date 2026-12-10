@@ -20,6 +20,7 @@ import {
   publicPageRoutes,
 } from "./refusal-routes.ts";
 import { characterLength, pdfTextPreview } from "./pdf-read.ts";
+import { extractPdfTextOffThread } from "./pdf-text.ts";
 
 /** Archive cap. Planner context is sliced at retrieval, never here. */
 export const ARCHIVE_TEXT_CAP = 2_000_000;
@@ -276,11 +277,12 @@ export async function extractPdfBetter(
 ): Promise<PdfExtract> {
   const ocr = impl === undefined ? (ocrImpl ?? (await loadDefaultOcr())) : impl;
   try {
-    const { extractText } = await import("unpdf");
-    // PDF.js transfers (detaches) this array's buffer to its worker. Preserve
-    // the original for regex/OCR fallback and the captured raw-byte receipt.
-    const result = await extractText(Uint8Array.from(buf), { mergePages: false });
-    const pagesRaw = Array.isArray(result.text) ? result.text : [String(result.text ?? "")];
+    // Parsed in a worker thread (Dec 10 2026): a big PDF on the main thread
+    // stopped pages answering after a restart. The helper copies the bytes
+    // before transfer, so `buf` survives for the regex/OCR fallback and the
+    // captured raw-byte receipt.
+    const rawText = await extractPdfTextOffThread(buf, { mergePages: false });
+    const pagesRaw = Array.isArray(rawText) ? rawText : [String(rawText ?? "")];
     const pages: PdfPage[] = pagesRaw.map((t, i) => {
       const layoutText = String(t ?? "").trim();
       return {

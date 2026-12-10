@@ -1,5 +1,6 @@
 import { tickAllDueMonitors } from "./monitors-cron.ts";
 import { drainQueuedJobs, reattachDurableJobsOnStartup } from "./jobs.ts";
+import { reattachAfterBootGrace } from "./startup-reattach.ts";
 import { tickDailyScans } from "./daily-scan.server.ts";
 import { tickRoutineNoticeEditions } from "./routine-notice-worker.server.ts";
 import { tickStatsReports } from "./stats-reports.server.ts";
@@ -45,7 +46,18 @@ const globalClock = globalThis as typeof globalThis & {
   __unattendedSchedulerStarted__?: boolean;
 };
 
-export function startUnattendedScheduler(): void {
+export interface UnattendedSchedulerOptions {
+  /**
+   * Resolves when the boot-time schema warm-up has finished attempting.
+   * Injected by `server/plugins/unattended-clock.ts` so this module does not
+   * import `schema-warmup.ts` (whose registry graph would drag every
+   * `ensure*Schema` module into every consumer, including DOM fixtures).
+   * Defaults to already-resolved for callers with no warm-up to wait for.
+   */
+  waitForWarmup?: () => Promise<unknown>;
+}
+
+export function startUnattendedScheduler(options: UnattendedSchedulerOptions = {}): void {
   if (typeof window !== "undefined") return;
   if (globalClock.__unattendedSchedulerStarted__) return;
   globalClock.__unattendedSchedulerStarted__ = true;
@@ -182,16 +194,22 @@ export function startUnattendedScheduler(): void {
   };
 
   /*
-    Reattach durable work immediately at process start. The ordinary job
-    clock below still handles later kicks and stale reclaim; this first sweep
-    is what prevents a restarted server from leaving already-durable
-    queued/running work stranded until a human click or the 8-second tick.
+    Reattach durable work at process start — but only after the schema warm-up
+    and a short grace period (Dec 10 2026: an immediate reattach let a resumed
+    356-source scan burst share the main thread with the warm-up, and pages
+    timed out for ~80 s after the port opened). The ordinary job clock below
+    still handles later kicks and stale reclaim; this first sweep is what
+    prevents a restarted server from leaving already-durable queued/running
+    work stranded until a human click or the 8-second tick.
 
     It is idempotent and safe under concurrent starts: reattachment goes
     through the existing claim-token conditional update, so only one process
     can claim any row. It never signals a persisted PID (ENG-06).
   */
-  void reattachDurableJobsOnStartup().catch((err) => {
+  void reattachAfterBootGrace({
+    warmup: options.waitForWarmup ?? (() => Promise.resolve()),
+    reattach: reattachDurableJobsOnStartup,
+  }).catch((err) => {
     console.error("[townreporter] startup job reattachment failed:", err);
   });
   void getSql().then((sql) => restoreYoutubeCaptureRetries(sql)).catch((err) => {

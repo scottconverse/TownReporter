@@ -82,6 +82,25 @@ for (const [rel, destSub] of ASSETS) {
   copied += 1;
 }
 
+/*
+  PDF text extraction runs in a worker thread (Dec 10 2026 incident). The host
+  helper starts it from a runtime URL, so Nitro cannot trace the file and would
+  not emit it; copy it beside every server bundle. Without it the helper logs
+  once and falls back to the old in-thread parse, which is exactly the block
+  this fix removes.
+*/
+const PDF_WORKER_SOURCE = "src/lib/news/pdf-text-worker.mjs";
+for (const dir of SERVER_DIRS.filter((candidate) => existsSync(candidate))) {
+  const from = join(root, PDF_WORKER_SOURCE);
+  if (!existsSync(from)) {
+    console.warn(`[assets] missing source: ${PDF_WORKER_SOURCE}`);
+    missing += 1;
+    continue;
+  }
+  copyFileSync(from, join(dir, "pdf-text-worker.mjs"));
+  copied += 1;
+}
+
 console.log(`[assets] copied ${copied} file(s) into ${serverDir}`);
 // render-fetch uses a variable import to keep Playwright out of serverless
 // bundles. Nitro cannot trace that import, so a standalone Node deployment
