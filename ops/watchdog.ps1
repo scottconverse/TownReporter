@@ -946,7 +946,7 @@ if ($env:WATCHDOG_TEST_MODE -ne '1') {
       if ($lastAttemptFailed -and $minutesSinceAttempt -ge 0 -and $minutesSinceAttempt -lt 30) {
         Write-Log "backup: a backup is due, but the last attempt failed $minutesSinceAttempt minute(s) ago; waiting half an hour before trying again"
       } else {
-        $desk = Test-TownReporterDeskBusy -App $app
+        $desk = Test-TownReporterDeskBusy -App $app -LogFile (Join-Path $logDir "backup.log")
         if ($desk -eq 'busy') {
           Write-Log "backup: a backup is due, but an editor job is running; leaving it for the next run"
         } else {
@@ -1004,7 +1004,7 @@ if ($env:WATCHDOG_TEST_MODE -ne '1') {
     )
 
     if ($pgUp) {
-      $scan = Get-TownReporterScanState -App $app -PgPort ([int]$pgPort)
+      $scan = Get-TownReporterScanState -App $app -PgPort ([int]$pgPort) -LogFile $log
       $verdict = Test-TownReporterScanAlert -State $scan -Now (Get-Date)
       $conditions += @{ Id = 'scan-missing'; Active = $verdict.Active; Detail = $verdict.Detail }
     } else {

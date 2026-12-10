@@ -92,11 +92,40 @@ $settings = New-ScheduledTaskSettingsSet `
   -ExecutionTimeLimit (New-TimeSpan -Hours 2) `
   -Priority 5
 
+<#
+  The Watchdog gets its own, much shorter limit: 30 minutes, not 2 hours.
+
+  Why 30. Its longest legal run is a repair plus the nightly backup it may
+  take inside the same run:
+    * up to 300 s waiting for an app start to answer (the task path), on top
+      of bounded probes -- two 20 s app probes with a 30 s gap, a 30 s public
+      probe, and the Postgres/alert psql probes now capped at about a minute
+      each;
+    * a ~700 MB pg_dump, a verified copy to D:, and the prune, all inside
+      Invoke-TownReporterBackupRun.
+  It does NOT wait out WATCHDOG_START_DEADLINE_SECONDS (600 s): a start that
+  old is stopped and restarted by a later run, not waited on by this one. So
+  30 minutes (1800 s) covers the worst legal run with margin.
+
+  Why not 2 hours. The task runs every 5 minutes with
+  MultipleInstances=IgnoreNew, so a run that wedges stops every other run.
+  On 2026-12-09 one did -- an unbounded psql connect -- and the paper was
+  unwatched for 2 hours, until Task Scheduler killed it at this limit. A
+  shorter limit bounds that silence to 30 minutes.
+#>
+$watchdogSettings = New-ScheduledTaskSettingsSet `
+  -AllowStartIfOnBatteries `
+  -DontStopIfGoingOnBatteries `
+  -StartWhenAvailable `
+  -MultipleInstances IgnoreNew `
+  -ExecutionTimeLimit (New-TimeSpan -Minutes 30) `
+  -Priority 5
+
 $tasks = @(
   @{ Name = "TownReporter";                Action = (PsAction     "start-townreporter.ps1"); Trigger = $atLogon;   Boot = $true; Why = "starts Postgres, migrates, serves the paper" },
   @{ Name = "TownReporter Tunnel";         Action = (PsAction     "run-tunnel.ps1");         Trigger = $atLogon;   Boot = $true; Why = "connects the Cloudflare Tunnel" },
   @{ Name = "TownReporter Monitors";       Action = (HiddenAction "cron-tick.ps1");          Trigger = $everyFive; Why = "rechecks watched sources, drains desk jobs" },
-  @{ Name = "TownReporter Watchdog";       Action = (HiddenAction "watchdog.ps1");           Trigger = $everyFive; Why = "restarts whatever has stopped" },
+  @{ Name = "TownReporter Watchdog";       Action = (HiddenAction "watchdog.ps1");           Trigger = $everyFive; Why = "restarts whatever has stopped"; Settings = $watchdogSettings },
   @{ Name = "TownReporter Restart";        Action = (PsAction     "restart-app.ps1");        Trigger = $null;      Why = "on demand, from the Server page" },
   @{ Name = "TownReporter Tunnel Restart"; Action = (PsAction     "restart-tunnel.ps1");     Trigger = $null;      Why = "on demand, from the Server page" }
 )
@@ -168,10 +197,13 @@ foreach ($t in $tasks) {
     Unregister-ScheduledTask -TaskName $name -Confirm:$false
   }
 
+  # Per-task settings: only the Watchdog overrides the shared set, so its
+  # 30-minute ExecutionTimeLimit cannot leak onto any other task.
+  $taskSettings = if ($t.Settings) { $t.Settings } else { $settings }
   $args = @{
     TaskName    = $name
     Action      = $t.Action
-    Settings    = $settings
+    Settings    = $taskSettings
     Description = "TownReporter: $($t.Why)"
   }
   if ($t.Trigger) { $args.Trigger = $t.Trigger }

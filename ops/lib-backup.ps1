@@ -987,17 +987,32 @@ function New-TownReporterBackup {
     # Same call promote.ps1 made: no -h, so it uses the same default the psql
     # probes use, and no --no-comments, which is why the completeness check can
     # look for pg_dump's own header wording.
+    #
+    # Bounded wait (2026-12-09): PGCONNECT_TIMEOUT stops a slow Postgres
+    # holding pg_dump in the connect phase forever. There is deliberately no
+    # statement_timeout here -- a complete dump is a legal long job -- but
+    # lock_timeout makes it fail (and be logged, and dropped) instead of
+    # waiting behind a lock indefinitely. The caller's PG* values are restored.
+    $priorConnectTimeout = $env:PGCONNECT_TIMEOUT
+    $priorPgOptions = $env:PGOPTIONS
+    $dumpExit = -1
     try {
+      $env:PGCONNECT_TIMEOUT = '10'
+      $env:PGOPTIONS = '-c lock_timeout=10000'
       & $pgDump -p $PgPort -U postgres -d $Database -f $path
+      $dumpExit = $LASTEXITCODE
     } catch {
       Remove-TownReporterFailedDump -Path $path -LogFile $LogFile | Out-Null
       Write-TownReporterBackupLog $LogFile "$name FAILED: pg_dump would not run ($($_.Exception.Message))"
       return @{ Ok = $false; Reason = "pg_dump would not run ($($_.Exception.Message))"; Name = $name; Path = $path }
+    } finally {
+      $env:PGCONNECT_TIMEOUT = $priorConnectTimeout
+      $env:PGOPTIONS = $priorPgOptions
     }
-    if ($LASTEXITCODE -ne 0) {
+    if ($dumpExit -ne 0) {
       Remove-TownReporterFailedDump -Path $path -LogFile $LogFile | Out-Null
-      Write-TownReporterBackupLog $LogFile "$name FAILED: pg_dump exited $LASTEXITCODE"
-      return @{ Ok = $false; Reason = "pg_dump exited $LASTEXITCODE"; Name = $name; Path = $path }
+      Write-TownReporterBackupLog $LogFile "$name FAILED: pg_dump exited $dumpExit"
+      return @{ Ok = $false; Reason = "pg_dump exited $dumpExit"; Name = $name; Path = $path }
     }
   }
 
@@ -1884,7 +1899,11 @@ function Test-TownReporterDeskBusy {
     [string]$App = (Split-Path -Parent $PSScriptRoot),
     [string]$Psql,
     [int]$PgPort = 5433,
-    [string]$Database
+    [string]$Database,
+    # Where a timed-out probe is recorded. Optional, so the other callers
+    # (promote.ps1) keep their current behavior; the watchdog passes its
+    # backup log.
+    [string]$LogFile
   )
   if (-not $EnvFile) { $EnvFile = Join-Path $App ".env" }
   if (-not $Database) {
@@ -1896,8 +1915,46 @@ function Test-TownReporterDeskBusy {
   if (-not $Psql) { $Psql = Join-Path "$env:USERPROFILE\scoop\apps\postgresql\current\bin" 'psql.exe' }
   if (-not (Test-Path -LiteralPath $Psql)) { return 'unknown' }
   try {
-    $count = & $Psql -p $PgPort -U postgres -d $Database -tAc "select count(*) from desk_jobs where status in ('running','queued')"
-    if ($LASTEXITCODE -ne 0) { return 'unknown' }
+    # Bounded wait (2026-12-09): psql has no connect timeout by default, and
+    # this is the first Postgres call the watchdog makes when a backup is due
+    # -- the other candidate for the two-hour hang. PGCONNECT_TIMEOUT bounds
+    # connecting; statement_timeout and lock_timeout bound the query, so one
+    # probe is limited to about a minute (10 s + 45 s). Restored afterwards.
+    $priorConnectTimeout = $env:PGCONNECT_TIMEOUT
+    $priorPgOptions = $env:PGOPTIONS
+    $priorEap = $ErrorActionPreference
+    $psqlErr = [IO.Path]::GetTempFileName()
+    $count = $null
+    $psqlExit = -1
+    $errText = ''
+    try {
+      $env:PGCONNECT_TIMEOUT = '10'
+      $env:PGOPTIONS = '-c statement_timeout=45000 -c lock_timeout=10000'
+      # stderr to a file. In Windows PowerShell 5.1 a native command's stderr
+      # is an ErrorRecord, and under $ErrorActionPreference = Stop that
+      # terminates the call; 'Continue' for this line lets the exit code be
+      # read. 2>&1 in the pipeline must never be used.
+      $ErrorActionPreference = 'Continue'
+      $count = & $Psql -p $PgPort -U postgres -d $Database -tAc "select count(*) from desk_jobs where status in ('running','queued')" 2> $psqlErr
+      $psqlExit = $LASTEXITCODE
+      if (Test-Path -LiteralPath $psqlErr) { $errText = [string](Get-Content -LiteralPath $psqlErr -Raw -ErrorAction SilentlyContinue) }
+    } finally {
+      $ErrorActionPreference = $priorEap
+      $env:PGCONNECT_TIMEOUT = $priorConnectTimeout
+      $env:PGOPTIONS = $priorPgOptions
+      Remove-Item -LiteralPath $psqlErr -Force -ErrorAction SilentlyContinue
+    }
+    if ($psqlExit -ne 0) {
+      if ($errText -match 'timeout|timed out|canceling statement') {
+        # Same decision as 'unknown' -- it does NOT defer the backup -- but the
+        # timeout itself is recorded, because a silent 'unknown' was how a slow
+        # Postgres looked like a healthy check.
+        if ($LogFile) {
+          Write-TownReporterBackupLog $LogFile "the desk-busy check timed out after about a minute; treating it as unknown and going on"
+        }
+      }
+      return 'unknown'
+    }
     $trimmed = ([string]$count).Trim()
     if ($trimmed -notmatch '^\d+$') { return 'unknown' }
     if ([int]$trimmed -gt 0) { return 'busy' }

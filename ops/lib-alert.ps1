@@ -427,7 +427,11 @@ function Get-TownReporterScanState {
     [string]$App = (Split-Path -Parent $PSScriptRoot),
     [string]$Psql,
     [int]$PgPort = 5433,
-    [string]$Database
+    [string]$Database,
+    # Where a timed-out probe is recorded. Optional: a caller that does not
+    # pass one (the Control page's read) still gets the bounded wait and the
+    # same Ok = $false result, just without the extra line.
+    [string]$LogFile
   )
   if (-not $EnvFile) { $EnvFile = Join-Path $App ".env" }
   if (-not $Database) {
@@ -472,8 +476,50 @@ select (select zone from tz) || '|' ||
        coalesce(replace((select left(error, 200) from last_scan), '|', '/'), '')
 '@
   try {
-    $line = & $Psql -p $PgPort -U postgres -d $Database -tAc $sql 2>$null
-    if ($LASTEXITCODE -ne 0) {
+    # Bounded wait (2026-12-09). This probe is what held the watchdog for two
+    # hours on 2026-12-09: psql has no connect timeout by default, so a slow
+    # Postgres blocked the alert section indefinitely. PGCONNECT_TIMEOUT bounds
+    # connection establishment; statement_timeout and lock_timeout are sent as
+    # session options, so the query itself cannot run past them either. A
+    # single probe is therefore bounded to about a minute (10 s connect + 45 s
+    # statement). The caller's own PG* values are restored afterwards.
+    $priorConnectTimeout = $env:PGCONNECT_TIMEOUT
+    $priorPgOptions = $env:PGOPTIONS
+    $priorEap = $ErrorActionPreference
+    $psqlErr = [IO.Path]::GetTempFileName()
+    $line = $null
+    $psqlExit = -1
+    $errText = ''
+    try {
+      $env:PGCONNECT_TIMEOUT = '10'
+      $env:PGOPTIONS = '-c statement_timeout=45000 -c lock_timeout=10000'
+      # stderr goes to a file. In Windows PowerShell 5.1 a native command's
+      # stderr becomes an ErrorRecord, and under the watchdog's
+      # $ErrorActionPreference = Stop that TERMINATES the call; 'Continue' for
+      # just this line lets the exit code and the message be read instead.
+      # (2>&1 in the pipeline must never be used: it terminates the script.)
+      $ErrorActionPreference = 'Continue'
+      $line = & $Psql -p $PgPort -U postgres -d $Database -tAc $sql 2> $psqlErr
+      $psqlExit = $LASTEXITCODE
+      if (Test-Path -LiteralPath $psqlErr) { $errText = [string](Get-Content -LiteralPath $psqlErr -Raw -ErrorAction SilentlyContinue) }
+    } finally {
+      $ErrorActionPreference = $priorEap
+      $env:PGCONNECT_TIMEOUT = $priorConnectTimeout
+      $env:PGOPTIONS = $priorPgOptions
+      Remove-Item -LiteralPath $psqlErr -Force -ErrorAction SilentlyContinue
+    }
+    if ($psqlExit -ne 0) {
+      if ($errText -match 'timeout|timed out|canceling statement') {
+        # A timed-out call is the 'unknown' path, and it says so: the scan is
+        # left exactly as it was (Test-TownReporterScanAlert returns Active =
+        # $null for Ok = $false) rather than being cleared on a question that
+        # could not be answered.
+        $reason = 'the database did not answer within about a minute (the psql call timed out), so the daily scan could not be read'
+        if ($LogFile) {
+          "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  scan: $reason" | Add-Content -LiteralPath $LogFile -Encoding UTF8
+        }
+        return @{ Ok = $false; Reason = $reason }
+      }
       return @{ Ok = $false; Reason = 'the database did not answer, so the daily scan could not be read' }
     }
     $text = ([string]$line).Trim()

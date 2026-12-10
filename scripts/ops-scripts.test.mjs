@@ -1991,3 +1991,66 @@ test(
     assert.equal(code, 0, `the fixture exited ${code}:\n${out}`);
   },
 );
+
+/**
+ * The watchdog's Postgres calls are bounded, and its own task cannot hang for
+ * two hours.
+ *
+ * 2026-12-09: Windows made new Postgres connections slow, psql has no connect
+ * timeout by default, and the Watchdog task (every 5 minutes,
+ * MultipleInstances=IgnoreNew) sat on one call from 14:46 until Task Scheduler
+ * killed it at 16:39 -- the task's 2-hour ExecutionTimeLimit. No watchdog ran
+ * for two hours and the paper stayed down.
+ *
+ * Static checks on purpose: the settings that failed are an environment
+ * variable on a native client and a property of a scheduled task, neither of
+ * which this suite can execute against a real database. The value that matters
+ * is that a bound is present, so a later edit cannot quietly remove it.
+ */
+test("the watchdog's psql calls and its task limit are bounded", () => {
+  const alert = readFileSync(join(OPS, "lib-alert.ps1"), "utf8");
+  const backup = readFileSync(join(OPS, "lib-backup.ps1"), "utf8");
+  const watchdog = readFileSync(join(OPS, "watchdog.ps1"), "utf8");
+  const install = readFileSync(join(OPS, "install-tasks.ps1"), "utf8");
+
+  // 1. Every libpq client the watchdog reaches sets a connect timeout.
+  for (const [name, text] of [["lib-alert.ps1", alert], ["lib-backup.ps1", backup]]) {
+    assert.match(text, /PGCONNECT_TIMEOUT\s*=\s*'10'/, `${name} must bound the Postgres connect wait to 10 s`);
+  }
+  // 2. The two blocking probes also bound the query itself, so a listener that
+  //    accepts a connection but never answers cannot hold the run.
+  for (const [name, text] of [["lib-alert.ps1", alert], ["lib-backup.ps1", backup]]) {
+    assert.match(
+      text,
+      /PGOPTIONS\s*=\s*'-c statement_timeout=45000 -c lock_timeout=10000'/,
+      `${name} must set a statement timeout on its psql probe`,
+    );
+  }
+  // 3. The watchdog hands the probe its log, so a timed-out call is recorded
+  //    rather than silently becoming "unknown".
+  assert.match(watchdog, /Test-TownReporterDeskBusy[^\r\n]*-LogFile/, "a timed-out desk-busy probe must be logged");
+  assert.match(watchdog, /Get-TownReporterScanState[^\r\n]*-LogFile/, "a timed-out scan probe must be logged");
+
+  // 4. The Watchdog task carries its own 30-minute limit, and it is the only
+  //    task that overrides the shared settings.
+  const wdStart = install.indexOf("$watchdogSettings = New-ScheduledTaskSettingsSet");
+  const tasksStart = install.indexOf("$tasks = @(");
+  assert.ok(wdStart >= 0 && tasksStart > wdStart, "install-tasks.ps1 must define $watchdogSettings before $tasks");
+  const wdBlock = install.slice(wdStart, tasksStart);
+  assert.match(wdBlock, /-ExecutionTimeLimit \(New-TimeSpan -Minutes 30\)/, "the Watchdog task's limit must be 30 minutes");
+  assert.doesNotMatch(wdBlock, /-ExecutionTimeLimit \(New-TimeSpan -Hours 2\)/, "the Watchdog task must not keep the 2-hour limit");
+
+  const sharedBlock = install.slice(install.indexOf("$settings = New-ScheduledTaskSettingsSet"), wdStart);
+  assert.match(sharedBlock, /-ExecutionTimeLimit \(New-TimeSpan -Hours 2\)/, "the other tasks keep their existing limit");
+
+  const watchdogEntry = install.match(/\{ Name = "TownReporter Watchdog"[^\r\n]*\}/);
+  assert.ok(watchdogEntry, "install-tasks.ps1 must still register the Watchdog task");
+  assert.match(watchdogEntry[0], /Settings = \$watchdogSettings/, "the Watchdog task must use its own settings");
+
+  assert.match(install, /\$taskSettings = if \(\$t\.Settings\) \{ \$t\.Settings \} else \{ \$settings \}/, "each task must register its own settings");
+  assert.equal(
+    (install.match(/Settings = \$watchdogSettings/g) || []).length,
+    1,
+    "only the Watchdog task may override the shared settings",
+  );
+});
