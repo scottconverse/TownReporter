@@ -2244,6 +2244,87 @@ export function composeScanRunSummary(input: {
   return cutAtSentenceEnd(summary, limit);
 }
 
+/**
+ * WC-4 (PR 466 follow-up): mark a saved summary that was cut mid-word BEFORE
+ * the fix.
+ *
+ * `cutAtSentenceEnd` now trims the model paragraph on a sentence boundary
+ * when a scan saves its note, but every summary saved before that fix still
+ * carries the old raw cut: the 2026-12-09 10:44 scan reads "...paid for with a
+ * nearly $50,000 State Histor This scan left out 1 standing page...". The lost
+ * words are gone; only the display can show that something is missing.
+ *
+ * The desk's tail sentences (the decisions sentence, the resurfaced sentence,
+ * the meetings coverage line, the registry sentence -- see `composeScanRunSummary`)
+ * are always appended after the paragraph. When one of them follows a
+ * character that is not a sentence end, "…" is inserted right after the cut
+ * word. Nothing else in the text changes, and the stored value is untouched.
+ */
+const SCAN_SUMMARY_TAIL_OPENINGS: readonly RegExp[] = [
+  // scanDecisionsSentence
+  /^This scan (?:left out|stamped) /,
+  // resurfacedSummarySentence
+  /^\d+ leads? matched (?:a story|stories) you already killed and (?:was|were) stamped, not refiled/,
+  /^\d+ matched (?:an open lead|open leads)/,
+  /^\d+ filed and marked maybe-same-as /,
+  /^(?:one story was found twice|\d+ stories were each found twice) in this scan/,
+  /^\d+ stories? you killed came back with new facts/,
+  // the meetings coverage line
+  /^meetings(?: resume)?: /,
+  // registryChangeSentence
+  /^\d+ registry changes? (?:auto-published|rejected for lack of)/,
+  /^\d+ crisis service changes? listed first on the desk/,
+];
+
+/** True when `rest` starts a tail sentence and holds nothing but tail
+ *  sentences from there to the end of the summary. */
+function scanSummaryIsTailRun(rest: string): boolean {
+  if (!SCAN_SUMMARY_TAIL_OPENINGS.some((re) => re.test(rest))) return false;
+  // A sentence break inside the run is only allowed when another tail
+  // sentence follows it; otherwise the match was inside the paragraph. A
+  // break is a period before a capital (so "e.g. 'Title'", "Oct. 17" and
+  // "Main St. in" are not breaks).
+  const breaks = /\.\s+(?=[A-Z])/g;
+  let m: RegExpExecArray | null;
+  while ((m = breaks.exec(rest))) {
+    const after = rest.slice(m.index + m[0].length);
+    if (!SCAN_SUMMARY_TAIL_OPENINGS.some((re) => re.test(after))) return false;
+  }
+  return true;
+}
+
+/** The index where the desk's tail sentences start, or -1. */
+function scanSummaryTailStart(text: string): number {
+  for (let i = 1; i < text.length; i++) {
+    if (!/\s/.test(text[i - 1] ?? "")) continue;
+    if (scanSummaryIsTailRun(text.slice(i))) return i;
+  }
+  return -1;
+}
+
+/** True when `prefix` ends on a sentence end ("." "!" "?" "…"), allowing a
+ *  closing quote or bracket after it. */
+function scanSummaryEndsSentence(prefix: string): boolean {
+  if (/[.!?…]$/.test(prefix)) return true;
+  if (/["'”’)\]}»]$/.test(prefix)) {
+    return /[.!?…]$/.test(prefix.slice(0, -1).trimEnd());
+  }
+  return false;
+}
+
+export function scanSummaryForDisplay(summary: string | null | undefined): string {
+  const text = String(summary ?? "");
+  if (!text) return text;
+  const tail = scanSummaryTailStart(text);
+  if (tail < 0) return text;
+  let q = tail - 1;
+  while (q >= 0 && /\s/.test(text[q] ?? "")) q--;
+  if (q < 0) return text;
+  const paragraph = text.slice(0, q + 1);
+  if (scanSummaryEndsSentence(paragraph)) return text;
+  return `${paragraph}…${text.slice(q + 1)}`;
+}
+
 export function composeZeroLeadSummary(input: { fetched: number; changed: number }): string {
   if (input.fetched <= 0) return "No sources were fetched.";
   const same = Math.max(0, input.fetched - input.changed);

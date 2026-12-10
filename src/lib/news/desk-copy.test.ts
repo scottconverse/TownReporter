@@ -11,6 +11,7 @@ import {
   COMPARE_HEADING,
   COMPARE_PRIOR_LABEL,
   composeZeroLeadSummary,
+  scanSummaryForDisplay,
   duplicateKillReason,
   killedAsDuplicateNote,
   killRecordLine,
@@ -2549,5 +2550,46 @@ describe("isWebAddress (F09: a non-web scheme is plain text)", () => {
     assert.equal(isWebAddress("mailto:editor@example.org"), false);
     assert.equal(isWebAddress(""), false);
     assert.equal(isWebAddress(null), false);
+  });
+});
+
+describe("scanSummaryForDisplay (WC-4: an old mid-word cut is marked)", () => {
+  it("marks the 2026-12-09 saved cut before the decisions sentence", () => {
+    const summary =
+      "Council approved the purchase, paid for with a nearly $50,000 State Histor " +
+      "This scan left out 1 standing page; stamped 1 repeat onto stories already in the paper.";
+    assert.equal(
+      scanSummaryForDisplay(summary),
+      "Council approved the purchase, paid for with a nearly $50,000 State Histor… " +
+        "This scan left out 1 standing page; stamped 1 repeat onto stories already in the paper.",
+    );
+  });
+
+  it("leaves a paragraph that already ends a sentence before the tail unchanged", () => {
+    const summary =
+      "Council approved the purchase, paid for with a nearly $50,000 State Historic grant. " +
+      "This scan left out 1 standing page.";
+    assert.equal(scanSummaryForDisplay(summary), summary);
+  });
+
+  it("leaves a summary with no tail unchanged", () => {
+    const summary = "Council approved the purchase, paid for with a nearly $50,000 State Histor";
+    assert.equal(scanSummaryForDisplay(summary), summary);
+  });
+
+  it("marks a cut before the meetings coverage line", () => {
+    const summary = "The pass read every page and the recorder cut off mid-w " + "meetings: 4 found, 3 captured, 1 failed";
+    assert.equal(
+      scanSummaryForDisplay(summary),
+      "The pass read every page and the recorder cut off mid-w… meetings: 4 found, 3 captured, 1 failed",
+    );
+  });
+
+  it("marks a cut before the registry sentence", () => {
+    const summary = "The clerk filed the notice and the record stopped at page fo " + "2 registry changes auto-published, 1 new.";
+    assert.equal(
+      scanSummaryForDisplay(summary),
+      "The clerk filed the notice and the record stopped at page fo… 2 registry changes auto-published, 1 new.",
+    );
   });
 });

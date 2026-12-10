@@ -7,7 +7,7 @@ import { ScanSourceCoverageList } from "@/components/scan-source-coverage";
 import { ListSkeleton, Notice, ScreenError } from "@/components/states";
 import { deleteScanSourcePackFn, listAcceptedScanSources, listScanSourcePacksFn, listScans, listSources, renameScanSourcePackFn, saveScanSourcePackFn } from "@/lib/news/desk";
 import { runScan } from "@/components/scoped-actions";
-import { editorActionError, editorScanError, scanCliNotFoundNote, scanCountsLine, scanCoverageLine, scanRowLine, parseFailedSources, failedSourcesLine, scanZeroWhy, stalledRunCopy } from "@/lib/news/desk-copy";
+import { editorActionError, editorScanError, scanCliNotFoundNote, scanCountsLine, scanCoverageLine, scanRowLine, scanSummaryForDisplay, parseFailedSources, failedSourcesLine, scanZeroWhy, stalledRunCopy } from "@/lib/news/desk-copy";
 import { parseScanSourceCoverage } from "@/lib/news/scan-source-coverage";
 import { usePaperDateFormatters } from "@/lib/paper-context-state";
 import { useDeskAction } from "@/components/desk-action";
@@ -372,7 +372,7 @@ function ScanPage() {
           {failedSourcesLine(parseFailedSources(last.failed_sources)) ? (
             <p className="wire-warn">{failedSourcesLine(parseFailedSources(last.failed_sources))}</p>
           ) : null}
-          {last.summary ? <p className="wire-sum">{last.summary}</p> : null}
+          {last.summary ? <p className="wire-sum">{scanSummaryForDisplay(last.summary)}</p> : null}
           <Link to="/desk/queue">
             <InkButton>Open the queue</InkButton>
           </Link>
@@ -473,7 +473,7 @@ function ScanPage() {
                       />
                       {s.execution_origin ? <p>{s.execution_origin === "scheduled" ? "Scheduled daily scan" : "Manual scan"}</p> : null}
                       <p className="scan-line">{cancelledReceipt ?? scanRowLine(s)}</p>
-                      {!cancelledReceipt && s.leads_created > 0 && s.summary ? <p className="wire-sum">{s.summary}</p> : null}
+                      {!cancelledReceipt && s.leads_created > 0 && s.summary ? <p className="wire-sum">{scanSummaryForDisplay(s.summary)}</p> : null}
                       {s.finished_at || s.error ? <>
                         {failedSourcesLine(parseFailedSources(s.failed_sources)) ? <p className="wire-warn">{failedSourcesLine(parseFailedSources(s.failed_sources))}</p> : null}
                         {cancelledReceipt ? <p className="wire-warn">{editorScanError(s.error)}</p> : s.stalled ? <p className="wire-warn">{stalledRunCopy("scan")}</p> : s.leads_created === 0 ? <p className="wire-sum">{scanZeroWhy(s)}</p> : s.error ? <p className="wire-warn">{editorScanError(s.error)}</p> : null}
