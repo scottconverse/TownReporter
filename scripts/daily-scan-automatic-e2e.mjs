@@ -550,7 +550,7 @@ async function theScanHistoryListsTheRun() {
   // Substring, never exact: the row's meta line is "<date> · Scheduled daily
   // scan" and the exact string is that whole sentence.
   // Group 4: each run is one row; its details (including the origin) sit behind "Open".
-  await page.locator(".r2-scan-details details > summary").first().click();
+  await page.locator(".r2-scan-details > summary").first().click();
   await page.getByText("Scheduled daily scan").waitFor({ timeout: 45_000 });
   step("the scan history lists the scheduled run the tick reserved");
 }
@@ -653,8 +653,14 @@ async function theOwnerRunsAndSeesTheManualGeneralScan() {
   const latestRow = page.locator(".scan-hist .scan-row").first();
   await latestRow.waitFor({ state: "visible", timeout: 45_000 });
   // Group 4: one row per run (time, fetched, leads filed, status); the origin and the details sit behind "Open".
-  await latestRow.locator(".r2-scan-details details > summary").click();
-  const latestMeta = latestRow.locator(".r2-scan-report p").first();
+  await latestRow.locator(".r2-scan-details > summary").click();
+  /*
+    The origin line is a direct child <p> of .r2-scan-report ("Manual scan"), but
+    it is no longer the first one: ScanSourceCoverageList renders its own
+    <p class="scan-line"> before it. Match the origin by its text instead of by
+    position.
+  */
+  const latestMeta = latestRow.locator(".r2-scan-report > p").filter({ hasText: /^Manual scan$/ });
   await latestMeta.waitFor({ state: "visible", timeout: 45_000 });
   const metaText = (await latestMeta.innerText()).replace(/\s+/g, " ").trim();
   must(metaText === "Manual scan", `latest visible history row is not this manual scan: ${JSON.stringify(metaText)}`);
@@ -665,7 +671,12 @@ async function theOwnerRunsAndSeesTheManualGeneralScan() {
     leadsFiledCell === String(manualRun.leads_created),
     `latest manual leads-filed column is ${JSON.stringify(leadsFiledCell)}, receipt says ${manualRun.leads_created}`,
   );
-  const latestCoverage = (await latestRow.locator(".r2-scan-report .scan-line").innerText()).replace(/\s+/g, " ").trim();
+  /*
+    ScanSourceCoverageList also renders a `.scan-line` ("Read 1 of 1 · ..."),
+    nested inside its own <section>. The coverage line this walk wants is the
+    direct child of .r2-scan-report (scanRowLine), so select it as one.
+  */
+  const latestCoverage = (await latestRow.locator(".r2-scan-report > .scan-line").innerText()).replace(/\s+/g, " ").trim();
   const leadLabel = `${manualRun.leads_created} lead${manualRun.leads_created === 1 ? "" : "s"}`;
   must(
     latestCoverage === `1 selected · 1 fetched · 1 analyzed · ${leadLabel} · 1 batch.`,
