@@ -116,6 +116,26 @@ const HEADERS: Record<string, string> = {
   ].join("; "),
 };
 
+/** Apply the header set and the document cache rule to one Headers object. */
+function applySecurityHeaders(headers: Headers, pathname: string): void {
+  for (const [name, value] of Object.entries(HEADERS)) {
+    // Never overwrite: a route that has deliberately set its own policy knows
+    // something this blanket does not.
+    if (!headers.has(name)) headers.set(name, value);
+  }
+
+  /*
+    The document cache rule, gated the same way app-chrome.ts decides what a
+    document is: by the response's own content type. A non-HTML response -- a
+    hashed `/assets` bundle, the feed, an image, a server-function JSON reply --
+    is left alone. Same never-overwrite rule as above.
+  */
+  const contentType = String(headers.get("content-type") ?? "").toLowerCase();
+  if (contentType.includes("text/html") && !headers.has("Cache-Control")) {
+    headers.set("Cache-Control", documentCacheControl(pathname));
+  }
+}
+
 export default async function securityHeadersMiddleware(
   event: HeaderEvent,
   next: () => unknown | Promise<unknown>,
@@ -133,22 +153,32 @@ export default async function securityHeadersMiddleware(
   */
   if (!(result instanceof Response)) return result;
 
-  for (const [name, value] of Object.entries(HEADERS)) {
-    // Never overwrite: a route that has deliberately set its own policy knows
-    // something this blanket does not.
-    if (!result.headers.has(name)) result.headers.set(name, value);
-  }
-
   /*
-    The document cache rule, gated the same way app-chrome.ts decides what a
-    document is: by the response's own content type. A non-HTML response -- a
-    hashed `/assets` bundle, the feed, an image, a server-function JSON reply --
-    is left alone. Same never-overwrite rule as above.
-  */
-  const contentType = String(result.headers.get("content-type") ?? "").toLowerCase();
-  if (contentType.includes("text/html") && !result.headers.has("Cache-Control")) {
-    result.headers.set("Cache-Control", documentCacheControl(event.url.pathname));
-  }
+    LV-1: some responses carry IMMUTABLE headers. `Response.redirect()` and a
+    response handed back by `fetch` are the common ones; `.set` on them throws
+    `TypeError: immutable`, and this middleware turned that into a 500 on every
+    route that redirected or proxied. A response that cannot be edited is
+    rebuilt instead: the same body, status and statusText, a mutable copy of
+    its headers, and the same never-overwrite rules applied to that copy.
+    Nothing about which headers are set has changed -- only where they go.
 
-  return result;
+    No path here may throw. If even the rebuild fails, the original response is
+    returned without the blanket headers rather than turning a page into a 500.
+  */
+  try {
+    applySecurityHeaders(result.headers, event.url.pathname);
+    return result;
+  } catch {
+    try {
+      const headers = new Headers(result.headers);
+      applySecurityHeaders(headers, event.url.pathname);
+      return new Response(result.body, {
+        status: result.status,
+        statusText: result.statusText,
+        headers,
+      });
+    } catch {
+      return result;
+    }
+  }
 }
