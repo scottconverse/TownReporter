@@ -1431,6 +1431,9 @@ jobs:
       # timeout matters, not this step's.
       - name: Prove a promotion survives its own long steps (PR1)
         run: node --test scripts/promote-step-runner.test.mjs
+      - name: Prove the watchdog waits for a stopped app's port to free (DK-5)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-watchdog-port-release.ps1
       - run: npm run build
       # One step, on purpose. The runner tears down a step's child processes
       # when the step ends, so an app booted in one step is gone by the next.

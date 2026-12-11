@@ -81,6 +81,45 @@ function Test-TownReporterPort {
 }
 
 <#
+  Wait until a port this run just freed is really free.
+
+  DK-5 (2026-12-11): the watchdog stopped a stale app PID and launched the
+  start script two seconds later. Stop-Process returns before the socket is
+  released, so the start script's `Test-TownReporterPort` still saw the dying
+  process as the owner, skipped the app start, and logged "start finished".
+  The watchdog then waited 45 s for a paper that had never been started.
+
+  "Free" means BOTH: no listener on a bindable address, AND every process this
+  run stopped is gone. Polling, not a fixed sleep, so a healthy machine pays
+  only the time the stop actually takes.
+
+  Returns an object with Freed and Seconds. It never throws and never stops a
+  process: the caller decides what to do when the port does not free.
+#>
+function Wait-TownReporterPortFree {
+  param(
+    [int]$Port = $port,
+    [int[]]$ProcessIds = @(),
+    [int]$TimeoutSeconds = 30
+  )
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  while ($watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+    $held = Test-TownReporterPort -Port $Port
+    $alive = $false
+    foreach ($processId in $ProcessIds) {
+      if (Get-Process -Id $processId -ErrorAction SilentlyContinue) { $alive = $true; break }
+    }
+    if (-not $held -and -not $alive) {
+      $watch.Stop()
+      return [pscustomobject]@{ Freed = $true; Seconds = $watch.Elapsed.TotalSeconds }
+    }
+    Start-Sleep -Milliseconds 250
+  }
+  $watch.Stop()
+  return [pscustomobject]@{ Freed = $false; Seconds = $watch.Elapsed.TotalSeconds }
+}
+
+<#
   A process's command line with its slashes normalized to backslashes.
 
   Windows reports a command line as it was typed, and the scripts here build

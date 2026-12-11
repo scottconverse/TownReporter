@@ -176,6 +176,13 @@ if (-not (Test-TownReporterPort $port)) {
     -RedirectStandardOutput (Join-Path $logDir "app.out.log") `
     -RedirectStandardError  (Join-Path $logDir "app.err.log") `
     -WindowStyle Hidden  # own hidden console: a closed caller console takes the app down too (Oct 15 23:00:53, 0xC000013A)
+} else {
+  # DK-5: a skip used to be silent, which is how the 2026-12-11 restart race
+  # hid. The watchdog stopped the old PID and launched this script within two
+  # seconds, this check still saw the dying process as the owner, and the log
+  # said only "=== start finished ===" with no app start in it.
+  $owners = @(Get-TownReporterPortOwner $port) -join ', '
+  "the paper is already up on port $port (owner PID $owners); not starting it again" | Add-Content $appLog
 }
 
 <#

@@ -441,6 +441,10 @@ if (-not $appHealthy) {
         $name = if ($p) { $p.Name } else { "unknown" }
         Write-Log "app: port $port has an IPv6-only listener PID $($o.OwningProcess) ($name) from another program; it does not block the paper"
       }
+      # DK-5: the PIDs this run stopped. Stop-Process returns before the socket
+      # is released, so the start path below must wait for the port to free
+      # before it asks Test-TownReporterPort.
+      $stoppedPids = @()
       foreach ($owner in $bindableOwners) {
         $p = Get-CimInstance Win32_Process -Filter "ProcessId=$owner" -ErrorAction SilentlyContinue
         if (-not $p) { continue }
@@ -456,6 +460,26 @@ if (-not $appHealthy) {
         if ($env:WATCHDOG_TEST_MODE -ne '1' -and -not (Test-TownReporterServerProcess -Process $p -App $app)) { throw 'Port owner is not this exact checkout; refusing repair.' }
         Write-Log "app: stopping stale PID $owner on port $port"
         Stop-Process -Id $owner -Force -ErrorAction SilentlyContinue
+        $stoppedPids += [int]$owner
+      }
+      <#
+        DK-5: wait for the port to actually free, before ANY start path runs.
+
+        Stop-Process returns as soon as the kill is issued, not when the socket
+        is gone. On 2026-12-11 this run stopped PID 72160 at 00:26:37 and
+        launched start-townreporter.ps1 at 00:26:39; that script's own
+        `Test-TownReporterPort` still saw the dying process as the owner,
+        skipped the app start and logged "=== start finished ===", and the
+        watchdog then polled 45 s for a paper nobody had started. One line here
+        is what the log was missing.
+      #>
+      if ($stoppedPids.Count -gt 0) {
+        $freed = Wait-TownReporterPortFree -Port ([int]$port) -ProcessIds $stoppedPids -TimeoutSeconds 30
+        if ($freed.Freed) {
+          Write-Log ("app: port $port freed after {0:N1} s (stopped PID $($stoppedPids -join ', '))" -f $freed.Seconds)
+        } else {
+          Write-Log "app: port $port still has a listener, or stopped PID $($stoppedPids -join ', ') is still alive, after 30 s; starting anyway"
+        }
       }
       <#
         Before repairing, ask whether the logon task is still working -- and if
@@ -575,6 +599,8 @@ if (-not $appHealthy) {
                           "-File", "`"$startScript`"" `
             -WindowStyle Hidden -PassThru -ErrorAction Stop
           Write-TownReporterStartMarker -App $app -ProcessId $startProcess.Id -Script $startScript
+          # DK-5: the live log could not show that this launch ever happened.
+          Write-Log "app: launching the start script detached (PID $($startProcess.Id))"
         } catch {
           Write-Log "app: start failed: $($_.Exception.Message)"
         }
