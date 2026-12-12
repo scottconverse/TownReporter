@@ -20,7 +20,6 @@ import {
   publicPageRoutes,
 } from "./refusal-routes.ts";
 import { characterLength, pdfTextPreview } from "./pdf-read.ts";
-import { extractPdfTextOffThread } from "./pdf-text.ts";
 
 /** Archive cap. Planner context is sliced at retrieval, never here. */
 export const ARCHIVE_TEXT_CAP = 2_000_000;
@@ -281,6 +280,13 @@ export async function extractPdfBetter(
     // stopped pages answering after a restart. The helper copies the bytes
     // before transfer, so `buf` survives for the regex/OCR fallback and the
     // captured raw-byte receipt.
+    //
+    // Imported here, not at the top of the file: this module is reachable from
+    // client code (`dark.ts` is in the browser bundle), and `pdf-text.ts`
+    // imports `node:fs`, which Vite externalizes and which throws on any
+    // access in the browser. A dynamic import keeps it on the server path,
+    // like `ocr.ts` above.
+    const { extractPdfTextOffThread } = await import("./pdf-text.ts");
     const rawText = await extractPdfTextOffThread(buf, { mergePages: false });
     const pagesRaw = Array.isArray(rawText) ? rawText : [String(rawText ?? "")];
     const pages: PdfPage[] = pagesRaw.map((t, i) => {
