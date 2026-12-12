@@ -400,7 +400,13 @@ export function RoutineNoticePermissions() {
       </div>
       <RoutineNoticeChecks policy={current} />
       <RoutineNoticeAutomationPanel policy={current} />
-      <div className="mt-6 max-w-3xl border-y border-rule py-4 text-sm">
+      {/*
+        break-words: the saved-by and revision lines carry the actor's email
+        address, one unbreakable token. At 390px it pushed the page 4-6px wider
+        than the screen (nightly CI-N2). overflow-wrap only breaks a word that
+        would otherwise overflow, so normal text is unchanged.
+      */}
+      <div className="mt-6 max-w-3xl break-words border-y border-rule py-4 text-sm">
         <p>
           <span className="text-muted">Status:</span> {current.paused ? "Paused" : "Not paused"} ·
           Revision {current.revision}
