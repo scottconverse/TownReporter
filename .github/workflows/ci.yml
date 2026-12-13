@@ -1,13 +1,14 @@
 name: CI
 
 on:
+  # No `paths:` filter here on purpose (Scott's CI rule, for a required check).
+  # A trigger filter stops the whole run, so on a docs-only pull request the
+  # required check never reports and the PR can never merge. The `changes`
+  # job classifies the diff instead and the heavy jobs skip docs-only changes;
+  # the `test` check still reports green.
   push:
-    # Docs-only changes start no CI run (docs get push, merge and publish only).
-    paths: ['**', '!**.md', '!**.mdx', '!**.rst', '!**.docx', '!**.pdf', '!**/LICENSE', '!**/LICENSE.*', '!**/NOTICE', '!**/NOTICE.*', '!docs/**.png', '!docs/**.jpg', '!docs/**.svg', '!docs/**.gif', '!docs/**.webp', '!docs/**.html', '!docs/**.css', '**/SKILL.md', '**/skills/**', '**/agents/**', '**/commands/**', '**/prompts/**', '**/references/**', '.claude/**']
     branches: [main]
   pull_request:
-    # Docs-only changes start no CI run (docs get push, merge and publish only).
-    paths: ['**', '!**.md', '!**.mdx', '!**.rst', '!**.docx', '!**.pdf', '!**/LICENSE', '!**/LICENSE.*', '!**/NOTICE', '!**/NOTICE.*', '!docs/**.png', '!docs/**.jpg', '!docs/**.svg', '!docs/**.gif', '!docs/**.webp', '!docs/**.html', '!docs/**.css', '**/SKILL.md', '**/skills/**', '**/agents/**', '**/commands/**', '**/prompts/**', '**/references/**', '.claude/**']
   schedule:
     - cron: '17 9 * * *'
   workflow_dispatch:
@@ -143,6 +144,16 @@ jobs:
             files=ALL
           else
             files=$(git diff --name-only "$BASE" "$HEAD")
+          fi
+          # Scott's CI rule: a docs-only change starts no heavy job. Several
+          # patterns below are unanchored words (delete, schema, watchdog), so a
+          # docs file can match one by name; classify the whole diff as docs
+          # first and run nothing heavy for it. An unclassifiable diff runs
+          # everything (files stays ALL).
+          if [ "$files" != ALL ] && [ -n "$files" ] &&
+            ! printf '%s\n' "$files" | grep -qvE '(^|/)([^/]+\.(md|mdx|rst|docx|pdf)|LICENSE|NOTICE)$|^docs/|^website/'; then
+            echo "Docs-only change; no heavy jobs."
+            files=""
           fi
           want() {
             if [ "$files" = ALL ] || printf '%s\n' "$files" | grep -Eq "$2"; then
@@ -299,21 +310,28 @@ jobs:
   # does not. It keeps the old meaning too: `if: always()` so it still runs when
   # a shard fails, and an explicit look at each result, because a skipped or
   # cancelled dependency is not a pass.
+  # ... and that the classifier itself reached a verdict. If `changes` failed,
+  # static and unit-tests are skipped, and without this look a broken
+  # classifier would make every code pull request green.
   test:
-    needs: [static, unit-tests]
+    needs: [changes, static, unit-tests]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Every shard and the static checks must have passed
         env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
           STATIC_RESULT: ${{ needs.static.result }}
           SHARDS_RESULT: ${{ needs.unit-tests.result }}
         run: |
+          echo "change classification: $CHANGES_RESULT"
           echo "typecheck and lint: $STATIC_RESULT"
           # A matrix job reports success only when every one of its shards did.
           echo "unit suite shards: $SHARDS_RESULT"
           failed=0
+          # A failed classifier is not a pass: it would skip every selective job.
+          [ "$CHANGES_RESULT" = "success" ] || failed=1
           for result in "$STATIC_RESULT" "$SHARDS_RESULT"; do
             # skipped = not needed for this change (Scott 2026-10-13: selective CI)
             [ "$result" = "success" ] || [ "$result" = "skipped" ] || failed=1
