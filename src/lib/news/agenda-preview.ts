@@ -154,7 +154,7 @@ export function agendaMeetingDate(header: string): string | null {
       if (iso) return iso;
     }
   }
-  match = text.match(/\b(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})\b/);
+  match = text.match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/);
   if (match) {
     const iso = agendaIsoDate(Number(match[3]), Number(match[1]), Number(match[2]));
     if (iso) return iso;
