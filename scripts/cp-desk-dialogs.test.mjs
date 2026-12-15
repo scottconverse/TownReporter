@@ -296,11 +296,16 @@ const preflightUrl = await load("src/lib/news/preflight.ts", {
   "./provider-registry.ts": providerRegistryUrl,
   "./desk-local-model.ts": await load("src/lib/news/desk-local-model.ts"),
 });
-/* U26b (2026-09-30): lead-match.ts imports nothing at all now -- the place
-   words its stoplist is built from arrive as a caller's parameter
-   (NewsroomPlace), not from the shipped paper constants it used to import. */
+/* U26b (2026-09-30): lead-match.ts takes the place words for its stoplist as
+   a caller's parameter (NewsroomPlace), not from the shipped paper constants
+   it used to import. The agenda-preview helpers are pure and load as their own
+   real modules; agenda-item-match.ts needs url-guard.ts. */
 const leadMatchUrl = await load("src/lib/news/lead-match.ts", {
   "./preflight.ts": preflightUrl,
+  "./agenda-preview-label.ts": await load("src/lib/news/agenda-preview-label.ts"),
+  "./agenda-item-match.ts": await load("src/lib/news/agenda-item-match.ts", {
+    "./url-guard.ts": urlGuardUrl,
+  }),
 });
 const leadScoreUrl = await load("src/lib/news/lead-score.ts");
 const deskCopyUrl = await load("src/lib/news/desk-copy.ts", {
