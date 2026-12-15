@@ -1,5 +1,7 @@
 import type { Sql } from "../db.ts";
 import { meetingEvidenceBlock } from "./meeting-draft-input.ts";
+import { withoutAgendaPreviewLabel } from "./agenda-preview.ts";
+import { findMatchingLead, type MatchCandidateLead } from "./lead-match.ts";
 
 /**
  * Files the meeting lead that carries a transcript to the desk.
@@ -391,6 +393,84 @@ export async function fileMeetingLead(
   );
   const leadId = rows[0]?.id;
   if (!leadId) throw new Error("Could not file the meeting lead.");
+  await linkAgendaPreviewsToStory(sql, {
+    newsroomId: input.newsroomId,
+    storyLeadId: leadId,
+    headline: copy.headline,
+    sourceUrls: input.sourceUrls,
+    topic: input.topic,
+  });
   return { filed: true, leadId, headline: copy.headline };
+}
+
+/**
+ * The story after the meeting replaces the preview before it.
+ *
+ * The scan files "Agenda preview: ..." leads from an upcoming agenda (see
+ * agenda-preview.ts). When the meeting has happened and its transcript story is
+ * filed, the same item is on the desk twice. The story is the fuller record, so
+ * the preview is the one that is linked: it is held and pointed at the story
+ * with the desk's own duplicate link (`possible_duplicate_of`, the "Possible
+ * duplicate - compare" chip), and nothing is deleted. Only a preview nobody has
+ * touched is moved (still `new`); one an editor has opened, drafted or killed is
+ * left alone, and the story is never held or changed. The match is the desk's
+ * ordinary lead match, not a new one.
+ */
+export async function linkAgendaPreviewsToStory(
+  sql: Sql,
+  input: { newsroomId: number; storyLeadId: number; headline: string; sourceUrls: string[]; topic: string },
+): Promise<number[]> {
+  const rows = await sql.query<{
+    id: number;
+    status: string;
+    headline: string;
+    source_urls: string | null;
+    topic: string | null;
+    why: string | null;
+    evidence: string | null;
+  }>(
+    `select id, status, headline, source_urls, topic, why, evidence from leads
+      where newsroom_id=$1 and id<>$2 and status='new' and possible_duplicate_of is null
+        and meeting_video_id is null and headline ~* '^\\s*agenda\\s+preview'
+        and created_at > now() - interval '30 days'
+      order by id`,
+    [input.newsroomId, input.storyLeadId],
+  );
+  const pool: MatchCandidateLead[] = rows
+    .filter((row) => typeof row.headline === "string")
+    .map((row) => {
+    let urls: string[] = [];
+    try {
+      const parsed: unknown = JSON.parse(row.source_urls ?? "[]");
+      if (Array.isArray(parsed)) urls = parsed.map(String);
+    } catch {
+      /* a preview with unreadable source links still matches on its words */
+    }
+    return {
+      id: row.id,
+      status: row.status,
+      headline: withoutAgendaPreviewLabel(row.headline),
+      source_urls: urls,
+      topic: row.topic,
+      why: row.why,
+      evidence: row.evidence,
+    };
+  });
+  const linked: number[] = [];
+  while (pool.length && linked.length < 5) {
+    const matchId = findMatchingLead(
+      { headline: input.headline, source_urls: input.sourceUrls, topic: input.topic },
+      pool,
+    );
+    if (matchId == null) break;
+    await sql.query(
+      `update leads set possible_duplicate_of=$1, dup_kind='possible', status='held'
+        where id=$2 and newsroom_id=$3 and status='new' and possible_duplicate_of is null`,
+      [input.storyLeadId, matchId, input.newsroomId],
+    );
+    linked.push(matchId);
+    pool.splice(pool.findIndex((lead) => lead.id === matchId), 1);
+  }
+  return linked;
 }
 

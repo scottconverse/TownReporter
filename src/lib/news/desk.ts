@@ -92,6 +92,7 @@ import {
 } from "./fetch-politeness.ts";
 import { writeSourceTouch } from "./source-touch-write.ts";
 import { siteOf } from "./source-intake.ts";
+import { agendaDigest } from "./agenda-preview.ts";
 import {
   observationForTouch,
   recordObservation,
@@ -2330,6 +2331,11 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
      * the list page. Empty when the read had no HTML in hand. */
     storyLinks: { url: string; title: string }[];
     changed: boolean;
+    /** The substantive items of a meeting agenda this source carried, read from
+     * the whole document (see agenda-preview.ts). Absent for any other page. */
+    agendaDigest?: string;
+    /** A longer excerpt than the default for a page that is one long document. */
+    excerptChars?: number;
   }[] = [];
   const pendingHashes: { id: number; hash: string; text: string; changed: boolean }[] = [];
   const pendingNewsletterSignups: { id: number; url: string }[] = [];
@@ -2607,11 +2613,22 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
       [...items].sort((a, b) => Number(b.changed) - Number(a.changed));
     const batchSourceFor = (f: FetchedScanSource) => {
       const expandedScan = expandForScope || reread || f.changed;
-      const excerpt = scanSourceExcerpt(
+      const baseExcerpt = scanSourceExcerpt(
         f.text,
         f.extras,
-        expandedScan ? (f.extras.length ? 6000 : 2800) : 800,
+        f.excerptChars ?? (expandedScan ? (f.extras.length ? 6000 : 2800) : 800),
       );
+      /*
+        The head of a council agenda is the call to order and the consent
+        calendar; the ordinance on first reading is thousands of characters
+        down, past every cut above. The items read from the whole document
+        ride along whenever the agenda is being read in full (it changed, or
+        the scope asks for it), so an upcoming-meeting item can become a lead.
+      */
+      const excerpt =
+        f.agendaDigest && expandedScan
+          ? `${baseExcerpt}\n\nAGENDA ITEMS (the substantive items of the meeting agenda, read from the whole document; the text above is only its opening):\n${f.agendaDigest}`
+          : baseExcerpt;
       const changedLine = expandForScope
         ? f.changed
           ? "yes; expanded excerpt for this scan scope"
@@ -3153,10 +3170,13 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
             id: src.id,
             title: page.title || src.title,
             url: page.url,
-            text: docText.slice(0, 4500),
+            // One issue is one long document whose items run to the end, so it
+            // gets a longer excerpt than a front page would.
+            text: docText.slice(0, 12000),
             extras: [],
             storyLinks: [],
             changed: true,
+            excerptChars: 8000,
           };
           fetched.push(suggested);
           queueFetchedForStreaming(suggested);
@@ -3351,6 +3371,16 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
         extras,
         storyLinks: bundle.storyLinks ?? [],
         changed,
+        agendaDigest:
+          [{ url: src.url, text: sourceText }, ...extras]
+            .map((doc) => {
+              const digest = agendaDigest(doc.url, doc.text);
+              return digest.text ? `AGENDA ${doc.url}\n${digest.text}` : "";
+            })
+            .filter(Boolean)
+            .slice(0, 3)
+            .join("\n\n")
+            .slice(0, 6000) || undefined,
       };
       fetched.push(fetchedSource);
       queueFetchedForStreaming(fetchedSource);
