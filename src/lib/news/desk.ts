@@ -66,6 +66,13 @@ import {
 } from "./scan-source-coverage.ts";
 import { saveScanSourceCoverage } from "./scan-source-coverage.server.ts";
 import { newsletterScanDocs, markNewsletterDocsScanned } from "./newsletter-scan.server.ts";
+import {
+  planSameSiteSuggestions,
+  sameSiteCoverageNote,
+  suggestionsToRead,
+  type SameSiteSuggestion,
+  type SameSiteSuggestionPlan,
+} from "./same-site-suggestions.ts";
 import { slugify, parseUrlList } from "@/lib/paper";
 import { getPaperConfig, getPaperPlace, paperSetupWarning } from "./paper-settings";
 import { assertHttpUrl, sha256 } from "./url-guard";
@@ -84,6 +91,7 @@ import {
   type SourceTouch,
 } from "./fetch-politeness.ts";
 import { writeSourceTouch } from "./source-touch-write.ts";
+import { siteOf } from "./source-intake.ts";
 import {
   observationForTouch,
   recordObservation,
@@ -2326,6 +2334,12 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
   const pendingHashes: { id: number; hash: string; text: string; changed: boolean }[] = [];
   const pendingNewsletterSignups: { id: number; url: string }[] = [];
   /*
+    Pages suggested on a watched website that this pass read (see
+    same-site-suggestions.ts). They are marked read only when the run commits,
+    so a run that fails before the model saw them leaves them to the next one.
+  */
+  const pendingSuggestedReads: { id: number; touch: SourceTouch }[] = [];
+  /*
     The scheduled path queues its writes and commits them inside the run
     transaction. It carries the same columns the manual path writes inline --
     the politeness columns included -- because the two paths are the same
@@ -3081,6 +3095,101 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
     await writeLiveRunRow(true);
     await reportStage("Reading the sources");
     let fetchLoopError: unknown;
+    /*
+      Pages suggested on a website the paper already watches (the Longmont
+      Brief's "Longmont's Top News - <date>" issues are the case that found
+      this) were attached to the owning source and never opened. The source that
+      owns a website now reads its new suggestions too, as documents of its own,
+      in the same pass, with the same pacing, retries and refusal rules as its
+      own read. See same-site-suggestions.ts for which pages and how many. A
+      failure to plan them is no reason to fail the scan.
+    */
+    let sameSitePlan: SameSiteSuggestionPlan | null = null;
+    try {
+      sameSitePlan = await planSameSiteSuggestions(sql, owned(context));
+    } catch {
+      sameSitePlan = null;
+    }
+    const sameSiteTaken = new Map<string, number>();
+    const sameSiteRefused = new Set<string>();
+    const readSuggestedPages = async (
+      src: { id: number; url: string; title: string },
+      carried: readonly string[],
+    ): Promise<string[]> => {
+      const site = siteOf(src.url);
+      if (!sameSitePlan || !site || sameSiteRefused.has(site)) return [];
+      const picked: SameSiteSuggestion[] = suggestionsToRead(
+        sameSitePlan,
+        src,
+        carried,
+        sameSiteTaken.get(site) ?? 0,
+      );
+      const readUrls: string[] = [];
+      for (const page of picked) {
+        if (Date.now() >= scanDeadline) break;
+        await throwIfJobCancelled(job.id);
+        await deps.scheduledGuard?.();
+        const host = sourceHost(page.url);
+        if (host && (await hostAtDailyCap(sql, owned(context), host))) break;
+        sameSiteTaken.set(site, (sameSiteTaken.get(site) ?? 0) + 1);
+        try {
+          const doc = await withRetry(async () => {
+            await throwIfJobCancelled(job.id);
+            await deps.scheduledGuard?.();
+            return fetchUrl(page.url);
+          });
+          const docText = postgresText(doc.text);
+          pendingSuggestedReads.push({
+            id: page.id,
+            touch: {
+              ...touchAfterSuccess(),
+              readMethod: doc.method,
+              readOutcome: doc.outcome,
+              readRouteUrl: doc.routeUrl,
+              newsletterUrl: doc.newsletterUrl,
+            },
+          });
+          const suggested: FetchedScanSource = {
+            id: src.id,
+            title: page.title || src.title,
+            url: page.url,
+            text: docText.slice(0, 4500),
+            extras: [],
+            storyLinks: [],
+            changed: true,
+          };
+          fetched.push(suggested);
+          queueFetchedForStreaming(suggested);
+          readUrls.push(page.url);
+        } catch (err) {
+          if (err instanceof JobCancelledError) throw err;
+          const msg = postgresText(err instanceof Error ? err.message : "fetch failed");
+          if (deps.scheduledGuard && /Scheduled scan permission was withdrawn/.test(msg)) throw err;
+          const refusal = classifyRefusal({
+            status:
+              err instanceof BlockedAfterRenderError ? 403 : err instanceof IngestFetchError ? err.status : null,
+            retryAfterMs: err instanceof IngestFetchError ? err.retryAfterMs : null,
+            nowMs: Date.now(),
+          });
+          if (refusal) {
+            // The site said no or come back later: count it against the host,
+            // leave the page unread for the next pass, and stop asking this site.
+            const touch = touchAfterFailure({
+              refusal,
+              previousBlockedAt: null,
+              previousBlockedAttempts: 0,
+              nowMs: Date.now(),
+            });
+            if (touch.countsAgainstHostCap) await noteHostRefusal(sql, owned(context), host);
+            sameSiteRefused.add(site);
+            break;
+          }
+          // An ordinary failure (404, empty page): tried once, and said so on the row.
+          pendingSuggestedReads.push({ id: page.id, touch: touchAfterError(msg.slice(0, 300)) });
+        }
+      }
+      return readUrls;
+    };
     // One source at a time makes Cancel a boundary the editor can rely on:
     // finish the current fetch, keep its observation, and never start the next.
     // A batch of six could otherwise begin five more reads after the press.
@@ -3245,10 +3354,17 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
       };
       fetched.push(fetchedSource);
       queueFetchedForStreaming(fetchedSource);
+      const suggestedUrls = await readSuggestedPages(src, bundle.extras ?? []);
       sourceCoverage = updateScanCoverageEntry(sourceCoverage, src.id, {
         status: "read",
         readAt: new Date().toISOString(),
-        reason: bundle.method === "playwright" ? "Read through a browser." : bundle.method === "feed" ? "Read through its feed." : null,
+        reason:
+          [
+            bundle.method === "playwright" ? "Read through a browser." : bundle.method === "feed" ? "Read through its feed." : null,
+            sameSiteCoverageNote(suggestedUrls) || null,
+          ]
+            .filter(Boolean)
+            .join(" ") || null,
       });
       await noteSourceProgress();
     } catch (err) {
@@ -3613,6 +3729,11 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
       registry source due its weekly re-read gets one even when unchanged, so a
       change read from it is not rejected as uncaptured.
     */
+    // Pages suggested on a watched website were read in this run: mark each so
+    // it is read once (their status is untouched).
+    for (const read of pendingSuggestedReads) {
+      await writeSourceTouch(writeSql, { id: read.id, newsroomId: owned(context), touch: read.touch });
+    }
     const snapshotIdBySourceId = new Map<number, number>();
     for (const p of pendingHashes) {
       await writeSql`
