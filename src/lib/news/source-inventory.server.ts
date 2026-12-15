@@ -58,7 +58,9 @@ export async function acceptedSourceFacts(
             (select count(*) from snapshots sn
                where sn.source_id = s.id
                  and sn.created_at >= coalesce(
-                   (select max(started_at) from scan_runs where newsroom_id = $1),
+                   (select max(started_at) from scan_runs
+                     where newsroom_id = $1
+                       and coalesce(nullif(btrim(policy_snapshot::text), ''), '{}')::jsonb ->> 'slot' is distinct from 'midday'),
                    '-infinity'::timestamptz))::int as new_since_last_pass,
             (select array_agg(ss.section_key order by ss.section_key)
                from section_sources ss

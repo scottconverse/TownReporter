@@ -33,17 +33,27 @@ function scanStateSql(fixedInstant) {
   return match[1].replace(/\bnow\(\)/g, zoned);
 }
 
-async function readScanState({timezone, instant, lastStarted, lastFinished, localTime = '06:00'}) {
+async function readScanState({timezone, instant, lastStarted, lastFinished, localTime = '06:00', extraRuns = []}) {
   const db = new PGlite();
   try {
     await db.exec(`
       create table paper_settings (newsroom_id integer primary key, timezone text);
       create table daily_scan_policies (newsroom_id integer primary key, enabled boolean, paused boolean, local_time text);
-      create table scan_runs (id serial primary key, started_at timestamptz, finished_at timestamptz, error text);
+      create table scan_runs (id serial primary key, started_at timestamptz, finished_at timestamptz, error text, policy_snapshot text);
       insert into paper_settings values (1, ${timezone === null ? 'null' : `'${timezone}'`});
       insert into daily_scan_policies values (1, true, false, '${localTime}');
       insert into scan_runs (started_at, finished_at, error) values
         ('${lastStarted}', ${lastFinished ? `'${lastFinished}'` : 'null'}, null);
+      ${extraRuns
+        .map(
+          (run) =>
+            `insert into scan_runs (started_at, finished_at, error, policy_snapshot) values ('${run.startedAt}', ${
+              run.finishedAt ? `'${run.finishedAt}'` : 'null'
+            }, ${run.error ? `'${run.error}'` : 'null'}, ${
+              run.policySnapshot ? `'${String(run.policySnapshot).replace(/'/g, "''")}'` : 'null'
+            });`,
+        )
+        .join('\n      ')}
     `);
     const {rows} = await db.query(scanStateSql(instant));
     const [zone, localDay, localClock, scheduled, scheduledTime, lastId, lastDay, lastStatus, lastError] =
@@ -122,4 +132,25 @@ test('at 08:00 Mountain with no scan today the alert fires', async () => {
   assert.equal(alert.Due, true);
   assert.equal(alert.Active, true);
   assert.match(alert.Detail, /finished on 2026-12-03/);
+});
+
+test('a newer midday scan does not replace the main scan in the scan alert state', async () => {
+  // The watchdog reads the newest scan_runs row. The optional midday pass runs
+  // later the same local day and must not hide the main pass's status or day.
+  const state = await readScanState({
+    timezone: 'America/Denver',
+    instant: '2026-12-04T15:00:00Z',
+    lastStarted: '2026-12-04T13:00:00Z', // 06:00 Mountain: the main scan
+    lastFinished: '2026-12-04T14:30:00Z',
+    extraRuns: [
+      {
+        startedAt: '2026-12-04T19:00:00Z', // 12:00 Mountain: the midday scan, newer id
+        finishedAt: '2026-12-04T19:15:00Z',
+        policySnapshot: '{"daily":true,"slot":"midday"}',
+      },
+    ],
+  });
+  assert.equal(state.lastId, '1');
+  assert.equal(state.lastDay, '2026-12-04');
+  assert.equal(state.lastStatus, 'finished');
 });

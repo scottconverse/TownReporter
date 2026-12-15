@@ -146,4 +146,34 @@ describe("source inventory reader: the whole accepted pool becomes the deliverab
     assert.ok(purposes.has("watch"));
     assert.ok(purposes.has("reference"));
   });
+
+  it("counts new snapshots since the last full pass, not since a newer midday run", async () => {
+    const newsroomId = 940_004;
+    const [sourceId] = await seedSources(newsroomId, [
+      { url: "https://midday.example.gov/news", title: "Midday page" },
+    ]);
+    const sql = await getSql();
+    // 06:00 Mountain: the main daily pass, and a snapshot it produced.
+    await sql.query(
+      "insert into scan_runs(user_id,newsroom_id,started_at,finished_at,policy_snapshot) values('fixture',$1,'2026-12-04T13:00:00Z','2026-12-04T14:30:00Z',$2)",
+      [newsroomId, JSON.stringify({ revision: 1 })],
+    );
+    await sql.query(
+      "insert into snapshots(user_id,source_id,content_hash,excerpt,created_at) values('fixture',$1,'hash-midday','x','2026-12-04T13:20:00Z')",
+      [sourceId],
+    );
+    // 12:00 Mountain: the optional lighter midday pass, a second scan the same day.
+    await sql.query(
+      "insert into scan_runs(user_id,newsroom_id,started_at,finished_at,policy_snapshot) values('fixture',$1,'2026-12-04T19:00:00Z','2026-12-04T19:15:00Z',$2)",
+      [newsroomId, JSON.stringify({ daily: true, slot: "midday", revision: 1 })],
+    );
+
+    const facts = await acceptedSourceFacts(newsroomId);
+    const fact = facts.find((row) => row.id === sourceId);
+    assert.equal(
+      fact?.new_since_last_pass,
+      1,
+      "the midday run must not move the last-pass marker into the middle of the day",
+    );
+  });
 });

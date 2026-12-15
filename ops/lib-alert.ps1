@@ -458,7 +458,12 @@ sched as (
     from daily_scan_policies
 ),
 last_scan as (
-  select id, started_at, finished_at, error from scan_runs order by id desc limit 1
+  -- The optional midday pass is a second scan on the same day; the watchdog
+  -- keeps reading the main/manual pass so a newer lighter scan cannot stand in
+  -- for the daily run's status.
+  select id, started_at, finished_at, error from scan_runs
+   where coalesce(nullif(btrim(policy_snapshot::text), ''), '{}')::jsonb ->> 'slot' is distinct from 'midday'
+   order by id desc limit 1
 )
 select (select zone from tz) || '|' ||
        to_char(now() at time zone (select zone from tz), 'YYYY-MM-DD') || '|' ||

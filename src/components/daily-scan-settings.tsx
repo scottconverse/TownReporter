@@ -20,6 +20,9 @@ type Draft = Pick<
   | "runtime"
   | "modelEffort"
   | "sourceCap"
+  | "secondEnabled"
+  | "secondLocalTime"
+  | "secondSourceCap"
   | "everyDaySourceCount"
   | "selectedSourceIds"
 >;
@@ -31,6 +34,9 @@ function policyDraft(policy: DailyScanPolicy): Draft {
     runtime: policy.runtime,
     modelEffort: policy.modelEffort,
     sourceCap: policy.sourceCap,
+    secondEnabled: policy.secondEnabled,
+    secondLocalTime: policy.secondLocalTime,
+    secondSourceCap: policy.secondSourceCap,
     everyDaySourceCount: policy.everyDaySourceCount,
     selectedSourceIds: policy.selectedSourceIds,
   };
@@ -59,6 +65,9 @@ function sameScheduleConfig(a: Draft, b: Draft): boolean {
     a.runtime === b.runtime &&
     a.modelEffort === b.modelEffort &&
     a.sourceCap === b.sourceCap &&
+    a.secondEnabled === b.secondEnabled &&
+    a.secondLocalTime === b.secondLocalTime &&
+    a.secondSourceCap === b.secondSourceCap &&
     a.everyDaySourceCount === b.everyDaySourceCount &&
     a.selectedSourceIds.length === b.selectedSourceIds.length &&
     a.selectedSourceIds.every((id, index) => id === b.selectedSourceIds[index])
@@ -129,6 +138,9 @@ export function DailyScanSettings() {
   const everyDaySourceLimit = Math.min(selected.length, draft?.sourceCap ?? 0);
   const tooManyEveryDaySources = (draft?.everyDaySourceCount ?? 0) > everyDaySourceLimit;
   const tooManySelected = selected.length > (draft?.sourceCap ?? 0);
+  const secondTimeValid = /^([01]\d|2[0-3]):([0-5]\d)$/.test(draft?.secondLocalTime ?? "");
+  const secondCap = draft?.secondSourceCap ?? Number.NaN;
+  const secondCapValid = Number.isInteger(secondCap) && secondCap >= 1 && secondCap <= 200;
   const unavailableSelected = selected.filter((id) => !accepted.some((source) => source.id === id));
 
   const changeDraft = (next: Draft) => {
@@ -367,6 +379,55 @@ export function DailyScanSettings() {
             compact
           />
         </div>
+        <label className="flex items-start gap-3 border border-rule p-4">
+          <input
+            type="checkbox"
+            className="mt-1 h-5 w-5"
+            checked={draft.secondEnabled}
+            onChange={(event) => changeDraft({ ...draft, secondEnabled: event.target.checked })}
+          />
+          <span>
+            <span className="block font-medium">Also run a midday scan</span>
+            <span className="mt-1 block text-sm text-muted">
+              Off by default. Runs after the main scan for the day has finished and no scan is queued
+              or running. The lighter pass reads recently changing home, list and newsletter pages up
+              to the midday source limit.
+            </span>
+          </span>
+        </label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Midday local time" hint={`Timezone: ${current.timezone}`}>
+            <input
+              className={`${inputClass} mt-1 w-full`}
+              type="time"
+              value={draft.secondLocalTime}
+              onChange={(event) => changeDraft({ ...draft, secondLocalTime: event.target.value })}
+            />
+          </Field>
+          <Field label="Midday source limit" hint="Whole number from 1 to 200; default 40.">
+            <input
+              className={`${inputClass} mt-1 w-32`}
+              type="number"
+              min={1}
+              max={200}
+              step={1}
+              value={draft.secondSourceCap}
+              onChange={(event) =>
+                changeDraft({ ...draft, secondSourceCap: Number(event.target.value) })
+              }
+            />
+          </Field>
+        </div>
+        {!secondTimeValid ? (
+          <p className="text-sm text-rust" role="alert">
+            The midday time must use 24-hour HH:MM.
+          </p>
+        ) : null}
+        {!secondCapValid ? (
+          <p className="text-sm text-rust" role="alert">
+            The midday source limit must be a whole number from 1 to 200.
+          </p>
+        ) : null}
         <Field
           label="Daily priority set"
           hint={`${selected.length} selected · ${draft.everyDaySourceCount} read every day · ${Math.max(0, draft.sourceCap - draft.everyDaySourceCount)} age-rotated priority picks. Every accepted source is read within the 90-minute reading budget.`}
@@ -490,6 +551,8 @@ export function DailyScanSettings() {
               unavailableSelected.length > 0 ||
               !Number.isInteger(draft.everyDaySourceCount) ||
               draft.everyDaySourceCount < 0 ||
+              !secondTimeValid ||
+              !secondCapValid ||
               tooManyEveryDaySources
             }
             onClick={() => save.mutate()}

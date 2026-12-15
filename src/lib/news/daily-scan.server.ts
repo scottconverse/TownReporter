@@ -2,9 +2,8 @@ import { resolveRequestedJobModel } from "./job-model-runtime.server.ts";
 import { createServerOnlyFn } from "@tanstack/react-start";
 import { getSql, withTransaction, type Sql } from "../db.ts";
 import { kickJobs, type DeskJob } from "./jobs.ts";
-import { dailyScanRuntime, type DailyScanRuntime, type StoredDailyScanRuntime ,
-} from "./daily-scan.ts";
-import { dailyScanPlan } from "./daily-scan-plan.server.ts";
+import { dailyScanRuntime, TIME_RE, type DailyScanRuntime, type StoredDailyScanRuntime } from "./daily-scan.ts";
+import { dailyMiddayScanPlan, dailyScanPlan } from "./daily-scan-plan.server.ts";
 import { saveScanSourceCoverage } from "./scan-source-coverage.server.ts";
 import { getPaperConfig, requirePaperSetUp } from "./paper-settings.ts";
 import {
@@ -151,6 +150,9 @@ export async function tickDailyScans(
   const sql = await getSql();
   await sql.query(
     "update daily_scan_reservations r set status=j.status,error=j.error,finished_at=coalesce(j.finished_at,now()) from desk_jobs j where r.desk_job_id=j.id and r.status in ('queued','running') and j.status in ('completed','failed')",
+  );
+  await sql.query(
+    "update daily_scan_midday_reservations r set status=j.status,error=j.error,finished_at=coalesce(j.finished_at,now()) from desk_jobs j where r.desk_job_id=j.id and r.status in ('queued','running') and j.status in ('completed','failed')",
   );
   const ps = await sql.query<any>(
     "select * from daily_scan_policies where enabled=true and paused=false",
@@ -380,34 +382,296 @@ export async function tickDailyScans(
         console.error("[daily-scan] reservation failed", e);
     }
   }
+  /*
+    The optional midday pass runs AFTER the main loop, as its own small
+    function. It never edits the old reservation table or its insert: the
+    midday reservation lives in `daily_scan_midday_reservations` so the old
+    one-row-per-day constraint (and the previous build's ON CONFLICT target)
+    stays intact. Default OFF.
+  */
+  reserved += await tickMiddayScans(sql, now, deps);
   return { reserved };
+}
+
+/**
+ * Optional midday pass. Default OFF. Runs only when the policy asks for it,
+ * its local time has arrived, the main scan for that local day has finished
+ * (not queued/running), no scan is queued/running anywhere in the newsroom,
+ * and no midday row exists for that local day. An advisory lock serializes
+ * two ticks so only one can reserve the slot.
+ */
+const DAILY_SCAN_MIDDAY_LOCK_NAMESPACE = 1_414_670_919;
+const DAILY_RESERVATION_TABLES = [
+  "daily_scan_reservations",
+  "daily_scan_midday_reservations",
+] as const;
+type DailyReservationTable = (typeof DAILY_RESERVATION_TABLES)[number];
+
+/** One reservation row per queued/running scan job; the two tables never share a job. */
+async function lockDailyScanReservation(sql: Sql, job: DeskJob) {
+  for (const table of DAILY_RESERVATION_TABLES) {
+    const [reservation] = await sql.query<{
+      id: number;
+      policy_revision: number;
+      status: string;
+    }>(
+      `select id,policy_revision,status from ${table} where desk_job_id=$1 and scan_run_id=$2 and newsroom_id=$3 for update`,
+      [job.id, job.subject_id, job.newsroom_id],
+    );
+    if (reservation) return { table, reservation };
+  }
+  return null;
+}
+
+/**
+ * Usage limits from the last 7 days, over both reservation tables, so a
+ * midday run fails over off a runtime that already hit quota today. The main
+ * slot's own query is deliberately left untouched.
+ */
+async function middayUsageLimitedRuntimes(
+  sql: Sql,
+  newsroomId: number,
+  nowIso: string,
+): Promise<Map<string, string>> {
+  const limited = await sql.query<{ runtime: string | null; error: string | null }>(
+    `select coalesce(r.model_snapshot->>'resolvedRuntime', r.model_snapshot->>'modelChoice') as runtime, r.error
+       from (
+         select status,model_snapshot,error,finished_at from daily_scan_reservations where newsroom_id=$1
+         union all
+         select status,model_snapshot,error,finished_at from daily_scan_midday_reservations where newsroom_id=$1
+       ) r
+      where r.status='failed' and r.finished_at > $2::timestamptz - interval '7 days'
+        and not exists (
+          select 1 from (
+            select status,model_snapshot,finished_at from daily_scan_reservations where newsroom_id=$1
+            union all
+            select status,model_snapshot,finished_at from daily_scan_midday_reservations where newsroom_id=$1
+          ) later
+           where later.status='completed' and later.finished_at > r.finished_at
+             and coalesce(later.model_snapshot->>'resolvedRuntime', later.model_snapshot->>'modelChoice')
+               = coalesce(r.model_snapshot->>'resolvedRuntime', r.model_snapshot->>'modelChoice'))
+      order by r.finished_at desc`,
+    [newsroomId, nowIso],
+  );
+  const limitedRuntimes = new Map<string, string>();
+  for (const row of limited)
+    if (row.runtime && looksLikeProviderQuota(row.error) && !limitedRuntimes.has(row.runtime))
+      limitedRuntimes.set(row.runtime, row.error!);
+  return limitedRuntimes;
+}
+
+/**
+ * True when the newsroom already has an open scan of any kind, or (when a
+ * local day is given) a midday row for that day. Used both as a cheap
+ * pre-check and again under the transaction lock before inserting.
+ */
+async function middayScanBusy(sql: Sql, newsroomId: number, localDay?: string): Promise<boolean> {
+  if (localDay) {
+    const [already] = await sql.query(
+      "select 1 from daily_scan_midday_reservations where newsroom_id=$1 and local_day=$2 limit 1",
+      [newsroomId, localDay],
+    );
+    if (already) return true;
+  }
+  const checks = [
+    "select 1 from daily_scan_reservations where newsroom_id=$1 and status in ('queued','running') limit 1",
+    "select 1 from daily_scan_midday_reservations where newsroom_id=$1 and status in ('queued','running') limit 1",
+    "select 1 from scan_runs where newsroom_id=$1 and finished_at is null limit 1",
+    "select 1 from desk_jobs where newsroom_id=$1 and kind='scan' and status in ('queued','running') limit 1",
+  ];
+  for (const query of checks) {
+    const [row] = await sql.query(query, [newsroomId]);
+    if (row) return true;
+  }
+  return false;
+}
+
+async function tickMiddayScans(
+  sql: Sql,
+  now: Date,
+  deps: { runtimeSnapshot?: typeof validateDailyRuntime; kick?: boolean },
+): Promise<number> {
+  const ps = await sql.query<any>(
+    "select * from daily_scan_policies where enabled=true and paused=false and second_enabled=true",
+  );
+  let reserved = 0;
+  for (const p of ps) {
+    try {
+      await requirePaperSetUp(p.newsroom_id, "run the scheduled midday scan");
+    } catch (err) {
+      console.log(
+        `[daily-scan] skipping midday for newsroom ${p.newsroom_id}: ${err instanceof Error ? err.message : "the paper is not set up"}`,
+      );
+      continue;
+    }
+    const { timezone } = await getPaperConfig(p.newsroom_id);
+    let local: ReturnType<typeof localParts>;
+    try {
+      local = localParts(now, timezone);
+    } catch {
+      /* the main loop pauses a policy with an invalid timezone */
+      continue;
+    }
+    const secondTime =
+      typeof p.second_local_time === "string" && TIME_RE.test(p.second_local_time)
+        ? p.second_local_time
+        : "12:00";
+    if (local.time < secondTime) continue;
+
+    // The main scan for this local day must exist and be terminal: a failed
+    // main pass is finished, a queued or running one is not.
+    const [main] = await sql.query<{ status: string }>(
+      "select status from daily_scan_reservations where newsroom_id=$1 and local_day=$2",
+      [p.newsroom_id, local.day],
+    );
+    if (!main || main.status === "queued" || main.status === "running") continue;
+    if (await middayScanBusy(sql, p.newsroom_id, local.day)) continue;
+    const [owner] = await sql.query<{ user_id: string }>(
+      "select user_id from newsroom_members where newsroom_id=$1 and user_id=$2 and role='owner' limit 1",
+      [p.newsroom_id, p.configured_by_user_id],
+    );
+    if (!owner) continue;
+    const limitedRuntimes = await middayUsageLimitedRuntimes(sql, p.newsroom_id, now.toISOString());
+    const validate: typeof validateForcedRuntime = (newsroomId, runtime, effort) => {
+      const error = limitedRuntimes.get(runtime);
+      return error ? Promise.reject(new Error(error)) : validateForcedRuntime(newsroomId, runtime, effort);
+    };
+    let model: any;
+    try {
+      model = await (deps.runtimeSnapshot ?? validateDailyRuntime)(
+        p.newsroom_id,
+        dailyScanRuntime(p.runtime as StoredDailyScanRuntime),
+        modelEffort(dailyScanRuntime(p.runtime as StoredDailyScanRuntime), p.model_effort),
+        validate,
+      );
+    } catch (e) {
+      // A midday model probe failure is logged and skipped. It must never
+      // pause the main schedule: the main pass already ran today, and a
+      // lighter second pass must not disable tomorrow's daily scan.
+      console.warn(
+        `[daily-scan] midday scan for newsroom ${p.newsroom_id} could not resolve a model: ${e instanceof Error ? e.message : String(e)}`,
+      );
+      continue;
+    }
+    try {
+      const made = await withTransaction(async (tx) => {
+        // Two ticks cannot both pass the pre-checks and reserve the slot.
+        await tx.query("select pg_advisory_xact_lock($1, $2)", [
+          DAILY_SCAN_MIDDAY_LOCK_NAMESPACE,
+          p.newsroom_id,
+        ]);
+        const [current] = await tx.query<any>(
+          "select * from daily_scan_policies where newsroom_id=$1 for update",
+          [p.newsroom_id],
+        );
+        if (
+          !current?.enabled ||
+          current.paused ||
+          current.second_enabled !== true ||
+          current.revision !== p.revision ||
+          current.configured_by_user_id !== owner.user_id
+        )
+          return false;
+        const [stillOwner] = await tx.query(
+          "select 1 from newsroom_members where newsroom_id=$1 and user_id=$2 and role='owner'",
+          [p.newsroom_id, owner.user_id],
+        );
+        if (!stillOwner) return false;
+        const [todayMain] = await tx.query<{ status: string }>(
+          "select status from daily_scan_reservations where newsroom_id=$1 and local_day=$2",
+          [p.newsroom_id, local.day],
+        );
+        if (!todayMain || todayMain.status === "queued" || todayMain.status === "running") return false;
+        if (await middayScanBusy(tx, p.newsroom_id, local.day)) return false;
+        const plan = await dailyMiddayScanPlan(tx, p.newsroom_id, current, now.getTime());
+        const sources = plan.sources;
+        const [r] = await tx.query<{ id: number }>(
+          "insert into daily_scan_midday_reservations(newsroom_id,local_day,status,policy_revision,policy_snapshot,source_snapshot,model_snapshot) values($1,$2,'queued',$3,$4::jsonb,$5::jsonb,$6::jsonb) on conflict(newsroom_id,local_day) do nothing returning id",
+          [
+            p.newsroom_id,
+            local.day,
+            p.revision,
+            JSON.stringify(plan.policy),
+            JSON.stringify(sources),
+            JSON.stringify(model),
+          ],
+        );
+        if (!r) return false;
+        const [run] = await tx.query<{ id: number }>(
+          "insert into scan_runs(user_id,newsroom_id,source_snapshot,policy_snapshot,model_snapshot,execution_origin,daily_reservation_id) values($1,$2,$3,$4,$5,'scheduled',null) returning id",
+          [
+            owner.user_id,
+            p.newsroom_id,
+            JSON.stringify(sources),
+            JSON.stringify(plan.policy),
+            JSON.stringify(model),
+          ],
+        );
+        await saveScanSourceCoverage(tx, p.newsroom_id, run.id, plan.coverage);
+        const [job] = await tx.query<{ id: number }>(
+          "insert into desk_jobs(newsroom_id,user_id,kind,subject_id,model_choice,model_choice_source,lane,status,stage,failover_note,result_json) values($1,$2,'scan',$3,$4,'scheduled','default','queued',$5,$6,$7) returning id",
+          [
+            p.newsroom_id,
+            owner.user_id,
+            run.id,
+            model.modelChoice,
+            model.switchReason
+              ? `Switched to ${modelChoiceLabel(model.modelChoice)}: ${model.switchReason}`
+              : "Scheduled midday scan queued",
+            model.switchNote ?? "",
+            JSON.stringify({
+              modelEffort: model.modelEffort ?? null,
+              preflightFailover: model.switchReason ? model : null,
+            }),
+          ],
+        );
+        await tx.query(
+          "update daily_scan_midday_reservations set scan_run_id=$1,desk_job_id=$2 where id=$3",
+          [run.id, job.id, r.id],
+        );
+        return true;
+      });
+      if (made) {
+        reserved++;
+        if (deps.kick !== false) kickJobs();
+      }
+    } catch (e) {
+      if (!/unique|duplicate/i.test(String(e)))
+        console.error("[daily-scan] midday reservation failed", e);
+    }
+  }
+  return reserved;
 }
 
 export async function assertDailyScanCanContinue(job: DeskJob) {
   const sql = await getSql();
-  const [r] = await sql.query<any>(
-    "select p.enabled,p.paused,p.revision,r.policy_revision,r.model_snapshot,r.source_snapshot,sr.source_coverage from daily_scan_reservations r join scan_runs sr on sr.id=r.scan_run_id join daily_scan_policies p on p.newsroom_id=r.newsroom_id join desk_jobs j on j.id=r.desk_job_id where r.scan_run_id=$1 and r.newsroom_id=$2 and j.status='running' and j.claim_token=$3",
-    [job.subject_id, job.newsroom_id, job.claim_token],
-  );
-  const owner = await sql.query(
-    "select 1 from newsroom_members where newsroom_id=$1 and user_id=$2 and role='owner'",
-    [job.newsroom_id, job.user_id],
-  );
-  if (!r || !owner[0] || !r.enabled || r.paused || r.revision !== r.policy_revision)
-    throw new Error("Scheduled scan permission was withdrawn before the next external call.");
-  return r;
+  for (const table of DAILY_RESERVATION_TABLES) {
+    const [r] = await sql.query<any>(
+      `select p.enabled,p.paused,p.revision,r.policy_revision,r.model_snapshot,r.source_snapshot,sr.source_coverage from ${table} r join scan_runs sr on sr.id=r.scan_run_id join daily_scan_policies p on p.newsroom_id=r.newsroom_id join desk_jobs j on j.id=r.desk_job_id where r.scan_run_id=$1 and r.newsroom_id=$2 and j.status='running' and j.claim_token=$3`,
+      [job.subject_id, job.newsroom_id, job.claim_token],
+    );
+    if (!r) continue;
+    const owner = await sql.query(
+      "select 1 from newsroom_members where newsroom_id=$1 and user_id=$2 and role='owner'",
+      [job.newsroom_id, job.user_id],
+    );
+    if (!owner[0] || !r.enabled || r.paused || r.revision !== r.policy_revision)
+      throw new Error("Scheduled scan permission was withdrawn before the next external call.");
+    return r;
+  }
+  throw new Error("Scheduled scan permission was withdrawn before the next external call.");
 }
 
-async function assertDailyScanCommitAllowed(sql: Sql, job: DeskJob) {
+async function assertDailyScanCommitAllowed(
+  sql: Sql,
+  job: DeskJob,
+): Promise<DailyReservationTable> {
   const [ownedJob] = await sql.query(
     "select 1 from desk_jobs where id=$1 and newsroom_id=$2 and status='running' and claim_token=$3 for update",
     [job.id, job.newsroom_id, job.claim_token],
   );
   if (!ownedJob) throw new Error("Scheduled scan lease was lost before results could be saved.");
-  const [reservation] = await sql.query<{ policy_revision: number; status: string }>(
-    "select policy_revision,status from daily_scan_reservations where desk_job_id=$1 and scan_run_id=$2 and newsroom_id=$3 for update",
-    [job.id, job.subject_id, job.newsroom_id],
-  );
+  const locked = await lockDailyScanReservation(sql, job);
   const [policy] = await sql.query<{
     enabled: boolean;
     paused: boolean;
@@ -424,14 +688,15 @@ async function assertDailyScanCommitAllowed(sql: Sql, job: DeskJob) {
       )
     : [];
   if (
-    !reservation ||
-    !["queued", "running"].includes(reservation.status) ||
+    !locked ||
+    !["queued", "running"].includes(locked.reservation.status) ||
     !policy?.enabled ||
     policy.paused ||
-    policy.revision !== reservation.policy_revision ||
+    policy.revision !== locked.reservation.policy_revision ||
     !owner
   )
     throw new Error("Scheduled scan permission was withdrawn before results could be saved.");
+  return locked.table;
 }
 
 export async function commitDailyScanResults<T>(
@@ -439,10 +704,10 @@ export async function commitDailyScanResults<T>(
   write: (sql: Sql) => Promise<T>,
 ): Promise<T> {
   return withTransaction(async (sql) => {
-    await assertDailyScanCommitAllowed(sql, job);
+    const table = await assertDailyScanCommitAllowed(sql, job);
     const result = await write(sql);
     await sql.query(
-      "update daily_scan_reservations set status='completed',finished_at=now() where scan_run_id=$1 and newsroom_id=$2 and desk_job_id=$3",
+      `update ${table} set status='completed',finished_at=now() where scan_run_id=$1 and newsroom_id=$2 and desk_job_id=$3`,
       [job.subject_id, job.newsroom_id, job.id],
     );
     return result;
@@ -460,21 +725,25 @@ export async function finalizeDailyScanFailure(
       [job.id, job.newsroom_id, job.claim_token],
     );
     if (!ownedJob) return;
-    const [reservation] = await sql.query<{ policy_revision: number; status: string }>(
-      "select policy_revision,status from daily_scan_reservations where desk_job_id=$1 and scan_run_id=$2 and newsroom_id=$3 for update",
-      [job.id, job.subject_id, job.newsroom_id],
-    );
-    if (!reservation || !["queued", "running"].includes(reservation.status)) return;
+    const locked = await lockDailyScanReservation(sql, job);
+    if (!locked || !["queued", "running"].includes(locked.reservation.status)) return;
     // Failed/cancelled work keeps its source observations under the current lease.
     await write?.(sql);
     await sql.query(
-      "update daily_scan_reservations set status='failed',error=$2,finished_at=now() where scan_run_id=$1 and newsroom_id=$3 and desk_job_id=$4",
+      `update ${locked.table} set status='failed',error=$2,finished_at=now() where scan_run_id=$1 and newsroom_id=$3 and desk_job_id=$4`,
       [job.subject_id, msg, job.newsroom_id, job.id],
     );
-    await sql.query(
-      "update scan_runs set finished_at=coalesce(finished_at,now()),error=coalesce(error,$2) where id=$1 and newsroom_id=$3 and daily_reservation_id=(select id from daily_scan_reservations where desk_job_id=$4)",
-      [job.subject_id, msg, job.newsroom_id, job.id],
-    );
+    if (locked.table === "daily_scan_reservations") {
+      await sql.query(
+        "update scan_runs set finished_at=coalesce(finished_at,now()),error=coalesce(error,$2) where id=$1 and newsroom_id=$3 and daily_reservation_id=(select id from daily_scan_reservations where desk_job_id=$4)",
+        [job.subject_id, msg, job.newsroom_id, job.id],
+      );
+    } else {
+      await sql.query(
+        "update scan_runs set finished_at=coalesce(finished_at,now()),error=coalesce(error,$2) where id=$1 and newsroom_id=$3 and daily_reservation_id is null",
+        [job.subject_id, msg, job.newsroom_id],
+      );
+    }
     // D157: a usage limit no longer pauses the policy. The error stays on the
     // reservation, and the next tick fails over from that runtime.
   });
@@ -483,7 +752,10 @@ export async function finalizeDailyScanFailure(
 export async function isDailyScanJob(job: DeskJob): Promise<boolean> {
   const sql = await getSql();
   const rows = await sql.query(
-    "select 1 from daily_scan_reservations where scan_run_id=$1 and desk_job_id=$2 and newsroom_id=$3",
+    `select 1 from daily_scan_reservations where scan_run_id=$1 and desk_job_id=$2 and newsroom_id=$3
+     union all
+     select 1 from daily_scan_midday_reservations where scan_run_id=$1 and desk_job_id=$2 and newsroom_id=$3
+     limit 1`,
     [job.subject_id, job.id, job.newsroom_id],
   );
   return Boolean(rows[0]);
@@ -536,21 +808,34 @@ export async function persistDailyRuntimeSwitch(
   },
 ): Promise<ForcedChatSnapshot & DailyRuntimeReceipt> {
   return withTransaction(async (sql) => {
-    const [current] = await sql.query<{
-      id: number;
-      model_snapshot: ForcedChatSnapshot & Partial<DailyRuntimeReceipt>;
-    }>(
-      `select r.id,r.model_snapshot
-         from daily_scan_reservations r
-         join daily_scan_policies p on p.newsroom_id=r.newsroom_id
-         join desk_jobs j on j.id=r.desk_job_id
-        where r.desk_job_id=$1 and r.scan_run_id=$2 and r.newsroom_id=$3
-          and r.status in ('queued','running')
-          and j.status='running' and j.claim_token=$4
-          and p.enabled=true and p.paused=false and p.revision=r.policy_revision
-        for update of r,p,j`,
-      [job.id, job.subject_id, job.newsroom_id, job.claim_token],
-    );
+    let current:
+      | {
+          table: DailyReservationTable;
+          id: number;
+          model_snapshot: ForcedChatSnapshot & Partial<DailyRuntimeReceipt>;
+        }
+      | undefined;
+    for (const table of DAILY_RESERVATION_TABLES) {
+      const [row] = await sql.query<{
+        id: number;
+        model_snapshot: ForcedChatSnapshot & Partial<DailyRuntimeReceipt>;
+      }>(
+        `select r.id,r.model_snapshot
+           from ${table} r
+           join daily_scan_policies p on p.newsroom_id=r.newsroom_id
+           join desk_jobs j on j.id=r.desk_job_id
+          where r.desk_job_id=$1 and r.scan_run_id=$2 and r.newsroom_id=$3
+            and r.status in ('queued','running')
+            and j.status='running' and j.claim_token=$4
+            and p.enabled=true and p.paused=false and p.revision=r.policy_revision
+          for update of r,p,j`,
+        [job.id, job.subject_id, job.newsroom_id, job.claim_token],
+      );
+      if (row) {
+        current = { table, ...row };
+        break;
+      }
+    }
     if (!current) {
       throw new Error("Scheduled scan permission was withdrawn before its model switch could be saved.",
       );
@@ -577,17 +862,25 @@ export async function persistDailyRuntimeSwitch(
       ],
     );
     const reservationRows = await sql.query(
-      `update daily_scan_reservations set model_snapshot=$2::jsonb
+      `update ${current.table} set model_snapshot=$2::jsonb
         where id=$1 and desk_job_id=$3 and scan_run_id=$4 and newsroom_id=$5
         returning id`,
       [current.id, JSON.stringify(stored), job.id, job.subject_id, job.newsroom_id],
     );
-    const runRows = await sql.query(
-      `update scan_runs set model_snapshot=$2::jsonb
-        where id=$1 and newsroom_id=$3 and daily_reservation_id=$4
-        returning id`,
-      [job.subject_id, JSON.stringify(stored), job.newsroom_id, current.id],
-    );
+    const runRows =
+      current.table === "daily_scan_reservations"
+        ? await sql.query(
+            `update scan_runs set model_snapshot=$2::jsonb
+              where id=$1 and newsroom_id=$3 and daily_reservation_id=$4
+              returning id`,
+            [job.subject_id, JSON.stringify(stored), job.newsroom_id, current.id],
+          )
+        : await sql.query(
+            `update scan_runs set model_snapshot=$2::jsonb
+              where id=$1 and newsroom_id=$3 and daily_reservation_id is null
+              returning id`,
+            [job.subject_id, JSON.stringify(stored), job.newsroom_id],
+          );
     if (!jobRows[0] || !reservationRows[0] || !runRows[0]) {
       throw new Error("Scheduled scan runtime receipt could not be saved.");
     }

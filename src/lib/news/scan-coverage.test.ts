@@ -96,3 +96,22 @@ describe("batched analysis replaces the single truncating pass (P0-5)", () => {
     assert.match(desk, /for \(const \[batchIndex, batch\] of batches\.entries\(\)\)/);
   });
 });
+
+describe("the optional midday pass does not stand in for the main pass (scan-slot2b)", () => {
+  it("counts new-since-last-pass from non-midday runs only", () => {
+    const marker = desk.indexOf("as new_since_last_pass");
+    assert.ok(marker > 0, "the new_since_last_pass subquery must exist");
+    const block = desk.slice(desk.lastIndexOf("(select max(started_at) from scan_runs", marker), marker);
+    assert.match(block, /policy_snapshot::text/);
+    assert.match(block, /->> 'slot' is distinct from 'midday'/);
+  });
+
+  it("picks the reread comparison run from non-midday runs only", () => {
+    const start = desk.indexOf("const prevRuns =");
+    const end = desk.indexOf("previousScanNeedsReread(prevRuns", start);
+    assert.ok(start > 0 && end > start, "the prevRuns query must exist");
+    const block = desk.slice(start, end);
+    assert.match(block, /policy_snapshot::text/);
+    assert.match(block, /->> 'slot' is distinct from 'midday'/);
+  });
+});

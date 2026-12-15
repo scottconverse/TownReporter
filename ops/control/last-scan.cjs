@@ -61,6 +61,22 @@ function soft(reason, detail) {
 /** `Date` -> ISO 8601 UTC, or null. The page does the local-time formatting. */
 const iso = (value) => (value ? new Date(value).toISOString() : null);
 
+/**
+ * The newest main/manual scan. The optional midday pass is a second scan on
+ * the same local day and carries `policy_snapshot.slot = "midday"`; this row
+ * describes the newspaper's daily pass, so a lighter midday run must not
+ * stand in for it. One row: `scan_runs` is ordered by id, not by started_at,
+ * because two runs can share a timestamp and the id is the only column that is
+ * actually the run's identity.
+ */
+const LAST_SCAN_SQL = `select id, started_at, finished_at, sources_fetched, leads_created,
+              sources_analyzed, model_batches_failed, summary, error,
+              execution_origin, model_snapshot
+         from scan_runs
+        where coalesce(nullif(btrim(policy_snapshot::text), ''), '{}')::jsonb ->> 'slot' is distinct from 'midday'
+        order by id desc
+        limit 1`;
+
 async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) {
@@ -89,17 +105,7 @@ async function main() {
   }
 
   try {
-    // One row: the newest scan. `scan_runs` is ordered by id, not by
-    // started_at, because two runs can share a timestamp and the id is the
-    // only column that is actually the run's identity.
-    const scan = await client.query(
-      `select id, started_at, finished_at, sources_fetched, leads_created,
-              sources_analyzed, model_batches_failed, summary, error,
-              execution_origin, model_snapshot
-         from scan_runs
-        order by id desc
-        limit 1`,
-    );
+    const scan = await client.query(LAST_SCAN_SQL);
     if (!scan.rows.length) soft(REASONS.NO_SCANS, "No scan has run yet");
 
     const row = scan.rows[0];
@@ -173,4 +179,8 @@ async function main() {
   }
 }
 
-main().catch(() => soft(REASONS.QUERY_FAILED));
+module.exports = { LAST_SCAN_SQL };
+
+if (require.main === module) {
+  main().catch(() => soft(REASONS.QUERY_FAILED));
+}

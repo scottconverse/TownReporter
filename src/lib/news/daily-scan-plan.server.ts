@@ -5,6 +5,7 @@ import { loadSourceScanPreferences } from "./source-scan-preferences.server.ts";
 import { scheduledScanCoverage } from "./scan-source-coverage.ts";
 import { siteOf } from "./source-intake.ts";
 import { yieldScore, type YieldRow } from "./source-yield.ts";
+import { looksLikeHomeOrListPage } from "./lead-source-page.ts";
 
 /**
  * Spec 5a: a source's score for ordering, with the website fallback. A source
@@ -99,6 +100,114 @@ export async function dailyScanPlan(sql: Sql, newsroomId: number, policy?: any, 
       sourceCap: (p.source_cap_override ?? p.source_cap),
       everyDaySourceCount: p.every_day_source_count ?? 8,
       rotatingSourceCount: Math.max(0, (p.source_cap_override ?? p.source_cap) - (p.every_day_source_count ?? 8)),
+    },
+  };
+}
+
+/**
+ * Optional midday pass: a lighter version of the same daily rotation, aimed at
+ * accepted sources most likely to change again today. The main pass keeps its
+ * existing plan and cap; this one is used only by the separate midday
+ * reservation table.
+ */
+export async function dailyMiddayScanPlan(
+  sql: Sql,
+  newsroomId: number,
+  policy?: any,
+  nowMs = Date.now(),
+) {
+  await ensureDailyScanPolicySchema(sql);
+  const p =
+    policy ??
+    (
+      await sql.query<any>("select * from daily_scan_policies where newsroom_id=$1", [
+        newsroomId,
+      ])
+    )[0];
+  if (!p) throw new Error("Save the daily scan settings before running a daily scan.");
+  const pool = await sql.query<any>(
+    "select id,url,title,kind,tier,status,last_hash,last_fetched_at,last_error,last_ok_at,retry_after,retry_after_note,blocked_at,blocked_attempts,consecutive_failures,next_due_at,newsletter_url,newsletter_sender,newsletter_signup_url from sources where newsroom_id=$1 and status='accepted' order by id",
+    [newsroomId],
+  );
+  const yields = await sql.query<YieldRow>(
+    "select source_id,reads_90,leads_per_read,published_per_read,bad_source_kills_90 from source_yield where newsroom_id=$1",
+    [newsroomId],
+  );
+  const scoreById = yieldScoresByWebsite(pool, yields);
+  const preferences = await loadSourceScanPreferences(sql, newsroomId);
+  const preferenceById = new Map(preferences.map((preference) => [preference.sourceId, preference]));
+
+  // Source observations in the last 24 hours are the same-day signal. Keep the
+  // most recent observation per source and let URL shape/newsletter fields
+  // narrow it to pages that can carry a new item rather than a static notice.
+  const recentChanges = await sql.query<{ source_id: number; changed_at: string | Date }>(
+    `select source_id, max(created_at) as changed_at
+       from source_observations
+      where newsroom_id=$1
+        and kind in ('changed','changed-content')
+        and created_at >= $2::timestamptz
+        and created_at <= $3::timestamptz
+      group by source_id
+      order by max(created_at) desc, source_id asc`,
+    [
+      newsroomId,
+      new Date(nowMs - 24 * 60 * 60 * 1000).toISOString(),
+      new Date(nowMs).toISOString(),
+    ],
+  );
+  const changedAt = new Map<number, number>();
+  for (const row of recentChanges) {
+    const id = Number(row.source_id);
+    const at = Date.parse(String(row.changed_at));
+    if (Number.isFinite(id) && Number.isFinite(at) && !changedAt.has(id)) changedAt.set(id, at);
+  }
+  const priorityIds = pool
+    .filter((source: any) => {
+      if (!changedAt.has(source.id)) return false;
+      const newsletter = Boolean(
+        String(source.newsletter_url ?? "").trim() ||
+          String(source.newsletter_sender ?? "").trim() ||
+          String(source.newsletter_signup_url ?? "").trim(),
+      );
+      return newsletter || looksLikeHomeOrListPage(source.url);
+    })
+    .map((source: any) => Number(source.id))
+    .sort((a: number, b: number) => (changedAt.get(b)! - changedAt.get(a)!) || a - b);
+
+  const rawCap = p.second_source_cap ?? 40;
+  const cap =
+    Number.isInteger(rawCap) && rawCap >= 1 && rawCap <= 200 ? rawCap : 40;
+  const rotation = planDailySourceRotation({
+    facts: pool.map((source: any) => ({
+      ...source,
+      next_due_at: source.next_due_at ? new Date(source.next_due_at).toISOString() : null,
+      yield_score: scoreById.get(source.id) ?? null,
+      purpose_preference: preferenceById.get(source.id)?.purpose ?? null,
+    })),
+    selectedSourceIds: priorityIds,
+    everyDayCount: priorityIds.length,
+    preferences,
+    cap,
+    nowMs,
+  });
+  const sourceById = new Map(pool.map((source: any) => [Number(source.id), source]));
+  const prioritySet = new Set(priorityIds);
+  const sources = rotation.sourceIds
+    .map((id: number) => sourceById.get(id))
+    .filter(Boolean);
+  const prioritySources = rotation.sourceIds
+    .filter((id: number) => prioritySet.has(id))
+    .map((id: number) => sourceById.get(id))
+    .filter(Boolean);
+  return {
+    sources,
+    prioritySources,
+    coverage: scheduledScanCoverage(pool, rotation.sourceIds, rotation.deferrals),
+    policy: {
+      daily: true,
+      slot: "midday",
+      revision: p.revision,
+      sourceCap: cap,
     },
   };
 }

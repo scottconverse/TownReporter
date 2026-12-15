@@ -528,7 +528,9 @@ async function querySourceRows(context: { userId: string; newsroomId: number }) 
              (select count(*) from snapshots sn
                 where sn.source_id = sources.id
                   and sn.created_at >= coalesce(
-                    (select max(started_at) from scan_runs where newsroom_id = ${owned(context)}),
+                    (select max(started_at) from scan_runs
+                      where newsroom_id = ${owned(context)}
+                        and coalesce(nullif(btrim(policy_snapshot::text), ''), '{}')::jsonb ->> 'slot' is distinct from 'midday'),
                     '-infinity'::timestamptz))::int as new_since_last_pass
        from sources
        left join source_scan_preferences scan_preference
@@ -2594,6 +2596,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
       select leads_created, sources_fetched
       from scan_runs
       where newsroom_id = ${owned(context)} and id <> ${runId}
+        and coalesce(nullif(btrim(policy_snapshot::text), ''), '{}')::jsonb ->> 'slot' is distinct from 'midday'
       order by started_at desc
       limit 1
     `;
@@ -3804,6 +3807,24 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
     `watchSlice.length` rather than "not zero": a pass with no sources in scope
     at all is its own shape and keeps the ending it always had.
   */
+    /*
+      Scott's order (Nov 16 2026): "I want the paper to write a draft on any
+      stories that score higher than 13 (14 and up)." The sweep runs AFTER a
+      scan's commit so the leads it just filed or re-scored are visible, and
+      every lead goes through the same Draft path an editor's press uses. It
+      NEVER throws: drafting is a second act on a scan that already succeeded,
+      and a model the desk cannot reach must not turn "the scan worked" into
+      "the scan failed". It runs once per scan, including a recorded no-op.
+    */
+    const sweepAutoDraft = async () => {
+      try {
+        const { autoDraftEligibleLeads } = await import("./auto-draft.server.ts");
+        await autoDraftEligibleLeads(await getSql(), context);
+      } catch (error) {
+        console.warn("[scan] automatic drafting could not run", error);
+      }
+    };
+
     const everySourceWasSkipped =
     watchSlice.length > 0 &&
     skippedThisPass === watchSlice.length &&
@@ -3842,6 +3863,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
       });
       await audit(context.userId, "scan", scanAuditDetail(runId, 0, 0, 0), owned(context));
     }
+    await sweepAutoDraft();
     return;
   }
 
@@ -4272,21 +4294,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
         console.warn("[scan] registry rechecks could not run", error);
       }
     }
-    /*
-      Scott's order (Nov 16 2026): "I want the paper to write a draft on any
-      stories that score higher than 13 (14 and up)." The sweep runs AFTER this
-      scan's own commit, so the leads it just filed or re-scored are visible,
-      and every lead goes through the same Draft path an editor's press uses.
-      It NEVER throws: drafting is a second act on a scan that already
-      succeeded, and a model the desk cannot reach must not turn "the scan
-      worked" into "the scan failed".
-    */
-    try {
-      const { autoDraftEligibleLeads } = await import("./auto-draft.server.ts");
-      await autoDraftEligibleLeads(await getSql(), context);
-    } catch (error) {
-      console.warn("[scan] automatic drafting could not run", error);
-    }
+    await sweepAutoDraft();
   } catch (error) {
     const failure = postgresText(error instanceof Error ? error.message : String(error));
     const cancelledSummary = error instanceof JobCancelledError

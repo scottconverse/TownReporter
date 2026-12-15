@@ -37,6 +37,9 @@ export type DailyScanPolicy = {
   runtime: DailyScanRuntime;
   modelEffort: ModelEffort | null;
   sourceCap: number;
+  secondEnabled: boolean;
+  secondLocalTime: string;
+  secondSourceCap: number;
   everyDaySourceCount: number;
   selectedSourceIds: number[];
   revision: number;
@@ -80,12 +83,20 @@ export type SaveDailyScanPolicyInput = {
   runtime: DailyScanRuntime;
   modelEffort: ModelEffort | null;
   sourceCap: number;
+  secondEnabled?: boolean;
+  secondLocalTime?: string;
+  secondSourceCap?: number;
   everyDaySourceCount: number;
   selectedSourceIds: number[];
   expectedRevision: number;
   override?: string[];
 };
-type CleanDailyScanPolicyInput = SaveDailyScanPolicyInput & { invalidError?: string };
+type CleanDailyScanPolicyInput = SaveDailyScanPolicyInput & {
+  secondEnabled: boolean;
+  secondLocalTime: string;
+  secondSourceCap: number;
+  invalidError?: string;
+};
 export type DailyScanPolicyResult =
   | { ok: true; policy: DailyScanPolicy }
   | {
@@ -100,7 +111,7 @@ export type DailyScanPolicyResult =
         | "foreign-source"
         | "provider-unavailable";
     };
-const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+export const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const CAP = 12;
 
 /** Additive schema compatibility for desks that saved a schedule before the
@@ -108,7 +119,7 @@ const CAP = 12;
 export async function ensureDailyScanPolicySchema(sqlInput?: Sql) {
   const sql = sqlInput ?? (await getSql());
   await ensureSchemaOnce(sql, "daily-scan-fixed-source-count", [
-    "alter table daily_scan_policies add column if not exists every_day_source_count integer not null default 8",
+    "alter table daily_scan_policies add column if not exists every_day_source_count integer not null default 8, add column if not exists second_enabled boolean not null default false, add column if not exists second_local_time text not null default '12:00', add column if not exists second_source_cap integer not null default 40",
   ]);
 }
 /** Why a paused row says it is paused: the one reason this code writes. */
@@ -168,6 +179,19 @@ export function cleanDailyScanPolicyInput(raw: unknown): CleanDailyScanPolicyInp
     runtime: typeof value.runtime === "string" ? dailyScanRuntime(value.runtime) : "auto",
     modelEffort: null,
     sourceCap: typeof value.sourceCap === "number" ? value.sourceCap : Number.NaN,
+    secondEnabled: value.secondEnabled === undefined ? false : value.secondEnabled === true,
+    secondLocalTime:
+      value.secondLocalTime === undefined
+        ? "12:00"
+        : typeof value.secondLocalTime === "string"
+          ? value.secondLocalTime.trim()
+          : "",
+    secondSourceCap:
+      value.secondSourceCap === undefined
+        ? 40
+        : typeof value.secondSourceCap === "number"
+          ? value.secondSourceCap
+          : Number.NaN,
     everyDaySourceCount:
       typeof value.everyDaySourceCount === "number"
         ? value.everyDaySourceCount
@@ -188,6 +212,9 @@ export function cleanDailyScanPolicyInput(raw: unknown): CleanDailyScanPolicyInp
     typeof value.runtime !== "string" ||
     !validStoredDailyScanRuntime(value.runtime) ||
     typeof value.sourceCap !== "number" ||
+    (value.secondEnabled !== undefined && typeof value.secondEnabled !== "boolean") ||
+    (value.secondLocalTime !== undefined && typeof value.secondLocalTime !== "string") ||
+    (value.secondSourceCap !== undefined && typeof value.secondSourceCap !== "number") ||
     (value.everyDaySourceCount !== undefined && typeof value.everyDaySourceCount !== "number") ||
     !Array.isArray(value.selectedSourceIds) ||
     input.selectedSourceIds.length !== sourceIds.length ||
@@ -207,6 +234,15 @@ export function cleanDailyScanPolicyInput(raw: unknown): CleanDailyScanPolicyInp
     input.invalidError =
       "The daily source count must be between 0 and the smaller of the selected source count and daily limit.";
   }
+  if (!input.invalidError && !TIME_RE.test(input.secondLocalTime))
+    input.invalidError = "The midday scan time must use 24-hour HH:MM.";
+  if (
+    !input.invalidError &&
+    (!Number.isInteger(input.secondSourceCap) ||
+      input.secondSourceCap < 1 ||
+      input.secondSourceCap > 200)
+  )
+    input.invalidError = "The midday source limit must be between 1 and 200.";
   return input;
 }
 
@@ -229,15 +265,31 @@ export async function persistDailyScanPolicy(
     JSON.stringify(selectedSourceIds),
     userId,
   ];
+  const secondEnabled = data.secondEnabled ?? UNSAVED_DAILY_SCAN_POLICY.secondEnabled;
+  const secondLocalTime = data.secondLocalTime ?? UNSAVED_DAILY_SCAN_POLICY.secondLocalTime;
+  const secondSourceCap = data.secondSourceCap ?? UNSAVED_DAILY_SCAN_POLICY.secondSourceCap;
   const rows =
     data.expectedRevision === 0
       ? await sql.query(
-          "insert into daily_scan_policies(newsroom_id,enabled,paused,pause_reason,local_time,runtime,model_effort,source_cap,every_day_source_count,selected_source_ids,revision,updated_at,configured_by_user_id,source_cap_override) values($1,$2,false,null,$3,$4,$5,$6,$7,$8::jsonb,1,now(),$9,$10) on conflict(newsroom_id) do nothing returning revision",
-          [...params, data.sourceCap > CAP ? data.sourceCap : null],
+          "insert into daily_scan_policies(newsroom_id,enabled,paused,pause_reason,local_time,runtime,model_effort,source_cap,every_day_source_count,selected_source_ids,revision,updated_at,configured_by_user_id,source_cap_override,second_enabled,second_local_time,second_source_cap) values($1,$2,false,null,$3,$4,$5,$6,$7,$8::jsonb,1,now(),$9,$10,$11,$12,$13) on conflict(newsroom_id) do nothing returning revision",
+          [
+            ...params,
+            data.sourceCap > CAP ? data.sourceCap : null,
+            secondEnabled,
+            secondLocalTime,
+            secondSourceCap,
+          ],
         )
       : await sql.query(
-          "update daily_scan_policies set enabled=$2,local_time=$3,runtime=$4,model_effort=$5,source_cap=$6,source_cap_override=$11,every_day_source_count=$7,selected_source_ids=$8::jsonb,configured_by_user_id=$9,paused=case when $2 then paused else false end,pause_reason=case when $2 then pause_reason else null end,revision=revision+1,updated_at=now() where newsroom_id=$1 and revision=$10 returning revision",
-          [...params, data.expectedRevision, data.sourceCap > CAP ? data.sourceCap : null],
+          "update daily_scan_policies set enabled=$2,local_time=$3,runtime=$4,model_effort=$5,source_cap=$6,source_cap_override=$10,every_day_source_count=$7,selected_source_ids=$8::jsonb,configured_by_user_id=$9,paused=case when $2 then paused else false end,pause_reason=case when $2 then pause_reason else null end,second_enabled=$12,second_local_time=$13,second_source_cap=$14,revision=revision+1,updated_at=now() where newsroom_id=$1 and revision=$11 returning revision",
+          [
+            ...params,
+            data.sourceCap > CAP ? data.sourceCap : null,
+            data.expectedRevision,
+            secondEnabled,
+            secondLocalTime,
+            secondSourceCap,
+          ],
         );
   return Boolean(rows[0]);
 }
@@ -330,6 +382,9 @@ export const UNSAVED_DAILY_SCAN_POLICY = {
   runtime: "auto",
   modelEffort: null,
   sourceCap: CAP,
+  secondEnabled: false,
+  secondLocalTime: "12:00",
+  secondSourceCap: 40,
   everyDaySourceCount: 8,
   selectedSourceIds: [],
   revision: 0,
@@ -359,6 +414,17 @@ export async function readDailyScanPolicy(
   const enabled = p?.enabled === true,
     paused = p?.paused === true,
     localTime = p?.local_time ?? UNSAVED_DAILY_SCAN_POLICY.localTime;
+  const secondLocalTime =
+    typeof p?.second_local_time === "string" && TIME_RE.test(p.second_local_time)
+      ? p.second_local_time
+      : UNSAVED_DAILY_SCAN_POLICY.secondLocalTime;
+  const secondSourceCap =
+    typeof p?.second_source_cap === "number" &&
+    Number.isInteger(p.second_source_cap) &&
+    p.second_source_cap >= 1 &&
+    p.second_source_cap <= 200
+      ? p.second_source_cap
+      : UNSAVED_DAILY_SCAN_POLICY.secondSourceCap;
   const last = r
     ? {
         runId: r.scan_run_id,
@@ -386,6 +452,9 @@ export async function readDailyScanPolicy(
     modelEffort: modelEffort(dailyScanRuntime(p?.runtime ?? UNSAVED_DAILY_SCAN_POLICY.runtime), p?.model_effort,
     ),
     sourceCap: p?.source_cap_override ?? p?.source_cap ?? UNSAVED_DAILY_SCAN_POLICY.sourceCap,
+    secondEnabled: p?.second_enabled === true,
+    secondLocalTime,
+    secondSourceCap,
     everyDaySourceCount: p?.every_day_source_count ?? UNSAVED_DAILY_SCAN_POLICY.everyDaySourceCount,
     selectedSourceIds: p?.selected_source_ids ?? [...UNSAVED_DAILY_SCAN_POLICY.selectedSourceIds],
     revision: p?.revision ?? UNSAVED_DAILY_SCAN_POLICY.revision,
@@ -451,6 +520,17 @@ export const saveDailyScanPolicy = createServerFn({ method: "POST" })
         ok: false,
         code: "invalid-config",
       error: "Choose a valid time, runtime, and source limit from 1 to 12, with no more daily sources than the limit.",
+      };
+    if (
+      !TIME_RE.test(data.secondLocalTime) ||
+      !Number.isInteger(data.secondSourceCap) ||
+      data.secondSourceCap < 1 ||
+      data.secondSourceCap > 200
+    )
+      return {
+        ok: false,
+        code: "invalid-config",
+        error: "Choose a valid midday time and source limit from 1 to 200.",
       };
     const ids = [...new Set(data.selectedSourceIds.filter(Number.isInteger))];
     if (ids.length !== data.selectedSourceIds.length)
@@ -528,6 +608,7 @@ export async function setDailyScanPaused(
   expectedRevision: number,
 ): Promise<boolean> {
   const pauseReason = value ? PAUSED_BY_OWNER : null;
+  await ensureDailyScanPolicySchema(sql);
   if (expectedRevision === 0) {
     if (!value) {
       const [existing] = await sql.query<{ newsroom_id: number }>(
@@ -538,7 +619,7 @@ export async function setDailyScanPaused(
     }
     const fresh = UNSAVED_DAILY_SCAN_POLICY;
     const rows = await sql.query(
-      "insert into daily_scan_policies(newsroom_id,enabled,paused,pause_reason,local_time,runtime,model_effort,source_cap,selected_source_ids,revision,updated_at,configured_by_user_id) values($1,$2,true,$3,$4,$5,$6,$7,$8::jsonb,$9,now(),$10) on conflict(newsroom_id) do nothing returning revision",
+      "insert into daily_scan_policies(newsroom_id,enabled,paused,pause_reason,local_time,runtime,model_effort,source_cap,selected_source_ids,revision,updated_at,configured_by_user_id,second_enabled,second_local_time,second_source_cap) values($1,$2,true,$3,$4,$5,$6,$7,$8::jsonb,$9,now(),$10,$11,$12,$13) on conflict(newsroom_id) do nothing returning revision",
       [
         newsroomId,
         fresh.enabled,
@@ -550,6 +631,9 @@ export async function setDailyScanPaused(
         JSON.stringify(fresh.selectedSourceIds),
         1,
         userId,
+        fresh.secondEnabled,
+        fresh.secondLocalTime,
+        fresh.secondSourceCap,
       ],
     );
     return Boolean(rows[0]);
