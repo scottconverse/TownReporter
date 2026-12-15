@@ -18,8 +18,9 @@ describe("meeting lead drafts from its own record", () => {
   async function filedNotes(): Promise<ReturnType<typeof parseNotes>> {
     let captured = "";
     const sql = (async () => [] as never[]) as unknown as Sql;
-    sql.query = async <T = Record<string, unknown>>(_t: string, params: unknown[] = []) => {
-      captured = String(params[9]);
+    sql.query = async <T = Record<string, unknown>>(text: string, params: unknown[] = []) => {
+      // Only the lead insert carries the notes; the preview-link read after it does not.
+      if (/insert into leads/i.test(text)) captured = String(params[9]);
       return [{ id: 1 }] as unknown as T[];
     };
     await fileMeetingLead(sql, {
