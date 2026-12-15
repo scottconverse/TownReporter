@@ -1,12 +1,15 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  explainPairMatch,
   findMatchingLead,
   matchStrength,
   newFactsIn,
   normalizeSourceUrl,
   extractAnchors,
+  pairMatchRoute,
   properNounStoplist,
+  sameStoryForMerge,
   sharedAnchorCount,
   type MatchCandidateLead,
   type NewsroomPlace,
@@ -813,5 +816,120 @@ describe("newFactsIn: a date the old lead states only in its HEADLINE is not a n
       ),
       false,
     );
+  });
+});
+
+/*
+  Scan 157 (Dec 15 2026), leads 2025 and 2042: an "Agenda preview:" from the
+  PrimeGov agenda and a news lead from the Longmont Brief about the same item
+  were both filed in one scan and neither carried possible_duplicate_of. The
+  general matcher reads them as unrelated because they share one distinctive
+  name ("Ursa Major") and no date or amount anchor, while every substantive word
+  differs ("economic incentive" / "vote" vs. "$1 million" / "rebates" / "weigh").
+
+  These tests pin the narrow agenda-preview route that fixes it -- and that it
+  only ever produces a "possible" link for a pair with exactly one labelled
+  preview, leaving every ordinary pair to the existing matcher.
+*/
+describe("agenda preview vs news lead about the same agenda item", () => {
+  const PLACE = { city: "Longmont", state: "Colorado", county: "Boulder" };
+  const PREVIEW =
+    "Agenda preview: Longmont council to vote Dec. 15 on economic incentive for Ursa Major Technologies";
+  const NEWS = "Longmont council to weigh up to $1 million in rebates for Ursa Major";
+  const PREVIEW_URLS = [
+    "https://longmont.primegov.com/Public/CompiledDocument?meetingTemplateId=16823&compileOutputType=1",
+  ];
+  const NEWS_URLS = ["https://www.longmontbrief.com/p/ursa-major-rebates"];
+
+  it("routes the live pair in both directions through the agenda-preview route", () => {
+    assert.equal(pairMatchRoute(NEWS, NEWS_URLS, PREVIEW, PREVIEW_URLS, PLACE), "agenda-preview-news");
+    assert.equal(pairMatchRoute(PREVIEW, PREVIEW_URLS, NEWS, NEWS_URLS, PLACE), "agenda-preview-news");
+  });
+
+  it("is never a strong match, so both rows stay on the desk with a possible-duplicate link", () => {
+    assert.equal(
+      matchStrength({ headline: NEWS, source_urls: NEWS_URLS, topic: "council" }, { headline: PREVIEW, source_urls: PREVIEW_URLS, topic: "council" }, PLACE),
+      "possible",
+    );
+    assert.equal(
+      matchStrength({ headline: PREVIEW, source_urls: PREVIEW_URLS, topic: "council" }, { headline: NEWS, source_urls: NEWS_URLS, topic: "council" }, PLACE),
+      "possible",
+    );
+  });
+
+  it("finds the preview from the news lead and the news lead from the preview", () => {
+    const previewLead: MatchCandidateLead = {
+      id: 2025,
+      status: "new",
+      headline: PREVIEW,
+      source_urls: PREVIEW_URLS,
+      topic: "council",
+    };
+    const newsLead: MatchCandidateLead = {
+      id: 2042,
+      status: "new",
+      headline: NEWS,
+      source_urls: NEWS_URLS,
+      topic: "council",
+    };
+    assert.equal(
+      findMatchingLead({ headline: NEWS, source_urls: NEWS_URLS, topic: "council" }, [previewLead], PLACE),
+      2025,
+    );
+    assert.equal(
+      findMatchingLead({ headline: PREVIEW, source_urls: PREVIEW_URLS, topic: "council" }, [newsLead], PLACE),
+      2042,
+    );
+  });
+
+  it("explains the match with the shared company name and agenda topic", () => {
+    const explained = explainPairMatch(NEWS, NEWS_URLS, PREVIEW, PREVIEW_URLS, PLACE);
+    assert.ok(explained);
+    assert.equal(explained.route, "agenda-preview-news");
+    assert.equal(explained.sharedName, "ursa major");
+    assert.equal(explained.sharedSubject, "money");
+    assert.match(explained.reason, /Ursa Major/);
+  });
+
+  it("never merges a preview and a news lead into one row", () => {
+    assert.equal(
+      sameStoryForMerge({ headline: NEWS, source_urls: NEWS_URLS, topic: "council" }, { headline: PREVIEW, source_urls: PREVIEW_URLS, topic: "council" }, PLACE),
+      false,
+    );
+  });
+
+  it("does not link a preview to a news lead about a different item", () => {
+    const differentPreview =
+      "Agenda preview: Longmont council to consider new parking permit fees downtown on Dec. 15";
+    assert.equal(pairMatchRoute(differentPreview, ["https://longmont.primegov.com/agenda/2"], NEWS, NEWS_URLS, PLACE), null);
+    assert.equal(
+      findMatchingLead(
+        { headline: NEWS, source_urls: NEWS_URLS, topic: "council" },
+        [{ id: 9, status: "new", headline: differentPreview, source_urls: ["https://longmont.primegov.com/agenda/2"] }],
+        PLACE,
+      ),
+      null,
+    );
+  });
+
+  it("falls back to the ordinary route when the narrow matcher cannot place the pair, still possible-only", () => {
+    const preview = "Agenda preview: Council approves operating budget";
+    const news = "Council approves operating budget";
+    const urls = ["https://longmont.primegov.com/Public/CompiledDocument?meetingTemplateId=99"];
+    assert.equal(pairMatchRoute(news, urls, preview, urls, PLACE), "shared-source-headline");
+    assert.equal(
+      matchStrength({ headline: news, source_urls: urls, topic: "council" }, { headline: preview, source_urls: urls, topic: "council" }, PLACE),
+      "possible",
+    );
+    assert.equal(
+      sameStoryForMerge({ headline: news, source_urls: urls, topic: "council" }, { headline: preview, source_urls: urls, topic: "council" }, PLACE),
+      false,
+    );
+  });
+
+  it("leaves ordinary pairs (no preview label) on the existing matcher", () => {
+    const plainA = "Longmont council to vote Dec. 15 on economic incentive for Ursa Major Technologies";
+    const plainB = "Longmont council to weigh up to $1 million in rebates for Ursa Major";
+    assert.notEqual(pairMatchRoute(plainA, PREVIEW_URLS, plainB, NEWS_URLS, PLACE), "agenda-preview-news");
   });
 });

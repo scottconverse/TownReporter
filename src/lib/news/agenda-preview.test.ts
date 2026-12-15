@@ -2,8 +2,13 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   agendaDigest,
+  agendaMeetingDate,
+  formatAgendaDigestBlocks,
   isAgendaPreviewHeadline,
+  isAgendaPreviewNewsPair,
+  localDayInTimeZone,
   looksLikeMeetingAgenda,
+  parseAgendaDigestBlocks,
   withoutAgendaPreviewLabel,
 } from "./agenda-preview.ts";
 import { scanSourceExcerpt } from "./scan-source-excerpt.ts";
@@ -72,5 +77,84 @@ describe("agenda preview label", () => {
     assert.equal(isAgendaPreviewHeadline("agenda preview - Council to consider X"), true);
     assert.equal(isAgendaPreviewHeadline("Council approves the Ursa Major incentive"), false);
     assert.equal(withoutAgendaPreviewLabel("Agenda preview: Council to consider X"), "Council to consider X");
+  });
+});
+
+describe("agenda preview label helpers", () => {
+  it("tells a preview/news pair apart from two ordinary or two preview headlines", () => {
+    assert.equal(
+      isAgendaPreviewNewsPair(
+        "Agenda preview: Council to vote on the Ursa Major incentive",
+        "Council weighs rebates for Ursa Major",
+      ),
+      true,
+    );
+    assert.equal(
+      isAgendaPreviewNewsPair(
+        "Council weighs rebates for Ursa Major",
+        "Agenda preview: Council to vote on the Ursa Major incentive",
+      ),
+      true,
+    );
+    assert.equal(isAgendaPreviewNewsPair("Council weighs rebates", "Council weighs rebates"), false);
+    assert.equal(
+      isAgendaPreviewNewsPair(
+        "Agenda preview: Council to vote on the Ursa Major incentive",
+        "Agenda preview: Council to vote on the Ursa Major incentive",
+      ),
+      false,
+    );
+  });
+});
+
+describe("agenda meeting dates", () => {
+  it("reads the full meeting date from an agenda heading, and never guesses without a year", () => {
+    assert.equal(agendaMeetingDate("REGULAR SESSION AGENDA - December 15, 2026 - 7:00 PM"), "2026-12-15");
+    assert.equal(agendaMeetingDate("City Council Agenda Dec. 15, 2026"), "2026-12-15");
+    assert.equal(agendaMeetingDate("City Council Agenda 15 December 2026"), "2026-12-15");
+    assert.equal(agendaMeetingDate("City Council Agenda 2026-12-15"), "2026-12-15");
+    assert.equal(agendaMeetingDate("City Council Agenda 12/15/2026"), "2026-12-15");
+    assert.equal(agendaMeetingDate("City Council Agenda December 15"), null, "no year is not guessed");
+    assert.equal(agendaMeetingDate("City Council Agenda February 30, 2026"), null, "invalid dates are rejected");
+    assert.equal(agendaMeetingDate("Regular session agenda"), null);
+  });
+});
+
+describe("combined AGENDA ITEMS digest parsing", () => {
+  const first = [
+    "AGENDA https://sample.primegov.test/agenda/dec-15",
+    "SAMPLE CITY COUNCIL REGULAR SESSION AGENDA - December 15, 2026 - 7:00 PM",
+    "9K. Ordinance approving the Ursa Major incentive agreement",
+  ].join("\n");
+  const second = [
+    "AGENDA https://sample.primegov.test/agenda/dec-22",
+    "SAMPLE CITY COUNCIL REGULAR SESSION AGENDA - December 22, 2026 - 7:00 PM",
+    "7A. Resolution setting the 2027 water rates",
+  ].join("\n");
+
+  it("splits the combined text back into its agenda documents and rebuilds it identically", () => {
+    const combined = `${first}\n\n${second}`;
+    const blocks = parseAgendaDigestBlocks(combined);
+    assert.equal(blocks.length, 2);
+    assert.equal(blocks[0]!.url, "https://sample.primegov.test/agenda/dec-15");
+    assert.equal(blocks[0]!.meetingDate, "2026-12-15");
+    assert.deepEqual(blocks[0]!.items, ["9K. Ordinance approving the Ursa Major incentive agreement"]);
+    assert.equal(blocks[1]!.meetingDate, "2026-12-22");
+    assert.deepEqual(blocks[1]!.items, ["7A. Resolution setting the 2027 water rates"]);
+    assert.equal(formatAgendaDigestBlocks(blocks), combined);
+  });
+
+  it("returns nothing for empty or malformed text instead of inventing an agenda", () => {
+    assert.deepEqual(parseAgendaDigestBlocks(""), []);
+    assert.deepEqual(parseAgendaDigestBlocks("no agenda marker here"), []);
+  });
+});
+
+describe("localDayInTimeZone", () => {
+  it("uses the paper's calendar day, not UTC", () => {
+    const lateEveningMountain = new Date("2026-12-16T02:30:00.000Z");
+    assert.equal(localDayInTimeZone(lateEveningMountain, "America/Denver"), "2026-12-15");
+    assert.equal(localDayInTimeZone(lateEveningMountain, "UTC"), "2026-12-16");
+    assert.equal(localDayInTimeZone(lateEveningMountain, "Not/AZone"), "2026-12-16", "falls back to UTC");
   });
 });

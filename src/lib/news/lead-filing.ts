@@ -1,5 +1,14 @@
 import { sanitizePublicUrls } from "./schema.ts";
 import { storableText } from "./storable-text.ts";
+import {
+  AGENDA_PREVIEW_LABEL,
+  isAgendaPreviewHeadline,
+  isAgendaPreviewNewsPair,
+  localDayInTimeZone,
+  parseAgendaDigestBlocks,
+} from "./agenda-preview.ts";
+import { matchAgendaItemText } from "./agenda-item-match.ts";
+import { scanHeadlineKey } from "./scan-batches.ts";
 import { sourceIdentity } from "./url-guard.ts";
 import { withStoryUrlsForListSources } from "./lead-source-page.ts";
 import { noEventVerdict, standingPageStamp, type LeadEventFields } from "./lead-newsworthiness.ts";
@@ -240,6 +249,19 @@ export async function fileScanLeads(
     observation for that source. Absent: nothing is recorded, as before.
   */
   readSources?: readonly ScanReadSource[],
+  /*
+    Item 1 (scan reread): the AGENDA ITEMS digest(s) the batch that produced
+    each lead carried, keyed by scanHeadlineKey of the model's headline, plus
+    the paper's timezone and (for tests) today's local day YYYY-MM-DD. When a
+    digest item for a not-yet-past meeting matches the lead's headline/summary,
+    the "Agenda preview:" label is enforced here instead of being left to the
+    model's compliance. Optional: absent means no labelling, exactly as before.
+  */
+  agendaContext?: {
+    digestsByHeadline?: ReadonlyMap<string, string>;
+    timezone?: string;
+    today?: string;
+  },
 ): Promise<{
   leadsCreated: number;
   resurfacedKilled: number;
@@ -354,7 +376,7 @@ export async function fileScanLeads(
       not captured evidence, so the byte is dropped rather than turned into a
       visible U+FFFD. See storable-text.ts for the policy.
     */
-    const headline = storableText(lead.headline);
+    let headline = storableText(lead.headline);
     const why = storableText(lead.why ?? "");
     const topic = storableText(lead.topic ?? "council");
     const evidence = storableText(lead.evidence ?? "");
@@ -389,6 +411,33 @@ export async function fileScanLeads(
       stored.
     */
     if (!headline.trim()) continue;
+
+    /*
+      Item 1: the "Agenda preview:" prefix used to be only a request in the
+      prompt. Enforce it deterministically here, from the AGENDA ITEMS digest
+      the batch actually carried: prepend the label when the lead's headline or
+      summary matches an item of a meeting that has not passed. Never double
+      an existing label, and never label unrelated news or a past meeting from
+      the same digest. The digest is keyed by the headline the model returned.
+    */
+    if (!isAgendaPreviewHeadline(headline)) {
+      const digests = agendaContext?.digestsByHeadline?.get(scanHeadlineKey(headline));
+      if (digests) {
+        const today =
+          agendaContext?.today ??
+          localDayInTimeZone(new Date(), agendaContext?.timezone ?? "UTC");
+        const leadText = `${headline} ${why}`;
+        const matchesUpcomingItem = parseAgendaDigestBlocks(digests).some(
+          (block) =>
+            block.meetingDate != null &&
+            block.meetingDate >= today &&
+            block.items.some(
+              (item) => matchAgendaItemText(leadText, `${block.header} ${item}`, place) !== null,
+            ),
+        );
+        if (matchesUpcomingItem) headline = `${AGENDA_PREVIEW_LABEL} ${headline}`;
+      }
+    }
 
     /*
       Is this a news EVENT, or a page that exists?
@@ -459,15 +508,26 @@ export async function fileScanLeads(
     if (matchId == null && sameStory?.kind === "new") {
       const target = filedByCandidate.get(sameStory.candidate);
       if (target) {
-        const merged = mergeSourceUrls(target.source_urls, candidateUrls);
-        await sql`
-            update leads set source_urls = ${JSON.stringify(merged)}
-            where id = ${target.id} and newsroom_id = ${newsroomId}
-          `;
-        target.source_urls = merged;
-        filedByCandidate.set(candidateIndex, target);
-        mergedSameScan += 1;
-        continue;
+        if (isAgendaPreviewNewsPair(headline, target.headline)) {
+          /* The model's same-story finder named an earlier preview/news row
+           * filed this call, while the deterministic matcher missed the
+           * pair's different wording. Keep both rows and link them with the
+           * possible-duplicate chip instead of merging one into the other. */
+          possibleDuplicateOf = target.id;
+          if (target.status === "killed") initialStatus = "held";
+          dupKind = "possible";
+          filedCategory = "possible";
+        } else {
+          const merged = mergeSourceUrls(target.source_urls, candidateUrls);
+          await sql`
+              update leads set source_urls = ${JSON.stringify(merged)}
+              where id = ${target.id} and newsroom_id = ${newsroomId}
+            `;
+          target.source_urls = merged;
+          filedByCandidate.set(candidateIndex, target);
+          mergedSameScan += 1;
+          continue;
+        }
       }
     }
     const directLead =
@@ -475,7 +535,16 @@ export async function fileScanLeads(
         ? existing.find((lead) => lead.id === sameStory.leadId && MATCHABLE_STATUSES.has(lead.status)) ?? null
         : null;
     if (directLead) {
-      if (!newFactsIn({ headline, why, evidence }, directLead, place)) {
+      if (isAgendaPreviewNewsPair(headline, directLead.headline)) {
+        /* A preview and the news lead about the same item are two rows for the
+         * editor to compare. Even when the same-story finder says they are the
+         * same, link them with the possible-duplicate chip instead of stamping
+         * the news lead away as a repeat. */
+        possibleDuplicateOf = directLead.id;
+        if (directLead.status === "killed") initialStatus = "held";
+        dupKind = "possible";
+        filedCategory = "possible";
+      } else if (!newFactsIn({ headline, why, evidence }, directLead, place)) {
         /* The same story with no new fact is a resurfacing, whether the lead
          * was killed as a duplicate or is still open. Stamp the existing row
          * and file nothing; this is what keeps a duplicate kill dead. */
@@ -490,24 +559,40 @@ export async function fileScanLeads(
         else resurfacedOpen += 1;
         firstDiscardedHeadline ??= headline;
         continue;
+      } else {
+        /* The story developed. Keep a recoverable row, held and linked to the
+         * lead it develops, instead of putting the same story back in Open. */
+        possibleDuplicateOf = directLead.id;
+        initialStatus = "held";
+        dupKind = directLead.status === "killed" ? "developing" : "possible";
+        filedCategory = directLead.status === "killed" ? "developing" : "possible";
       }
-      /* The story developed. Keep a recoverable row, held and linked to the
-       * lead it develops, instead of putting the same story back in Open. */
-      possibleDuplicateOf = directLead.id;
-      initialStatus = "held";
-      dupKind = directLead.status === "killed" ? "developing" : "possible";
-      filedCategory = directLead.status === "killed" ? "developing" : "possible";
     }
 
     if (matchId != null) {
       const matched = existing.find((l) => l.id === matchId)!;
       matchedHeadline = matched.headline;
+      const previewNewsPair = isAgendaPreviewNewsPair(headline, matched.headline);
       const strength = matchStrength(
         { headline, source_urls: candidateUrls, topic },
         { headline: matched.headline, source_urls: matched.source_urls, topic: matched.topic },
         place,
       );
-      if (strength === "strong") {
+      if (previewNewsPair) {
+        /*
+         * Item 3: a preview and a news lead about the same agenda item are
+         * linked by the deterministic item matcher, never merged or stamped
+         * away, and never unlinked by a pair-check "no" -- the preview was
+         * filed from the agenda, the news lead from the article, and both
+         * belong on the desk with the "Possible duplicate - compare" chip.
+         * The verdict is still recorded below. Other pairs keep every rule
+         * they had.
+         */
+        possibleDuplicateOf = matchId;
+        if (matched.status === "killed") initialStatus = "held";
+        dupKind = "possible";
+        filedCategory = "possible";
+      } else if (strength === "strong") {
         // Unit AK item 2: a strong match against a KILLED lead is normally
         // discarded -- only the stamp below moves. When the new finding says
         // something the killed lead never said, that would drop a real
@@ -710,7 +795,7 @@ export async function fileScanLeads(
       const twin = [...(insertedEarlier ?? []), ...insertedThisRun].find(
         (prior) => prior.possible_duplicate_of === possibleDuplicateOf,
       );
-      if (twin) {
+      if (twin && !isAgendaPreviewNewsPair(headline, twin.headline)) {
         const merged = mergeSourceUrls(twin.source_urls, candidateUrls);
         await sql`
             update leads set source_urls = ${JSON.stringify(merged)}

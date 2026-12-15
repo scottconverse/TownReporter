@@ -5,6 +5,7 @@ import { getSql } from "../db.ts";
 import { applyMigrationsToTestPglite } from "../test-support/pglite-migrations.ts";
 import {
   manualScanCoverage,
+  markAgendaShown,
   parseScanSourceCoverage,
   scanCoverageCounts,
   scheduledScanCoverage,
@@ -80,4 +81,79 @@ it("records one skipped source when a three-source scan has a cap of two", async
     await sql.query("delete from scan_runs where newsroom_id=$1", [newsroomId]);
     await sql.query("delete from newsrooms where id=$1", [newsroomId]);
   }
+});
+
+it("records which agenda documents were shown, per local day, inside the existing coverage JSON", () => {
+  const entries = manualScanCoverage(
+    [
+      { id: 1, title: "Council agendas", url: "https://fixture.example/council", kind: "official", tier: "A" },
+      { id: 2, title: "Brief", url: "https://fixture.example/brief", kind: "page", tier: "C" },
+    ],
+    2,
+  );
+  const marked = markAgendaShown(
+    entries,
+    1,
+    ["fixture.example/agendadoc?meetingTemplateId=7", "fixture.example/agendadoc?meetingTemplateId=8"],
+    "2026-12-15",
+  );
+  assert.deepEqual(marked[0]?.agendaShown, {
+    "fixture.example/agendadoc?meetingTemplateId=7": "2026-12-15",
+    "fixture.example/agendadoc?meetingTemplateId=8": "2026-12-15",
+  });
+  assert.equal(marked[1]?.agendaShown, undefined, "another source's entry is untouched");
+
+  const updated = updateScanCoverageEntry(marked, 1, { status: "read", readAt: "2026-12-15T18:00:00.000Z" });
+  assert.deepEqual(updated[0]?.agendaShown, marked[0]?.agendaShown, "a status update keeps the shown days");
+
+  const later = markAgendaShown(updated, 1, ["fixture.example/agendadoc?meetingTemplateId=7"], "2026-12-16");
+  assert.equal(later[0]?.agendaShown?.["fixture.example/agendadoc?meetingTemplateId=7"], "2026-12-16");
+  assert.equal(
+    later[0]?.agendaShown?.["fixture.example/agendadoc?meetingTemplateId=8"],
+    "2026-12-15",
+    "an agenda not shown today keeps its earlier day",
+  );
+
+  const roundTripped = parseScanSourceCoverage(JSON.stringify(later));
+  assert.deepEqual(roundTripped[0]?.agendaShown, later[0]?.agendaShown);
+  assert.equal(roundTripped[1]?.agendaShown, undefined);
+});
+
+it("ignores malformed agendaShown values rather than trusting them", () => {
+  const raw = JSON.stringify([
+    {
+      sourceId: 1,
+      title: "Council agendas",
+      url: "https://fixture.example/council",
+      kind: "official",
+      tier: "A",
+      status: "read",
+      reasonCode: null,
+      reason: null,
+      lastReadAt: null,
+      agendaShown: {
+        "fixture.example/agendadoc?meetingTemplateId=7": "2026-12-15",
+        "fixture.example/agendadoc?meetingTemplateId=8": "not-a-day",
+        "fixture.example/agendadoc?meetingTemplateId=9": 42,
+        "": "2026-12-15",
+      },
+    },
+    {
+      sourceId: 2,
+      title: "Brief",
+      url: "https://fixture.example/brief",
+      kind: "page",
+      tier: "C",
+      status: "read",
+      reasonCode: null,
+      reason: null,
+      lastReadAt: null,
+      agendaShown: { "fixture.example/agendadoc?meetingTemplateId=10": "December 15" },
+    },
+  ]);
+  const parsed = parseScanSourceCoverage(raw);
+  assert.deepEqual(parsed[0]?.agendaShown, {
+    "fixture.example/agendadoc?meetingTemplateId=7": "2026-12-15",
+  });
+  assert.equal(parsed[1]?.agendaShown, undefined, "an entry with no valid days omits the field");
 });

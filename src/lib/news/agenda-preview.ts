@@ -99,15 +99,128 @@ export function agendaDigest(url: string, text: string, maxChars = 3500): Agenda
   return { text: [header, ...kept].filter(Boolean).join("\n"), items: count };
 }
 
-/** The label the scan asks for on a lead made from an upcoming agenda item. */
-export const AGENDA_PREVIEW_LABEL = "Agenda preview:";
+export {
+  AGENDA_PREVIEW_LABEL,
+  isAgendaPreviewHeadline,
+  isAgendaPreviewNewsPair,
+  withoutAgendaPreviewLabel,
+} from "./agenda-preview-label.ts";
 
-/** True when a headline carries the agenda-preview label. */
-export function isAgendaPreviewHeadline(headline: string | null | undefined): boolean {
-  return /^\s*agenda\s+preview\s*[:\-–—]/i.test(headline ?? "");
+/** Month names and common abbreviations accepted in an agenda heading. */
+const AGENDA_MONTHS: Record<string, number> = {
+  jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3,
+  apr: 4, april: 4, may: 5, jun: 6, june: 6,
+  jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9,
+  oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+};
+
+function agendaIsoDate(year: number, month: number, day: number): string | null {
+  if (year < 1900 || year > 2200 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) return null;
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-/** The headline without its label, so word matching compares the item, not the tag. */
-export function withoutAgendaPreviewLabel(headline: string): string {
-  return headline.replace(/^\s*agenda\s+preview\s*[:\-–—]\s*/i, "").trim();
+/**
+ * The meeting date in an agenda digest's heading as YYYY-MM-DD, or null when
+ * the heading does not carry a full, valid date. A date without a year is
+ * deliberately not guessed: both the past-meeting guard and the daily re-show
+ * rest on this value being real.
+ */
+export function agendaMeetingDate(header: string): string | null {
+  const text = header ?? "";
+  let match = text.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
+  if (match) {
+    const iso = agendaIsoDate(Number(match[1]), Number(match[2]), Number(match[3]));
+    if (iso) return iso;
+  }
+  match = text.match(/\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/);
+  if (match) {
+    const month = AGENDA_MONTHS[match[1]!.toLowerCase()];
+    if (month) {
+      const iso = agendaIsoDate(Number(match[3]), month, Number(match[2]));
+      if (iso) return iso;
+    }
+  }
+  match = text.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})\b/);
+  if (match) {
+    const month = AGENDA_MONTHS[match[2]!.toLowerCase()];
+    if (month) {
+      const iso = agendaIsoDate(Number(match[3]), month, Number(match[1]));
+      if (iso) return iso;
+    }
+  }
+  match = text.match(/\b(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})\b/);
+  if (match) {
+    const iso = agendaIsoDate(Number(match[3]), Number(match[1]), Number(match[2]));
+    if (iso) return iso;
+  }
+  return null;
+}
+
+/** One agenda document inside the combined AGENDA ITEMS string carried by a scan source. */
+export type AgendaDigestBlock = {
+  url: string;
+  header: string;
+  meetingDate: string | null;
+  items: string[];
+};
+
+/**
+ * Split the scan's combined AGENDA ITEMS text back into the agenda documents
+ * it came from. The writer in desk.ts emits `AGENDA <url>` before each digest;
+ * each digest has its heading on the first line and one kept item per line.
+ */
+export function parseAgendaDigestBlocks(raw: string | null | undefined): AgendaDigestBlock[] {
+  const blocks: AgendaDigestBlock[] = [];
+  let current: { url: string; lines: string[] } | null = null;
+  const flush = () => {
+    if (!current) return;
+    const lines = current.lines.map((line) => line.trim()).filter(Boolean);
+    const header = lines[0] ?? "";
+    blocks.push({
+      url: current.url,
+      header,
+      meetingDate: agendaMeetingDate(header),
+      items: lines.slice(1),
+    });
+  };
+  for (const line of String(raw ?? "").split(/\r?\n/)) {
+    const start = line.match(/^\s*AGENDA\s+(https?:\/\/\S+)\s*$/i);
+    if (start) {
+      flush();
+      current = { url: start[1]!, lines: [] };
+      continue;
+    }
+    if (current) current.lines.push(line);
+  }
+  flush();
+  return blocks.filter((block) => block.url && (block.header || block.items.length > 0));
+}
+
+/** Rebuild the AGENDA ITEMS text from parsed blocks (used when only upcoming agendas should be re-shown). */
+export function formatAgendaDigestBlocks(blocks: readonly AgendaDigestBlock[]): string {
+  return blocks
+    .map((block) => [`AGENDA ${block.url}`, block.header, ...block.items].filter(Boolean).join("\n"))
+    .join("\n\n");
+}
+
+/** The calendar day (YYYY-MM-DD) of an instant in the paper's timezone. */
+export function localDayInTimeZone(date: Date, timezone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(date);
+    const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+    return `${get("year")}-${get("month")}-${get("day")}`;
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
 }

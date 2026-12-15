@@ -1,0 +1,50 @@
+{
+ "name": "Dec 15 2026 scan 157: agenda preview 2025 and news lead 2042 about the Ursa Major incentive",
+ "recordedAt": "2026-12-15T18:00:00Z",
+ "place": "Longmont, Colorado",
+ "note": "Live scan-157 pair, trimmed to the two rows needed to replay the repeat-check stage. The preview was filed from the PrimeGov agenda and the news lead from the Longmont Brief in the same scan. Recorded answers are the expected same-story verdicts for this pair; this fixture pins that collectDupPairs asks about the pair now that the agenda-preview matcher route exists.",
+ "candidates": [
+  {
+   "lead": 2042,
+   "headline": "Longmont council to weigh up to $1 million in rebates for Ursa Major",
+   "why": "Longmont is considering up to $1 million in rebates for Ursa Major.",
+   "source_urls": [
+    "https://www.longmontbrief.com/p/ursa-major-rebates"
+   ]
+  }
+ ],
+ "existing": [
+  {
+   "id": 2025,
+   "status": "new",
+   "headline": "Agenda preview: Longmont council to vote Dec. 15 on economic incentive for Ursa Major Technologies",
+   "why": "The council will vote Dec. 15 on a sales and use tax rebate for Ursa Major Technologies.",
+   "source_urls": [
+    "https://longmont.primegov.com/Public/CompiledDocument?meetingTemplateId=16823&compileOutputType=1"
+   ],
+   "created_at": "2026-12-15T17:40:00Z"
+  }
+ ],
+ "printed": [],
+ "recorded": {
+  "pairCheck": {
+   "model": "deepseek-v4.1-flash:1017",
+   "text": "[{\"id\": 1, \"same\": true, \"why\": \"Both describe the same Dec. 15 council item on an economic incentive for Ursa Major.\"}]"
+  },
+  "sameStory": {
+   "model": "deepseek-v4.1-flash:1017",
+   "text": "[{\"n\": 1, \"same_as\": \"L2025\", \"why\": \"Both describe the same proposed economic incentive for Ursa Major.\"}]"
+  }
+ },
+ "expect": {
+  "pairs": [
+   {
+    "candidate": 0,
+    "kind": "lead",
+    "target": "Agenda preview: Longmont council to vote Dec. 15 on economic incentive for Ursa Major Technologies"
+   }
+  ],
+  "printedRepeats": [],
+  "notRepeats": []
+ }
+}

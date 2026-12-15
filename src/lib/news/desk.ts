@@ -60,6 +60,7 @@ import {
 import {
   finishScanCoverage,
   manualScanCoverage,
+  markAgendaShown,
   parseScanSourceCoverage,
   updateScanCoverageEntry,
   type ScanSourceCoverageEntry,
@@ -75,7 +76,7 @@ import {
 } from "./same-site-suggestions.ts";
 import { slugify, parseUrlList } from "@/lib/paper";
 import { getPaperConfig, getPaperPlace, paperSetupWarning } from "./paper-settings";
-import { assertHttpUrl, sha256 } from "./url-guard";
+import { assertHttpUrl, sha256, sourceIdentity } from "./url-guard";
 import { parseHttpUrl, parseSourceLines, sourceName } from "./source-lines.ts";
 import { ingestUrl, ingestDocument, mapLimit, withRetry, IngestFetchError, BlockedAfterRenderError } from "./ingest";
 import { createHostGate } from "./host-gate.ts";
@@ -92,7 +93,14 @@ import {
 } from "./fetch-politeness.ts";
 import { writeSourceTouch } from "./source-touch-write.ts";
 import { siteOf } from "./source-intake.ts";
-import { agendaDigest } from "./agenda-preview.ts";
+import {
+  agendaDigest,
+  formatAgendaDigestBlocks,
+  isAgendaPreviewHeadline,
+  localDayInTimeZone,
+  parseAgendaDigestBlocks,
+} from "./agenda-preview.ts";
+import { agendaIdentity } from "./agenda-item-match.ts";
 import {
   observationForTouch,
   recordObservation,
@@ -2518,6 +2526,70 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
     if (!sourceCoverage.length && sources.length)
     sourceCoverage = manualScanCoverage(sources, sources.length);
 
+    /* scan-reread item 2: the paper's local day, shared by the unchanged-agenda
+       re-show and the once-per-day stamp. */
+    const todayLocal = localDayInTimeZone(new Date(), paperConfig.timezone || "UTC");
+    /*
+      Which agenda documents were shown in recent runs lives in the existing
+      scan_runs.source_coverage JSONB (no migration). Merge the nearest 60
+      previous runs in the last 90 days, keeping the newest day per agenda key.
+      A missing history only means an agenda can be re-shown once more today.
+    */
+    const priorCoverageRows = await sql<{ source_coverage: unknown }>`
+      select source_coverage from scan_runs
+      where newsroom_id = ${owned(context)}
+        and id <> ${runId}
+        and started_at >= now() - interval '90 days'
+        and source_coverage is not null
+      order by started_at desc
+      limit 60
+    `;
+    const agendaShownHistory = new Map<number, Record<string, string>>();
+    for (const priorRow of priorCoverageRows) {
+      for (const priorEntry of parseScanSourceCoverage(priorRow.source_coverage)) {
+        if (!priorEntry.agendaShown) continue;
+        const merged = agendaShownHistory.get(priorEntry.sourceId) ?? {};
+        for (const [key, day] of Object.entries(priorEntry.agendaShown)) {
+          if (!merged[key] || day > merged[key]!) merged[key] = day;
+        }
+        agendaShownHistory.set(priorEntry.sourceId, merged);
+      }
+    }
+    sourceCoverage = sourceCoverage.map((entry) => {
+      const history = agendaShownHistory.get(entry.sourceId);
+      if (!history) return entry;
+      const merged = { ...(entry.agendaShown ?? {}) };
+      for (const [key, day] of Object.entries(history)) {
+        if (!merged[key] || day > merged[key]!) merged[key] = day;
+      }
+      return { ...entry, agendaShown: merged };
+    });
+    /*
+      The agenda identities that already have at least one "Agenda preview:"
+      lead on file. An unchanged agenda with no identity here is the one worth
+      re-showing (at most once a day, and never after its meeting date).
+    */
+    const previewAgendaIdentities = new Set<string>();
+    try {
+      const previewRows = await sql<{ headline: string; source_urls: string }>`
+        select headline, source_urls from leads
+        where newsroom_id = ${owned(context)}
+          and headline ilike 'Agenda preview%'
+          and created_at >= now() - interval '90 days'
+        order by id desc
+        limit 500
+      `;
+      for (const row of previewRows) {
+        if (!isAgendaPreviewHeadline(row.headline)) continue;
+        for (const url of parseLeadSourceUrls(row.source_urls)) {
+          const identity = sourceIdentity(url);
+          if (identity) previewAgendaIdentities.add(identity);
+        }
+      }
+    } catch {
+      /* The re-show check is an optimisation; a malformed legacy row must not fail the scan. */
+    }
+
     const prevRuns = await sql<Pick<ScanRow, "leads_created" | "sources_fetched">>`
       select leads_created, sources_fetched
       from scan_runs
@@ -2611,6 +2683,8 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
     type FetchedScanSource = (typeof fetched)[number];
     const changedFirst = (items: FetchedScanSource[]) =>
       [...items].sort((a, b) => Number(b.changed) - Number(a.changed));
+    const agendaShownFor = (sourceId: number) =>
+      sourceCoverage.find((entry) => entry.sourceId === sourceId)?.agendaShown ?? {};
     const batchSourceFor = (f: FetchedScanSource) => {
       const expandedScan = expandForScope || reread || f.changed;
       const baseExcerpt = scanSourceExcerpt(
@@ -2624,11 +2698,44 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
         down, past every cut above. The items read from the whole document
         ride along whenever the agenda is being read in full (it changed, or
         the scope asks for it), so an upcoming-meeting item can become a lead.
+
+        scan-reread item 2: an UNCHANGED agenda still carries its digest when
+        the meeting has not passed, no "Agenda preview:" lead exists for that
+        agenda yet, and the digest was not already shown today. That gives a
+        missed item a fresh chance on the next day's scan, without repeating
+        the same digest within a day or after the meeting.
       */
-      const excerpt =
-        f.agendaDigest && expandedScan
-          ? `${baseExcerpt}\n\nAGENDA ITEMS (the substantive items of the meeting agenda, read from the whole document; the text above is only its opening):\n${f.agendaDigest}`
-          : baseExcerpt;
+      const agendaBlocks = parseAgendaDigestBlocks(f.agendaDigest);
+      const shown = agendaShownFor(f.id);
+      const sourceAgendaId = sourceIdentity(f.url);
+      const sourceHasPreview = Boolean(sourceAgendaId && previewAgendaIdentities.has(sourceAgendaId));
+      const includedAgendaBlocks = agendaBlocks.filter((block) => {
+        /* A past meeting is never shown again, even when the page changed or
+           the scan is re-reading/expanding its scope. An undated agenda still
+           rides along on an expanded read (as before), but is not re-shown
+           unchanged because its date cannot be checked. */
+        if (block.meetingDate != null && block.meetingDate < todayLocal) return false;
+        if (expandedScan) return true;
+        if (block.meetingDate == null) return false;
+        const identity = agendaIdentity(block.url) ?? block.url;
+        const hasPreview =
+          previewAgendaIdentities.has(identity) ||
+          (agendaBlocks.length === 1 && sourceHasPreview);
+        if (hasPreview) return false;
+        return shown[identity] !== todayLocal;
+      });
+      const keptAgendaTexts: string[] = [];
+      let keptAgendaChars = 0;
+      for (const block of includedAgendaBlocks) {
+        const text = formatAgendaDigestBlocks([block]);
+        if (keptAgendaTexts.length && keptAgendaChars + text.length + 2 > 6000) break;
+        keptAgendaTexts.push(text);
+        keptAgendaChars += text.length + 2;
+      }
+      const agendaDigests = keptAgendaTexts.join("\n\n").slice(0, 6000);
+      const excerpt = agendaDigests
+        ? `${baseExcerpt}\n\nAGENDA ITEMS (the substantive items of the meeting agenda, read from the whole document; the text above is only its opening):\n${agendaDigests}`
+        : baseExcerpt;
       const changedLine = expandForScope
         ? f.changed
           ? "yes; expanded excerpt for this scan scope"
@@ -2643,6 +2750,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
         title: f.title,
         url: f.url,
         block: `SOURCE: ${f.title}\nURL: ${f.url}\nCHANGED: ${changedLine}\nTEXT:\n${excerpt}`,
+        ...(agendaDigests ? { agendaDigests } : {}),
       };
     };
     const buildBatchesFor = (items: FetchedScanSource[]) =>
@@ -2791,6 +2899,10 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
   */
     const fileAsRead = !deps.scheduledCommit;
     const filedThisScan: MatchCandidateLead[] = [];
+    /* scan-reread item 1: the AGENDA ITEMS digest text from the batch each
+       model headline came from, keyed by scanHeadlineKey. Passed to filing so
+       the "Agenda preview:" label is enforced from what the model actually saw. */
+    const agendaDigestsByHeadline = new Map<string, string>();
     const headlinesFiledThisScan = new Set<string>();
     let existingForEarlyFiling: MatchCandidateLead[] | null = null;
     let earlyFiling = emptyScanFilingCounts();
@@ -2832,6 +2944,11 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
             // Every source read so far, with its attachment pages, so a lead
             // from a cross-domain attachment still links to its source.
             fetched,
+            {
+              digestsByHeadline: agendaDigestsByHeadline,
+              timezone: paperConfig.timezone || "UTC",
+              today: todayLocal,
+            },
           );
           await refreshManualScanClaim(writeSql, job);
           return counts;
@@ -2982,6 +3099,50 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
       if (messageId) analyzedNewsletterIds.add(messageId);
     }
     failureReceipt.sourcesAnalyzed += batch.sources.length;
+    /*
+      scan-reread items 1 and 2: this batch was read by the model, so (a) map
+      each returned headline to the AGENDA ITEMS digest of the source block it
+      cited, and (b) stamp those agenda documents as shown today. A failed
+      model call or unreadable reply returned above and stamps nothing, so the
+      next scan tries again. The stamp persists with scan_runs.source_coverage
+      at commit.
+    */
+    const agendaBatchSources = batch.sources.filter((source) => source.agendaDigests);
+    if (agendaBatchSources.length) {
+      for (const parsedLead of parsed.leads) {
+        const key = scanHeadlineKey(parsedLead.headline);
+        if (!key || agendaDigestsByHeadline.has(key)) continue;
+        const leadUrlIds = new Set(
+          (parsedLead.source_urls ?? [])
+            .map((url) => sourceIdentity(url))
+            .filter((id): id is string => Boolean(id)),
+        );
+        for (const source of agendaBatchSources) {
+          const blocks = parseAgendaDigestBlocks(source.agendaDigests);
+          const citedBlocks = blocks.filter((block) => {
+            const id = agendaIdentity(block.url);
+            return id != null && leadUrlIds.has(id);
+          });
+          const citesSource = leadUrlIds.has(sourceIdentity(source.url) ?? "");
+          if (citedBlocks.length || citesSource) {
+            /* A lead that cites one agenda document is held to that document's
+               items, not to every agenda the same source carried; a lead that
+               cites only the source page is held to them all. */
+            agendaDigestsByHeadline.set(
+              key,
+              citedBlocks.length ? formatAgendaDigestBlocks(citedBlocks) : source.agendaDigests!,
+            );
+            break;
+          }
+        }
+      }
+      for (const source of agendaBatchSources) {
+        const agendaKeys = parseAgendaDigestBlocks(source.agendaDigests)
+          .map((block) => agendaIdentity(block.url) ?? block.url)
+          .filter(Boolean);
+        sourceCoverage = markAgendaShown(sourceCoverage, source.id, agendaKeys, todayLocal);
+      }
+    }
     if (fileAsRead) await fileBatchLeads(parsed.leads);
     // The row moves phase: from "reading sources — k of n" to "reading the
     // pages with a model", which is what the editor watching the history sees.
@@ -3858,6 +4019,11 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
         dupCheck,
         fileAsRead ? filedThisScan : undefined,
         fetched,
+        {
+          digestsByHeadline: agendaDigestsByHeadline,
+          timezone: paperConfig.timezone || "UTC",
+          today: todayLocal,
+        },
       ),
     );
 

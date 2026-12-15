@@ -24,6 +24,10 @@ export type ScanBatchSource = {
   url: string;
   /** The excerpt text this source contributes (already excerpted). */
   block: string;
+  /** scan-reread item 1: the AGENDA ITEMS digest text actually placed in this
+   * source's block, if any. Carried to filing so the "Agenda preview:" label
+   * can be enforced from the same digest the model saw. */
+  agendaDigests?: string;
 };
 
 export type ScanBatch = {

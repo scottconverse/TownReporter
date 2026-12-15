@@ -18,7 +18,15 @@
  * -- the same failure ENG-3 removed from the desk's searches. This module
  * imports nothing and reads no global: a caller that passes no place gets the
  * generic civic vocabulary only, and an unconfigured paper guesses nothing.
+ * The only imports are the pure agenda-preview helpers; no model, network or
+ * database is reached from here.
  */
+
+import {
+  isAgendaPreviewNewsPair,
+  withoutAgendaPreviewLabel,
+} from "./agenda-preview-label.ts";
+import { matchAgendaItemText } from "./agenda-item-match.ts";
 
 /** Candidate lead statuses eligible to be matched against. A genuinely new
  * development on an already-published story is still news -- it should
@@ -1683,6 +1691,7 @@ export type MatchCandidateLead = {
  * the tiering without having passed the same gate the selection used.
  */
 export type PairMatchRoute =
+  | "agenda-preview-news"
   | "shared-source-headline"
   | "shared-source-facts"
   | "headline-only"
@@ -1696,6 +1705,30 @@ export function pairMatchRoute(
   place?: NewsroomPlace | null,
   sections?: PairMatchSections,
 ): PairMatchRoute | null {
+  /*
+    An agenda preview and a news lead about the same agenda item are written
+    from different sources (the posted agenda vs. the news article), so the
+    general prose matcher misses exactly the pair that most needs linking: the
+    preview says "economic incentive for Ursa Major Technologies" and the news
+    lead says "up to $1 million in rebates for Ursa Major". This narrow route
+    applies ONLY when exactly one of the two headlines is an agenda preview
+    (see isAgendaPreviewNewsPair). If it finds the same item, the pair is a
+    possible duplicate, never a merge or a stamp; if it does not, the existing
+    routes below still run, so the ordinary duplicate check is not weakened.
+  */
+  if (isAgendaPreviewNewsPair(candidateHeadline, leadHeadline)) {
+    const match = matchAgendaItemText(
+      withoutAgendaPreviewLabel(candidateHeadline),
+      withoutAgendaPreviewLabel(leadHeadline),
+      place,
+    );
+    if (match) return "agenda-preview-news";
+    /* The narrow route is the extra recall for differently worded previews
+       and news leads. If it cannot place the pair, let the existing routes
+       decide as they did before; the preview/news guards in matchStrength and
+       sameStoryForMerge still ensure such a pair can only be linked, never
+       merged or stamped away. */
+  }
   const shareUrl = sharesUrl(candidateUrls, leadUrls);
   if (shareUrl && headlinesOverlapEnough(candidateHeadline, leadHeadline, place)) {
     return "shared-source-headline";
@@ -1745,6 +1778,26 @@ export function explainPairMatch(
 ): { route: PairMatchRoute; reason: string; sharedName: string | null; sharedSubject: string | null } | null {
   const route = pairMatchRoute(candidateHeadline, candidateUrls, leadHeadline, leadUrls, place, sections);
   if (!route) return null;
+  if (route === "agenda-preview-news") {
+    const match = matchAgendaItemText(
+      withoutAgendaPreviewLabel(candidateHeadline),
+      withoutAgendaPreviewLabel(leadHeadline),
+      place,
+    );
+    const display = (value: string) =>
+      value.replace(/(^|[\s-])([a-z])/g, (_match, gap: string, letter: string) => gap + letter.toUpperCase());
+    const sharedName = match?.sharedName ?? null;
+    const sharedSubject = match?.sharedConcepts[0] ?? match?.sharedTerms[0] ?? null;
+    const subjectText = sharedSubject ? ` and the same agenda topic (${sharedSubject})` : "";
+    return {
+      route,
+      reason: sharedName
+        ? "Matched because both leads are about " + display(sharedName) + subjectText + "."
+        : "Matched because both leads are about the same agenda item" + (sharedSubject ? " (" + sharedSubject + ")" : "") + ".",
+      sharedName,
+      sharedSubject,
+    };
+  }
   const candidateNames = nonStoplistedProperNouns(candidateHeadline, place);
   const leadNames = nonStoplistedProperNouns(leadHeadline, place);
   const commonNames = new Set([...candidateNames].filter((name) => leadNames.has(name)));
@@ -1849,6 +1902,9 @@ export function sameStoryForMerge(
   const candidateHeadline = candidate.headline ?? "";
   const existingHeadline = existing.headline ?? "";
   if (!candidateHeadline.trim() || !existingHeadline.trim()) return false;
+  // A preview and a news lead about the same item are two rows the editor
+  // compares ("Possible duplicate - compare"), never one merged row.
+  if (isAgendaPreviewNewsPair(candidateHeadline, existingHeadline)) return false;
   const candidateUrls = candidate.source_urls ?? [];
   const existingUrls = existing.source_urls ?? [];
   const strength = matchStrength(
@@ -1961,7 +2017,11 @@ export function findMatchingLead(
       if (Number.isFinite(t) && t < cutoff) continue;
     }
     const leadUrls = lead.source_urls ?? [];
-    const entityMatch = ["new", "held", "drafted"].includes(lead.status) && titleEntityOverlap(headline, lead.headline, place);
+    const previewNewsPair = isAgendaPreviewNewsPair(headline, lead.headline);
+    const entityMatch =
+      !previewNewsPair &&
+      ["new", "held", "drafted"].includes(lead.status) &&
+      titleEntityOverlap(headline, lead.headline, place);
     if (entityMatch ||
       pairMatches(headline, candidate.source_urls ?? [], lead.headline, leadUrls, place, {
         candidateTopic: candidate.topic,
@@ -2029,6 +2089,15 @@ export function matchStrength(
   const existingUrls = existing.source_urls ?? [];
 
   const sections = { candidateTopic: candidate.topic, leadTopic: existing.topic };
+  if (isAgendaPreviewNewsPair(candidateHeadline, existingHeadline)) {
+    /* Never "strong": a preview and the later news lead stay two rows linked
+       by the possible-duplicate chip. pairMatches uses the narrow item route
+       first and falls back to the ordinary routes, but no route may make this
+       pair strong enough to merge or stamp away. */
+    return pairMatches(candidateHeadline, candidateUrls, existingHeadline, existingUrls, place, sections)
+      ? "possible"
+      : null;
+  }
   if (!pairMatches(candidateHeadline, candidateUrls, existingHeadline, existingUrls, place, sections)) {
     return titleEntityOverlap(candidateHeadline, existingHeadline, place) ? "possible" : null;
   }

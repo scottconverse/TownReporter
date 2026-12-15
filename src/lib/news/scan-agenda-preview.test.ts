@@ -53,6 +53,21 @@ const USER = "agenda-scan-owner";
 const PORTAL = "https://sample.primegov.test/public/portal";
 const AGENDA = "https://sample.primegov.test/Public/CompiledDocument?meetingTemplateId=1&compileOutputType=1";
 
+function futureAgendaDate(daysAhead: number): string {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + daysAhead);
+  return date.toISOString().slice(0, 10);
+}
+
+function humanDate(day: string): string {
+  return new Date(`${day}T12:00:00.000Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 it("shows the model the deep agenda items and files an agenda-preview lead", async () => {
   const sql = await getSql();
   await sql`insert into newsrooms(id,name) values(${ROOM},'Agenda scan fixture')`;
@@ -65,9 +80,19 @@ it("shows the model the deep agenda items and files an agenda-preview lead", asy
     insert into desk_jobs(user_id,newsroom_id,subject_id,kind,model_choice,model_choice_source,status,claim_token)
     values(${USER},${ROOM},${run!.id},'scan','grok','editor','running',${`agenda-${ROOM}`}) returning *`;
 
+  // Keep the sample meeting in the future: item 2's past-meeting guard is
+  // deliberately real-time, and a fixed Dec. 15, 2026 fixture would stop
+  // exercising the agenda path the day after the live run.
+  const upcomingDay = futureAgendaDate(10);
+  const upcomingHuman = humanDate(upcomingDay);
+  const agenda = sampleAgenda().replace("December 15, 2026", upcomingHuman);
+
   const payloads: string[] = [];
-  const headline =
-    "Agenda preview: Council to consider Ursa Major Technologies economic incentive agreement on first reading Dec. 15";
+  // Deliberately omit the label: scan-reread item 1 must add it from the
+  // AGENDA ITEMS digest actually carried by this source block.
+  const modelHeadline =
+    "Council to consider Ursa Major Technologies economic incentive agreement on first reading";
+  const expectedHeadline = `Agenda preview: ${modelHeadline}`;
   const grokChat = async (...args: unknown[]) => {
     if (args[0] === SAME_STORY_SYSTEM || args[0] === DUP_CHECK_SYSTEM) return { ok: true as const, text: "[]" };
     payloads.push(JSON.stringify(args));
@@ -77,15 +102,15 @@ it("shows the model the deep agenda items and files an agenda-preview lead", asy
         editor_summary: "One upcoming agenda item.",
         leads: [
           {
-            headline,
-            why: "The council will consider a sales and use tax rebate of up to $1,200,000 on Dec. 15.",
+            headline: modelHeadline,
+            why: `The council will consider a sales and use tax rebate of up to $1,200,000 on ${upcomingHuman}.`,
             topic: "council",
             source_urls: [AGENDA],
             evidence: "9K. O-2027-01, A Bill For An Ordinance Approving An Economic Incentive Agreement",
             newsworthiness: 8,
             is_event: true,
-            event: "The council will consider the incentive agreement on first reading on Dec. 15.",
-            event_date: "2026-12-15",
+            event: `The council will consider the incentive agreement on first reading on ${upcomingHuman}.`,
+            event_date: upcomingDay,
           },
         ],
         proposed_sources: [],
@@ -95,8 +120,8 @@ it("shows the model the deep agenda items and files an agenda-preview lead", asy
   await scan(job!, {
     ingestUrl: async (url: string) =>
       url === PORTAL
-        ? { text: "PrimeGov portal. Meeting date: 12/15/2026 City Council [Agenda].", titleHint: "Portal", extras: [AGENDA] }
-        : { text: sampleAgenda(), titleHint: "Agenda", extras: [] },
+        ? { text: `PrimeGov portal. Meeting date: ${upcomingDay} City Council [Agenda].`, titleHint: "Portal", extras: [AGENDA] }
+        : { text: agenda, titleHint: "Agenda", extras: [] },
     grokChat: grokChat as never,
     setJobStage: async () => {},
     setJobModelChoice: async () => {},
@@ -110,6 +135,10 @@ it("shows the model the deep agenda items and files an agenda-preview lead", asy
   const leads = await sql<{ headline: string; status: string }>`
     select headline,status from leads where scan_run_id=${run!.id}`;
   assert.equal(leads.length, 1, "the agenda-preview lead filed past the standing-page and no-event gates");
-  assert.equal(leads[0]!.headline, headline);
+  assert.equal(
+    leads[0]!.headline,
+    expectedHeadline,
+    "the missing label was added from the AGENDA ITEMS digest at filing",
+  );
   assert.equal(leads[0]!.status, "new");
 });

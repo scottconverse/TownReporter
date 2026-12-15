@@ -12,6 +12,14 @@ export type ScanSourceCoverageEntry = {
   reasonCode: ScanCoverageReason | null;
   reason: string | null;
   lastReadAt: string | null;
+  /**
+   * scan-reread item 2: which agenda documents (keyed by `agendaIdentity(url)`)
+   * have had their AGENDA ITEMS digest placed in a model payload, and the
+   * local day (YYYY-MM-DD) it last happened. Stored inside the existing
+   * `scan_runs.source_coverage` JSONB -- no migration. An unchanged agenda is
+   * re-shown only when no preview lead exists for it and this day is not today.
+   */
+  agendaShown?: Record<string, string>;
 };
 
 export type ScanCoverageSource = {
@@ -103,6 +111,36 @@ export function finishScanCoverage(
   );
 }
 
+/**
+ * Record that these agenda documents were shown to the model on `day`
+ * (YYYY-MM-DD in the paper's timezone). Other fields of the coverage entry
+ * are untouched, so this composes with the status updates around it.
+ */
+export function markAgendaShown(
+  entries: readonly ScanSourceCoverageEntry[],
+  sourceId: number,
+  agendaKeys: readonly string[],
+  day: string,
+): ScanSourceCoverageEntry[] {
+  const keys = agendaKeys.filter(Boolean);
+  if (!keys.length || !day) return [...entries];
+  return entries.map((entry) => {
+    if (entry.sourceId !== sourceId) return entry;
+    const agendaShown = { ...(entry.agendaShown ?? {}) };
+    for (const key of keys) agendaShown[key] = day;
+    return { ...entry, agendaShown };
+  });
+}
+
+function parseAgendaShown(raw: unknown): Record<string, string> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (key && typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) out[key] = value;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 export function parseScanSourceCoverage(raw: unknown): ScanSourceCoverageEntry[] {
   let value = raw;
   if (typeof value === "string") {
@@ -124,6 +162,7 @@ export function parseScanSourceCoverage(raw: unknown): ScanSourceCoverageEntry[]
       !["pending", "read", "skipped", "blocked"].includes(row.status)
     )
       return [];
+    const agendaShown = parseAgendaShown(row.agendaShown);
     return [
       {
         sourceId: row.sourceId as number,
@@ -135,6 +174,7 @@ export function parseScanSourceCoverage(raw: unknown): ScanSourceCoverageEntry[]
         reasonCode: isReasonCode(row.reasonCode) ? row.reasonCode : null,
         reason: typeof row.reason === "string" ? row.reason : null,
         lastReadAt: typeof row.lastReadAt === "string" ? row.lastReadAt : null,
+        ...(agendaShown ? { agendaShown } : {}),
       },
     ];
   });
