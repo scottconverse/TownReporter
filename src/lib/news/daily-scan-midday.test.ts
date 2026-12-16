@@ -222,6 +222,13 @@ describe("optional midday daily scan", () => {
     assert.deepEqual(await tick("2026-09-04T12:05:00Z"), { reserved: 0 });
     await sql.query("update scan_runs set finished_at=now() where id=$1", [openRun!.id]);
 
+    // A run abandoned days ago (its job failed, finished_at never set) is not a
+    // scan in progress: live had two from a month earlier.
+    await sql.query(
+      "insert into scan_runs(user_id,newsroom_id,execution_origin,started_at) values($1,$2,'manual',now() - interval '3 days')",
+      [ownerOf(id), id],
+    );
+
     const [job] = await sql.query<{ id: number }>(
       "insert into desk_jobs(newsroom_id,user_id,kind,subject_id,model_choice_source,lane,status) values($1,$2,'scan',0,'manual','default','queued') returning id",
       [id, ownerOf(id)],

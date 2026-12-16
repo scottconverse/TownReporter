@@ -476,7 +476,9 @@ async function middayScanBusy(sql: Sql, newsroomId: number, localDay?: string): 
   const checks = [
     "select 1 from daily_scan_reservations where newsroom_id=$1 and status in ('queued','running') limit 1",
     "select 1 from daily_scan_midday_reservations where newsroom_id=$1 and status in ('queued','running') limit 1",
-    "select 1 from scan_runs where newsroom_id=$1 and finished_at is null limit 1",
+    // A queued or running job is caught below; this covers a run that has no job yet.
+    // Older unfinished runs are abandoned ones and must not block the slot for good.
+    "select 1 from scan_runs where newsroom_id=$1 and finished_at is null and started_at > now() - interval '12 hours' limit 1",
     "select 1 from desk_jobs where newsroom_id=$1 and kind='scan' and status in ('queued','running') limit 1",
   ];
   for (const query of checks) {
