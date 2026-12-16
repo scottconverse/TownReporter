@@ -21,7 +21,7 @@ import { resolveJobModel, type JobModelResolution } from "./model-assignments.ts
 import { resolveLocalModelChoice } from "./provider-settings.ts";
 import { followUpModelEffort, followUpModelChoiceExplicit } from "./follow-up-copy.ts";
 import { modelEffort, type ModelEffort } from "./provider-registry.ts";
-import { storyModelChoice } from "./model-choice.ts";
+import { modelChoiceLabel, storyModelChoice } from "./model-choice.ts";
 import {
   checkPageWatchFor,
   createPageWatchFor,
@@ -48,8 +48,10 @@ import {
   throwIfJobCancelled,
   waitForModel,
   setJobModelRuntime,
+  setJobFailoverNote,
   type DeskJob,
 } from "./jobs.ts";
+import { chatWithOperatorBackup, failoverNoteSentence } from "./automatic-failover.ts";
 import {
   searchWithFallback,
   type SearchAttempt,
@@ -157,6 +159,8 @@ export type FollowUpAgentDeps = {
   step?: (step: string, pct?: number | null) => Promise<void>;
   throwIfCancelled?: () => Promise<void>;
   budget?: DarkRunBudget;
+  /** The operator's backup model answered for the judge; the job says so. */
+  onJudgeBackup?: () => Promise<void>;
 };
 
 export type FollowUpAgentInput = {
@@ -399,7 +403,10 @@ async function defaultSearch(question: string, newsroomId: number): Promise<Sear
   return searchWithFallback(question, undefined, options);
 }
 
-async function judgeSearchHits(input: SearchJudgeInput): Promise<SearchJudgeResult> {
+async function judgeSearchHits(
+  input: SearchJudgeInput,
+  onBackup?: () => Promise<void>,
+): Promise<SearchJudgeResult> {
   const listing = input.hits
     .slice(0, 8)
     .map((hit, index) => `${index + 1}. ${hit.title} — ${hit.url}\n   ${(hit.snippet ?? "").slice(0, 200)}`)
@@ -409,7 +416,8 @@ async function judgeSearchHits(input: SearchJudgeInput): Promise<SearchJudgeResu
   if (budget && !handle) return { ok: false, error: "the run reached its model-call limit" };
   const { callMs } = providerBudget(input.modelChoice, null);
   try {
-    const ai = await grokChat(
+    const ai = await chatWithOperatorBackup(
+      grokChat,
       SEARCH_JUDGE_SYSTEM,
       `Question: ${input.question}\n\nResults:\n${listing || "(no results)"}`,
       600,
@@ -425,6 +433,7 @@ async function judgeSearchHits(input: SearchJudgeInput): Promise<SearchJudgeResu
       handle?.finish({ result: "provider-failed" });
       return { ok: false, error: ai.error.slice(0, 200) };
     }
+    if (ai.backupUsed) await onBackup?.();
     const parsed = parseJsonBlock<{
       answers?: unknown;
       url?: unknown;
@@ -499,7 +508,7 @@ export async function runSearchAgent(
   let verdict: SearchJudgeResult;
   try {
     const run = () =>
-      (deps.judge ?? judgeSearchHits)({
+      (deps.judge ?? ((judged: SearchJudgeInput) => judgeSearchHits(judged, deps.onJudgeBackup)))({
         question,
         hits,
         modelChoice: input.modelChoice,
@@ -905,7 +914,17 @@ export async function performFollowUpRun(
         localModel,
         lastFinding: parseFinding(row.finding_json),
       },
-      { ...deps.agents, budget, step, throwIfCancelled, model },
+      {
+        ...deps.agents,
+        budget,
+        step,
+        throwIfCancelled,
+        model,
+        onJudgeBackup: async () => {
+          await setJobModelRuntime(job.id, "qwen-local", null);
+          await setJobFailoverNote(job.id, failoverNoteSentence(modelChoiceLabel("qwen-local"), modelChoiceLabel(modelChoice), "unavailable"));
+        },
+      },
     );
 
     // A run that hit a cap did not fail to check -- it stopped checking. The

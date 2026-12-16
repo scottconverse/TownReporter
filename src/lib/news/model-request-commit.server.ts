@@ -14,7 +14,7 @@ import { checkOpinionReadiness } from "./opinion-readiness.ts";
 import {
   effectiveStoryModelChoice,
   modelChoiceLabel,
-  OPINION_AUTOMATIC_LADDER,
+  opinionRunLadder,
   storyModelChoice,
   type OpinionModelChoice,
   type StoryModelChoice,
@@ -798,7 +798,7 @@ export async function commitOpinionForAuthenticatedEditor(
       source: input.modelChoice === "auto" ? "auto" : "editor",
       current: input.modelChoice,
       error: readiness.why,
-      ladder: OPINION_AUTOMATIC_LADDER,
+      ladder: opinionRunLadder(),
       probe: async (choice) => {
         const candidate = await checkReadiness(choice as OpinionModelChoice, {}, input.context.newsroomId, readinessOptions,
         );

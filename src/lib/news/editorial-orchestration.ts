@@ -9,7 +9,7 @@ import {
   isCustomModelChoice,
   modelChoiceLabel,
   opinionModelChoice,
-  OPINION_AUTOMATIC_LADDER,
+  opinionRunLadder,
   type OpinionModelChoice,
 } from "./model-choice.ts";
 import { providerEntry, providerRunsToolPass, type ModelEffort } from "./provider-registry.ts";
@@ -268,8 +268,8 @@ export async function orchestrateEditorial(
 
   const requested = opinionModelChoice(input.modelChoice);
   const candidates: readonly EffectiveOpinionModelChoice[] = requested === "auto"
-    ? OPINION_AUTOMATIC_LADDER
-    : [requested, ...OPINION_AUTOMATIC_LADDER.filter((choice) => choice !== requested)];
+    ? opinionRunLadder()
+    : [requested, ...opinionRunLadder().filter((choice) => choice !== requested)];
   const failures: string[] = [];
   let pendingFallback: { previous: EffectiveOpinionModelChoice; reason: AutomaticFailoverReason } | null = null;
 

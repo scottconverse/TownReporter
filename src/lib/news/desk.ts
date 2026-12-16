@@ -364,12 +364,14 @@ import {
   FORCED_FAILOVER_LADDER,
   isAutomaticRungId,
   modelEffort,
+  operatorBackupModel,
   providerEntry,
   recordedModelEffort,
   type ModelEffort,
   type ProviderOverrides,
 } from "./provider-registry.ts";
 import {
+  chatWithOperatorBackup,
   failoverNoteSentence,
   failoverReasonPhrase,
 } from "./automatic-failover.ts";
@@ -4522,7 +4524,7 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
         const switchNote = failoverNoteSentence(nextLabel, previousLabel, reason);
         await setFailoverNote(job.id, switchNote);
         if (batchSnapshot) {
-          if (nextChoice === "auto" || nextChoice === "configured" || (isAutomaticRungId(nextChoice) && !batchWasAutomatic(batchSnapshot)))
+          if (nextChoice === "auto" || nextChoice === "configured" || (isAutomaticRungId(nextChoice) && !batchWasAutomatic(batchSnapshot) && !(nextChoice === "qwen-local" && operatorBackupModel())))
               throw new Error("Draft batch fallback did not resolve to a selectable runtime.");
           const old = batchSnapshot as typeof batchSnapshot & {
             requestedRuntime?: string;
@@ -9242,12 +9244,14 @@ export async function performSuggestHeadlines(
       ? deps.resolveLocalModel(newsroomId, "story")
       : import("./provider-settings.ts").then((settings) => settings.resolveLocalModelChoice(newsroomId, "story")).then((resolved) => resolved.override))
     : undefined;
-  const got = await (deps.chat ?? grokChat)(prompt.system, prompt.user, 700, {
+  const got = await chatWithOperatorBackup(deps.chat ?? grokChat, prompt.system, prompt.user, 700, {
     choice,
     newsroomId,
     ...(localModel ? { localModel } : {}),
     reasoningEffort: assignment.effort,
   });
+  // The receipt names what answered, which is the backup when it had to step in.
+  const answeredBy: EffectiveProviderChoice = got.backupUsed ? "qwen-local" : choice;
   /*
     DHG-3 / DHH-3: every headline call leaves a receipt row, the way a draft
     does -- what the editor asked for, what ran, and the effort it ran with --
@@ -9261,9 +9265,9 @@ export async function performSuggestHeadlines(
   const receipt = initialModelRuntimeReceipt({
     requestedRuntime: model?.choice ?? "auto",
     requestedEffort: modelEffort(model?.choice ?? "auto", model?.effort),
-    actualRuntime: choice,
-    actualEffort: modelEffort(choice, assignment.effort, ranModel ?? undefined),
-    localModel: localModel ?? null,
+    actualRuntime: answeredBy,
+    actualEffort: modelEffort(answeredBy, assignment.effort, ranModel ?? undefined),
+    localModel: got.backupUsed ? null : (localModel ?? null),
   });
   const recordReceipt = async (status: "completed" | "failed", error: string | null, count: number) => {
     try {
@@ -9274,7 +9278,7 @@ export async function performSuggestHeadlines(
           newsroomId,
           context.userId,
           leadId,
-          choice,
+          answeredBy,
           assignment.source === "explicit" ? "editor" : "assignment",
           status,
           status === "completed" ? "Headline suggestions ready" : "Headline suggestions failed",

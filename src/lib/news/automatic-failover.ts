@@ -33,7 +33,8 @@
  * one rung -- each caller owns a single retry.
  */
 
-import { AUTOMATIC_LADDER, type ProviderProbe } from "./ai.ts";
+import { AUTOMATIC_LADDER, type GrokErr, type GrokOk, type ProviderProbe, type grokChat } from "./ai.ts";
+import { operatorBackupModel } from "./provider-registry.ts";
 import { looksLikeProviderAuthFailure, looksLikeTimeoutText } from "./preflight.ts";
 import { FAILOVER_TRAIL_SEPARATOR, modelChoiceLabel, storyModelChoice, type StoryModelChoice } from "./model-choice.ts";
 
@@ -201,7 +202,15 @@ export async function planAutomaticFailover(
 ): Promise<AutomaticFailoverPlan | null> {
   // A newsroom that explicitly chose a local/Ollama model must not have its
   // work silently handed to a different provider after a technical failure.
-  if (input.current === "local-model" && input.source !== "auto" && !input.allowExplicitLocalFailover) return null;
+  // With the operator's backup set, a run on the first-choice model moves there
+  // before any other rung, on every ladder. A "Local model" pick counts: the
+  // desk's pick is commonly the first-choice model itself.
+  const backupNext = operatorBackupModel() !== null &&
+    (input.current === "deepseek-flash" || input.current === "local-model");
+  // An explicit local pick may move to that backup, which the operator named,
+  // and nowhere else.
+  const onlyBackup = input.current === "local-model" && input.source !== "auto" && !input.allowExplicitLocalFailover;
+  if (onlyBackup && !backupNext) return null;
   const reason = automaticFailoverReason(input.error);
   if (!reason && !input.current.startsWith("custom:")) return null;
   if (!reason && looksLikeContentRefusal(input.error)) return null;
@@ -211,8 +220,13 @@ export async function planAutomaticFailover(
   const forward = currentIndex >= 0 ? ladder.slice(currentIndex + 1) : ladder;
   const candidates = (input.source === "auto" ? forward : forward.length ? forward : ladder)
     .filter((rung) => rung !== input.current);
+  const ordered = !backupNext
+    ? candidates
+    : onlyBackup
+      ? ["qwen-local"]
+      : ["qwen-local", ...candidates.filter((rung) => rung !== "qwen-local")];
 
-  for (const rung of candidates) {
+  for (const rung of ordered) {
     const probed = await input.probe(rung);
     if (probed.ok) {
       return {
@@ -277,4 +291,39 @@ export function appendStoryFailoverNote(previous: string, next: string): string 
   return destination && hop.startsWith(`${destination} `)
     ? `${trail.slice(0, boundary)}${sep}${hop}`
     : `${trail}${sep}${hop}`;
+}
+
+/**
+ * One single-call job (lead score, duplicate check, headlines, follow-up judge,
+ * Dark verification) with the operator's backup behind it. These jobs have no
+ * ladder walk of their own after the call starts. With no backup set, or on any
+ * other model, or on a refusal, the first answer is returned untouched. A
+ * successful backup answer says so (`backupUsed`) for the caller's receipt.
+ */
+export async function chatWithOperatorBackup(
+  chat: typeof grokChat,
+  system: string,
+  user: string,
+  maxTokens: number,
+  options: NonNullable<Parameters<typeof grokChat>[3]>,
+): Promise<(GrokOk | GrokErr) & { backupUsed?: boolean }> {
+  const first = await chat(system, user, maxTokens, options);
+  const choice = options.choice ?? "auto";
+  if (
+    first.ok ||
+    !operatorBackupModel() ||
+    !["auto", "deepseek-flash", "local-model"].includes(choice) ||
+    // An operator gateway answers "auto" instead of the ladder.
+    (choice === "auto" && (process.env.LLM_BASE_URL?.trim() || process.env.LLM_MODEL?.trim())) ||
+    !automaticFailoverReason(first.error)
+  ) return first;
+  const second = await chat(system, user, maxTokens, {
+    ...options,
+    choice: "qwen-local",
+    localModel: undefined,
+    reasoningEffort: null,
+    // The model may have to load first.
+    timeoutMs: options.timeoutMs ?? 180_000,
+  });
+  return second.ok ? { ...second, backupUsed: true } : first;
 }

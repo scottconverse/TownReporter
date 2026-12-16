@@ -1374,7 +1374,8 @@ describe("model-picker provider readiness", () => {
       {
         ...BARE,
         TOWNREPORTER_DEEPSEEK: "0",
-        TOWNREPORTER_QWEN_BASE_URL: LM_STUDIO_V1,
+        // No base URL: with both set this is the operator's backup, which needs no
+        // load state (operator-backup.test.ts). A pin alone still does.
         TOWNREPORTER_QWEN_MODEL: "halo/qwen3.6-35b-a3b",
         TOWNREPORTER_CODEX: "0",
       },

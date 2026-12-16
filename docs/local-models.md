@@ -204,9 +204,9 @@ Story routing and a separate Opinion frontier path:
 | Work               | Current provider rule                                                                                                             |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | Scan and Dark Desk | Automatic: a configured `LLM_*` gateway when present; otherwise the ladder below. Or an explicit picker choice including Local model |
-| Story — Automatic  | configured `LLM_*` gateway when present; otherwise Automatic's ladder — DeepSeek v4.1 Flash 1017, then the local model this computer has loaded if there is one, then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5. Gemini is never on it. |
-| Story — named      | Codex Astra 6, Luna 6, Sol 6.1 (balanced) or Sol 6.1; Claude Fable 5.2, Opus 5.5, Sonnet 5.5 or Haiku 5.5; Gemini 3.8 Flash or 3.1 Pro; DeepSeek v4.1 Flash 1017; Local model; or a saved custom connection is tried first; recognized technical failures move only the unfinished call (an explicit Local model pick fails closed and is never handed to a cloud model) |
-| Dark — Automatic   | configured gateway when present; otherwise the same ladder — DeepSeek v4.1 Flash 1017, then the local model this computer has loaded if there is one, then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5; technical retry is per failed call and does not replay searches or completed reads |
+| Story — Automatic  | configured `LLM_*` gateway when present; otherwise Automatic's ladder — DeepSeek v4.1 Flash 1214, then the local model this computer has loaded if there is one, then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5. Gemini is never on it. |
+| Story — named      | Codex Astra 6, Luna 6, Sol 6.1 (balanced) or Sol 6.1; Claude Fable 5.2, Opus 5.5, Sonnet 5.5 or Haiku 5.5; Gemini 3.8 Flash or 3.1 Pro; DeepSeek v4.1 Flash 1214; Local model; or a saved custom connection is tried first; recognized technical failures move only the unfinished call (an explicit Local model pick fails closed and is never handed to a cloud model) |
+| Dark — Automatic   | configured gateway when present; otherwise the same ladder — DeepSeek v4.1 Flash 1214, then the local model this computer has loaded if there is one, then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5; technical retry is per failed call and does not replay searches or completed reads |
 | Opinion            | Automatic uses DeepSeek v4.1 Flash → Codex Sol 6.1 → Claude Sonnet 5.5 (the local model is not on it); a named choice is tried first and the same technical-only per-call retry applies |
 
 Pointing `LLM_BASE_URL` at LM Studio therefore makes that gateway the configured
@@ -355,6 +355,73 @@ for using it.
 
 ---
 
+## A backup model for when the first one cannot be reached
+
+Any installation can name one model as its backup. Put both lines in the
+installation's environment (its `.env` file) and restart TownReporter:
+
+```
+TOWNREPORTER_QWEN_BASE_URL=http://127.0.0.1:8080/v1   # your server's OpenAI-compatible address
+TOWNREPORTER_QWEN_MODEL=your-server/your-model-id     # exactly as the server's /v1/models lists it
+# TOWNREPORTER_QWEN_API_KEY=...                       # only if your server wants one
+```
+
+The names say "QWEN" for historical reasons. The server and model can be
+anything that speaks the OpenAI chat format.
+
+**What changes with both set**
+
+- The backup is that server and that model. A local model picked on the Models
+  screen does not replace it.
+- It is ready when the server answers and lists the model. It does not have to
+  report that the model is loaded, so a server that loads on demand works. The
+  first call after a quiet spell may take longer while the model loads.
+- When DeepSeek cannot be reached, the order is DeepSeek, then the backup, then
+  the same later models as before. This covers Automatic and also a run where
+  an editor picked DeepSeek.
+- A run where an editor picked **Local model** moves to the backup if that model
+  cannot be reached, and stops there. It is never sent on to a cloud model.
+- Opinion's Automatic gains the backup after DeepSeek.
+- A model that declines a request is not a technical failure. The backup is not
+  asked.
+- If the model name contains `qwen`, the desk asks it not to "think" first
+  (`reasoning_effort: "none"`). Other model families are sent as before. A
+  model that thinks before answering needs enough output room or it returns an
+  empty answer; see "Reasoning models break the app silently" above.
+
+**What does not change**
+
+With either line missing, nothing above applies. Every other model, saved
+connection and picker stays available, and you can still choose any of them.
+Set `TOWNREPORTER_QWEN=0` to switch the backup off without removing the lines.
+
+Reading scanned pages (OCR) and the whole-meeting writer do not use the backup.
+
+### One measured comparison
+
+On December 15, 2026, DeepSeek v4.1 Flash 1214 and a Qwen 4 35B model each
+researched and wrote the same three local-news leads once. One grader compared
+them without knowing which was which. This is a small sample: one run each, one
+grader.
+
+| Lead | Better memo | Accuracy (of 5), DeepSeek / Qwen | Could an editor print it |
+| --- | --- | --- | --- |
+| A utility's new battery | DeepSeek, narrowly | 5 / 4 | light edit, both |
+| City home-buying help | DeepSeek | 4 / 4 | light edit, both |
+| A flavored-tobacco bill | DeepSeek | 4 / 4 | light edit, both |
+
+DeepSeek was judged better on all three. All six stories were rated "light
+edit". Qwen's stories had a few more overstatements, for example calling a
+solar array the region's largest when the source said the utility's largest, and
+turning one shop owner into "owners". DeepSeek made errors too. Qwen was also
+slower. Read every story before it is printed, whichever model wrote it.
+
+A separate check of the same Qwen server, one short request each: with the
+thinking field left out it answered in 7.9 seconds and thought first; with
+`reasoning_effort: "none"` it answered in 1.9 seconds with no thinking text.
+
+---
+
 ## Zero-config discovery, and picking the model
 
 TownReporter probes LM Studio, Ollama and llama.cpp on their default ports
@@ -481,7 +548,7 @@ provider is refused for this path with the reason stated. OCR starts with the mo
 after a recognized technical failure, can try the next ready vision-capable
 cloud runtime. **Unattended OCR has its own order, and it is not the writing
 ladder:** Codex Sol 6.1 (balanced), then Claude Sonnet 5.5, then a local model marked `· vision`. The
-writing ladder for stories and scans (DeepSeek v4.1 Flash 1017, then the local model
+writing ladder for stories and scans (DeepSeek v4.1 Flash 1214, then the local model
 this computer has loaded, then Codex Sol 6.1 balanced, then Claude Sonnet 5.5) never re-points OCR. Claude here uses Sonnet or
 Haiku, never an automatic Opus default. This
 does not guarantee that a particular scan will be readable. A **local** model can only do it if it

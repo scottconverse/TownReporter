@@ -14,7 +14,7 @@ To publish the landing: GitHub repo **Settings → Pages → Deploy from a branc
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Node**                    | 22 or newer (`node -v`). Types in this repo are Node 22.                                                                                                                                                                               |
 | **npm**                     | Comes with Node. `npm install` is enough.                                                                                                                                                                                              |
-| **A model**                 | Every writing picker offers the same list: Automatic; DeepSeek v4.1 Flash 1017; Codex Astra 6, Luna 6, Sol 6.1 (balanced) and Sol 6.1; Claude Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5; Gemini 3.8 Flash and 3.1 Pro; Local model; and saved custom connections. The paper's default is DeepSeek v4.1 Flash 1017. |
+| **A model**                 | Every writing picker offers the same list: Automatic; DeepSeek v4.1 Flash 1214; Codex Astra 6, Luna 6, Sol 6.1 (balanced) and Sol 6.1; Claude Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5; Gemini 3.8 Flash and 3.1 Pro; Local model; and saved custom connections. The paper's default is DeepSeek v4.1 Flash 1214. |
 | **Chromium via Playwright** | Once: `npx playwright install chromium`. Meeting transcripts and JS civic sites need it.                                                                                                                                               |
 | **A database**              | Optional for a look (embedded PGLite). Required for a real newsroom (Postgres).                                                                                                                                                        |
 | **Optional tools**          | LibreOffice (reads Excel, PowerPoint and LibreOffice files), `yt-dlp` and `ffmpeg` (meeting capture), `textflowkit` (speech-to-text for captionless meetings), an IMAP mailbox (newsletters). Each is detected; none is required. The model section below and [Part 3 of the manual](manual.md#part-3--running-it) say how each is found. |
@@ -49,7 +49,7 @@ on an editor's action:
 
 | What               | Triggered by                                      | Where it goes                                                                                                                                                                                                                                                                                    |
 | ------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Model calls**    | Scan, Draft, Dark Desk, Opinion                   | Each desk records its per-run choice first. A recognized technical failure can retry only the unfinished call on the next ready runtime and records requested/actual model and effort; a content refusal is terminal. Automatic walks DeepSeek v4.1 Flash 1017, the loaded Local model, Codex Sol 6.1 (balanced), then Claude Sonnet 5.5 — never Opus, and never Gemini (a named pick only). |
+| **Model calls**    | Scan, Draft, Dark Desk, Opinion                   | Each desk records its per-run choice first. A recognized technical failure can retry only the unfinished call on the next ready runtime and records requested/actual model and effort; a content refusal is terminal. Automatic walks DeepSeek v4.1 Flash 1214, the loaded Local model, Codex Sol 6.1 (balanced), then Claude Sonnet 5.5 — never Opus, and never Gemini (a named pick only). |
 | **Source fetches** | Watched pages, packets, PDFs, YouTube transcripts | The sites that host them. Normal web requests, guarded at connect time against private addresses (the SSRF guard).                                                                                                                                                                               |
 | **Searches**       | Public-source research, PULL, and Dark Desk hops  | A third-party search chain, tried in order: Exa's hosted endpoint (`https://mcp.exa.ai/mcp`), then DuckDuckGo, Bing, Brave and Wikipedia (`src/lib/news/search-web.ts`). None needs an API key. Drafting scope **Use only supplied material** skips discovery/search for that draft, but still opens URLs you supply. PULL and Dark Desk remain separate external-research actions. |
 
@@ -127,7 +127,7 @@ The following is the low-level configured-provider resolution. Story, Scan and D
 | --- | --------------------------------------------- | --------------------------------------------------------------------------- |
 | 1   | `LLM_BASE_URL` or `LLM_API_KEY` + `LLM_MODEL` | any OpenAI-compatible endpoint; Story Automatic tries this gateway first    |
 | 2   | `ANTHROPIC_API_KEY`                           | credentials for selected Claude models; Claude Sonnet 5.5 is the last rung of every Automatic ladder |
-| 3   | _nothing_                                     | stories, scans and Dark Desk walk the Automatic ladder — DeepSeek v4.1 Flash 1017, then the local model on this computer (whichever one LM Studio has loaded), then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5; Opinion walks DeepSeek v4.1 Flash, then Codex Sol 6.1, then Claude Sonnet 5.5. Gemini is on neither ladder. |
+| 3   | _nothing_                                     | stories, scans and Dark Desk walk the Automatic ladder — DeepSeek v4.1 Flash 1214, then the local model on this computer (whichever one LM Studio has loaded), then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5; Opinion walks DeepSeek v4.1 Flash, then Codex Sol 6.1, then Claude Sonnet 5.5. Gemini is on neither ladder. |
 
 There is no fourth rung. Grok (xAI) was removed as a provider: `XAI_API_KEY`
 is ignored, the SuperGrok sign-in is gone, and an install that still sets the
@@ -237,7 +237,7 @@ sign in for you.
 
 Every active Queue row and the story workbench default to **Automatic**. A
 configured `LLM_*` gateway is forced for Automatic. Without one, TownReporter
-uses DeepSeek v4.1 Flash 1017 first, then the local model this computer has loaded
+uses DeepSeek v4.1 Flash 1214 first, then the local model this computer has loaded
 if there is one, then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5, and stores the first ready provider on the job before it is
 enqueued. Every pass in that Story run uses the same
 effective provider unless it reaches a usage limit, becomes unavailable,
@@ -258,7 +258,7 @@ running on their default ports. See
 
 | Choice | Default identity | Prerequisite / boundary |
 | ------ | ---------------- | ----------------------- |
-| DeepSeek v4.1 Flash 1017 | `deepseek-v4.1-flash:1017-cloud`, effort None by default | Ollama at `http://127.0.0.1:11434/v1` with the model available, and the Claude Code program (the desk runs DeepSeek inside it; without the program it falls back to plain HTTP with no tools). |
+| DeepSeek v4.1 Flash 1214 | `deepseek-v4.1-flash:1214-cloud`, effort None by default | Ollama at `http://127.0.0.1:11434/v1` with the model available, and the Claude Code program (the desk runs DeepSeek inside it; without the program it falls back to plain HTTP with no tools). |
 | Codex Astra 6 / Luna 6 / Sol 6.1 (balanced) / Sol 6.1 | `gpt-6-astra` / `gpt-6-luna` / `gpt-6.1-sol` / `gpt-6.1-sol` | Install/open Codex and sign in. TownReporter reuses its OAuth state; it never reads the token. |
 | Claude Fable 5.2 / Opus 5.5 / Sonnet 5.5 / Haiku 5.5 | `claude-fable-5-2` / `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5` | Signed-in Claude Code, or `ANTHROPIC_API_KEY`. |
 | Gemini 3.8 Flash / 3.1 Pro (Pro plan) | `gemini-3.8-flash-<effort>` / `gemini-3.1-pro-<effort>` | The signed-in Gemini program `agy`. Never chosen by Automatic. |
@@ -298,7 +298,7 @@ Automatic** tries DeepSeek v4.1 Flash, then Codex Sol 6.1, then Claude Sonnet 5.
 once if the one before it is unavailable.
 That is the Opinion ladder only, and DeepSeek is the one rung it shares with the
 desk's own ladder. Stories, scans and Dark Desk walk the desk's
-own Automatic ladder: DeepSeek v4.1 Flash 1017, then the local model on this computer
+own Automatic ladder: DeepSeek v4.1 Flash 1214, then the local model on this computer
 (whichever one LM Studio has loaded), then Codex Sol 6.1 (balanced), then Claude
 Sonnet 5.5. Gemini is a hand pick on every surface. Explicit choices remain the requested first
 runtime and can move only an unfinished call after a recognized technical

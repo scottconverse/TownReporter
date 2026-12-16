@@ -16,6 +16,7 @@ import {
   modelChoiceLabel,
   opinionModelChoice,
   OPINION_AUTOMATIC_LADDER,
+  opinionRunLadder,
   type OpinionModelChoice,
 } from "./model-choice.ts";
 import {
@@ -725,7 +726,7 @@ export async function fileEditorial(
       const attempted = await runPinnedCallWithFailover({
         snapshot: nameRuntime,
         source: "editor",
-        ladder: OPINION_AUTOMATIC_LADDER,
+        ladder: opinionRunLadder(),
         run: (snapshot) => grokChat(system, user, maxTokens, {
           choice: snapshot.modelChoice,
           newsroomId: input.newsroomId,
@@ -1134,7 +1135,7 @@ export async function performEditorialWork(
         {
           modelEffort: activeEffort,
           source: requestedChoice === "auto" ? "auto" : (job.model_choice_source ?? "editor"),
-          ladder: OPINION_AUTOMATIC_LADDER,
+          ladder: opinionRunLadder(),
           probe: probeOpinion,
           localModel: queuedLocalModel ?? undefined,
           chat: deps.documentChat,

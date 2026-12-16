@@ -1249,6 +1249,29 @@ export const FORCED_FAILOVER_LADDER = [
   "claude-sonnet",
 ] as const satisfies readonly PickerProviderId[];
 
+/**
+ * The operator's backup model: a named server AND a named model, both set in
+ * the installation's environment (TOWNREPORTER_QWEN_BASE_URL and
+ * TOWNREPORTER_QWEN_MODEL).
+ *
+ * With both set, the Automatic ladder's "Local model" rung IS that pair. It
+ * does not need the server to report a load state (llama-swap and others report
+ * none, and load on demand), and a desk's saved local-model pick does not
+ * replace it -- on a desk whose saved pick is the first-choice model, the
+ * "backup" would otherwise be the model that just failed. A Draft, Scan or
+ * similar run on the first-choice model also moves here first after a technical
+ * failure. With either unset this is null and nothing changes.
+ *
+ * `TOWNREPORTER_QWEN=0` still switches the rung off. Server-side answer only:
+ * a browser bundle has no environment and reads null.
+ */
+export function operatorBackupModel(): { baseUrl: string; id: string } | null {
+  if (typeof process === "undefined" || !notSwitchedOff("TOWNREPORTER_QWEN")) return null;
+  const baseUrl = env("TOWNREPORTER_QWEN_BASE_URL");
+  const id = env("TOWNREPORTER_QWEN_MODEL");
+  return baseUrl && id ? { baseUrl: trimSlash(baseUrl), id } : null;
+}
+
 /** The model id an entry should actually use, after its env override. */
 export function providerModel(entry: ProviderEntry): string {
   return (entry.envOverrides.model && env(entry.envOverrides.model)) || entry.model;

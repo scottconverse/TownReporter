@@ -28,6 +28,7 @@ import {
   automaticLadder,
   effectiveBudget,
   isAutomaticRungId,
+  operatorBackupModel,
   plannerModelFor,
   openAiCompatibleModelEfforts,
   defaultModelEffort,
@@ -249,6 +250,21 @@ function rungGateway(entry: ProviderEntry, resolvedModel?: string | null, pinned
     model. A rung that names its own model -- the cloud DeepSeek rung -- always
     keeps its own endpoint (TOWNREPORTER_DEEPSEEK_BASE_URL or its default).
   */
+  /*
+    The operator's backup model (both variables set) is that exact server and
+    model, whatever pick a caller passed along -- see `operatorBackupModel`.
+  */
+  const backup = entry.picksLoadedLocalModel ? operatorBackupModel() : null;
+  if (backup) {
+    const key = (entry.envOverrides.apiKey ? env(entry.envOverrides.apiKey) : undefined)
+      ?? env("LLM_API_KEY") ?? env("OPENAI_API_KEY");
+    return {
+      apiKey: key || "not-needed",
+      baseUrl: backup.baseUrl,
+      model: backup.id,
+      label: `${entry.label} (${backup.id})`,
+    };
+  }
   const rungModel = resolvedModel || providerModel(entry);
   const pin = entry.picksLoadedLocalModel ? pinnedLocal : undefined;
   const baseUrl = pin?.baseUrl ?? providerEndpoint(entry);
@@ -720,6 +736,10 @@ async function resolveRungLocalModel(
   if (!isAutomaticRungId(choice)) return { ok: true, localModel: null };
   const entry = providerEntry(choice);
   if (!entry || !entry.requiresLoadedLocalModel) return { ok: true, localModel: null };
+  // The operator named both the server and the model: there is no load state to
+  // wait for. The probe that follows checks the server answers and lists it.
+  const backup = operatorBackupModel();
+  if (backup) return { ok: true, localModel: backup };
   const label = entry.label;
   const baseUrl = providerEndpoint(entry);
   // No endpoint named: a misconfigured install, not a runnable model. The
@@ -765,7 +785,7 @@ export async function probeProvider(
 ): Promise<ProviderProbe> {
   // The legacy internal Local rung must honor the writing desk's saved pick.
   // Unconfigured callers keep the existing LM Studio rung behavior.
-  if (choice === "qwen-local" && scope && newsroomId !== undefined) {
+  if (choice === "qwen-local" && scope && newsroomId !== undefined && !operatorBackupModel()) {
     const { readDeskLocalModelChoice } = await import("./provider-settings.ts");
     if ((await readDeskLocalModelChoice(newsroomId, scope)).storedPick) {
       const picked = await probeProvider("local-model", newsroomId, adapters, scope, exactLocalModel);
@@ -1286,7 +1306,7 @@ export async function grokChat(
     // the 16,384 floor -- a local model with a 32K context cannot take a 32K answer.
     max_tokens: isDeepSeekFlashModel(model)
       ? Math.max(maxTokens, DEEPSEEK_OUTPUT_TOKENS)
-      : (custom?.ok && isGeminiOpenAiEndpoint(llm.baseUrl)) || isLoopbackEndpoint(llm.baseUrl)
+      : (custom?.ok && isGeminiOpenAiEndpoint(llm.baseUrl)) || isLoopbackEndpoint(llm.baseUrl) || isOperatorBackup(llm.baseUrl, model)
         ? Math.max(maxTokens, DRAFT_OUTPUT_TOKEN_FLOOR) : maxTokens,
     messages: [
       { role: "system", content: system },
@@ -1608,6 +1628,12 @@ function isLoopbackEndpoint(baseUrl: string): boolean {
   }
 }
 
+/** This call is going to the operator's backup server and model. */
+function isOperatorBackup(baseUrl: string, model: string): boolean {
+  const backup = operatorBackupModel();
+  return Boolean(backup && backup.id === model && backup.baseUrl === trimSlash(baseUrl));
+}
+
 /** DeepSeek v4.1 Flash on Ollama, by its exact model id: the pinned
  * ":1214-cloud" tag (D160), and the older floating ":cloud" for stored runs. */
 function isDeepSeekFlashModel(model: string): boolean {
@@ -1626,6 +1652,13 @@ function reasoningEffortFor(
     hostname = "";
   }
   if (/(^|\.)api\.openai\.com$/i.test(hostname)) return undefined;
+  /*
+    The operator's backup, when it is a Qwen: thinking off. Measured against a
+    llama.cpp-family server (Dec 15 2026): "none" returned an answer and no
+    reasoning text, and left out, the model thought first. Other model families
+    are not measured, so they get no invented field.
+  */
+  if (isOperatorBackup(baseUrl, model) && /qwen[\d.-]/i.test(model)) return "none";
   const declared = openAiCompatibleModelEfforts(model);
   // DeepSeek v4.1 Flash: the editor's pick when DeepSeek offers it, else
   // "none" (G25-EF-1). A stray Automatic "medium" runs as none.

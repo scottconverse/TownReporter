@@ -27,6 +27,7 @@ import {
   type ResearchSnapshot,
 } from "./dark-preferences.ts";
 import { grokChat, parseJsonBlock, plannerModel, providerBudget, type EffectiveProviderChoice } from "./ai.ts";
+import { chatWithOperatorBackup } from "./automatic-failover.ts";
 import type { ModelEffort, ProviderOverrides } from "./provider-registry.ts";
 import type { InvestigationBrief } from "./dark-brief.ts";
 import { searchWithFallback } from "./search-web.ts";
@@ -495,7 +496,7 @@ export async function verifyRunSignals(opts: {
       }
       else {
         const callMs = providerBudget(opts.choice, opts.overrides).callMs;
-        const ai = await grokChat(DARK_VERIFY_SYSTEM, pack, 1400, {
+        const ai = await chatWithOperatorBackup(grokChat, DARK_VERIFY_SYSTEM, pack, 1400, {
           timeoutMs: Math.max(1, Math.min(callMs, opts.runBudget?.remainingMs() ?? callMs)),
           choice: opts.choice,
           newsroomId: opts.newsroomId,

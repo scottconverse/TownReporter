@@ -18,6 +18,7 @@ import {
   FORCED_FAILOVER_LADDER,
   PICKER_PROVIDER_IDS,
   modelEffort,
+  operatorBackupModel,
   type ModelEffort,
   type PickerProviderId,
   type RetiredProviderId,
@@ -108,7 +109,11 @@ export async function validateDailyRuntime(
     const candidates = (forward.length ? forward : ladder).filter(
       (choice): choice is Exclude<PickerProviderId, RetiredProviderId> =>
         choice !== runtime && (PICKER_PROVIDER_IDS as readonly string[]).includes(choice),
-    );
+    ) as ForcedRuntime[];
+    // The operator's backup comes before the later rungs (see `operatorBackupModel`).
+    if (operatorBackupModel() && (runtime === "deepseek-flash" || runtime === "local-model")) {
+      candidates.unshift("qwen-local");
+    }
     for (const choice of candidates) {
       try {
         const snapshot = await validate(newsroomId, choice, modelEffort(choice, effort));

@@ -30,6 +30,7 @@ import { checkRate } from "./ops.ts";
  */
 import { getSql, type Sql } from "../db.ts";
 import { grokChat, type EffectiveProviderChoice, type LocalModelOverride } from "./ai.ts";
+import { chatWithOperatorBackup } from "./automatic-failover.ts";
 import { storableText } from "./storable-text.ts";
 import type { StoryModelChoice } from "./model-choice.ts";
 import {
@@ -289,7 +290,7 @@ export async function performAddLead(
     const localModel = await localOverrideFor(deps, context.newsroomId, resolution.providerId, "scan",
     );
     const prompt = scorePrompt({ headline, text: paste });
-    const got = await deps.chat(prompt.system, prompt.user, 700, {
+    const got = await chatWithOperatorBackup(deps.chat, prompt.system, prompt.user, 700, {
       choice: resolution.providerId as EffectiveProviderChoice,
       newsroomId: context.newsroomId,
       reasoningEffort: resolution.effort,

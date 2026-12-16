@@ -4,6 +4,7 @@ import { isCustomModelChoice, type CustomModelChoice } from "./model-choice.ts";
 import {
   PICKER_PROVIDER_IDS,
   isAutomaticRungId,
+  operatorBackupModel,
   providerEntry,
   providerModel,
   type AutomaticRungId,
@@ -91,6 +92,12 @@ const choiceFor = (
           ? "codex-frontier"
           : runtime;
 
+/** The rung that is the operator's configured backup model, which a named run
+ * may fail over to (see `operatorBackupModel`). */
+export function isOperatorBackupRung(runtime: unknown): boolean {
+  return runtime === "qwen-local" && operatorBackupModel() !== null;
+}
+
 /**
  * Resolve a runtime to the exact snapshot a run is pinned to.
  *
@@ -147,7 +154,7 @@ export async function validateForcedRuntime(
     };
   }
   if (isAutomaticRungId(runtime)) {
-    if (runtime !== "deepseek-flash" && !options?.automaticRung) throw new Error("The selected batch model is unavailable in this build.");
+    if (runtime !== "deepseek-flash" && !options?.automaticRung && !isOperatorBackupRung(runtime)) throw new Error("The selected batch model is unavailable in this build.");
     /*
       A rung, named by the run that resolved to it. The probe is the same one
       the ladder walk used -- so a rung that stopped answering between the walk
@@ -273,7 +280,7 @@ export function parseForcedRuntimeSnapshot(
     comes from the registry and the rung's own env override -- operator
     configuration, which the transport reads through `rungGateway` anyway.
   */
-  if ((row.runtime === "deepseek-flash" || options?.automaticRung ) && isAutomaticRungId(row.runtime)) {
+  if ((row.runtime === "deepseek-flash" || options?.automaticRung || isOperatorBackupRung(row.runtime)) && isAutomaticRungId(row.runtime)) {
     if (
       row.modelChoice === row.runtime &&
       row.transport === "local" &&

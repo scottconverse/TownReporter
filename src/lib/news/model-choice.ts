@@ -15,6 +15,7 @@ import {
   isAutomaticChoiceId,
   isAutomaticRungId,
   opinionAutomaticLadder,
+  operatorBackupModel,
   providerRunsToolPass,
   providersFor,
   providerEntry,
@@ -199,6 +200,15 @@ export type EffectiveStoryModelChoice = StoryModelChoice | "configured";
 export const OPINION_AUTOMATIC_LADDER: readonly Exclude<OpinionModelChoice, "auto">[] =
   opinionAutomaticLadder().filter((id): id is AutomaticChoiceId => isAutomaticChoiceId(id));
 
+/** The order an Opinion run really walks on this server: the list above, with
+ * the operator's backup model right after DeepSeek when one is configured.
+ * Read at run time, so server code calls this and the browser's copy does not. */
+export function opinionRunLadder(): typeof OPINION_AUTOMATIC_LADDER {
+  if (!operatorBackupModel()) return OPINION_AUTOMATIC_LADDER;
+  const at = OPINION_AUTOMATIC_LADDER.indexOf("deepseek-flash") + 1;
+  return [...OPINION_AUTOMATIC_LADDER.slice(0, at), "qwen-local", ...OPINION_AUTOMATIC_LADDER.slice(at)];
+}
+
 /**
  * What Opinion's picker opens on, and what an omitted or unreadable choice
  * becomes: Automatic.
@@ -361,6 +371,8 @@ export function opinionModelChoice(value: unknown): OpinionModelChoice {
   // A stored `codex-balanced` (D273) loads on the one Codex Sol row, exactly
   // as the picker shows it; it is the same model and effort either way.
   const row = typeof value === "string" ? pickerRowValue(value) : value;
+  // A run that moved to the operator's backup has to read back as that.
+  if (row === "qwen-local" && operatorBackupModel()) return row;
   return OPINION_MODEL_CHOICES.some((choice) => choice.value === row)
     ? (row as OpinionModelChoice)
     : DEFAULT_OPINION_MODEL;

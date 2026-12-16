@@ -89,6 +89,10 @@ export async function runPinnedCallWithFailover<
       return { result: { ...result, ...(partialText ? { partialText } : {}),
         error: trail ? `${trail} -> ${terminalError}` : terminalError }, snapshot };
     }
+    // An editor's "Local model" pick stops at the operator's backup.
+    if (opts.source === "editor" && opts.snapshot.modelChoice === "local-model" && snapshot.modelChoice === "qwen-local") {
+      return { result: { ...result, error: trail ? `${trail} -> ${result.error}` : result.error }, snapshot };
+    }
     const next = await opts.resolve(plan.next);
     const previousLabel = snapshot.modelLabel ?? modelChoiceLabel(snapshot.modelChoice);
     const error = result.error === "reply was cut off" ? `${previousLabel}: reply was cut off` : result.error;

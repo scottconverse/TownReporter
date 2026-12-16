@@ -1,5 +1,6 @@
 import type { Sql } from "../db.ts";
 import { grokChat, type EffectiveProviderChoice, type LocalModelOverride } from "./ai.ts";
+import { chatWithOperatorBackup } from "./automatic-failover.ts";
 import { readModelAssignments } from "./model-assignments-store.ts";
 import { resolveJobModel, type ModelAssignmentRow } from "./model-assignments.ts";
 import { resolveLocalModelChoice } from "./provider-settings.ts";
@@ -71,7 +72,7 @@ export async function scoreMeetingLead(
       headline: input.title,
       text: meetingScoreText(input),
     });
-    const got = await deps.chat(prompt.system, prompt.user, 700, {
+    const got = await chatWithOperatorBackup(deps.chat, prompt.system, prompt.user, 700, {
       choice: resolution.providerId as EffectiveProviderChoice,
       newsroomId: input.newsroomId,
       reasoningEffort: resolution.effort,

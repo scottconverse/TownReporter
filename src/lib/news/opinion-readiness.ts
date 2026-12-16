@@ -2,6 +2,7 @@ import {
   opinionModelChoice,
   modelChoiceLabel,
   OPINION_AUTOMATIC_LADDER,
+  opinionRunLadder,
   opinionProviderProblem,
   type OpinionModelChoice,
 } from "./model-choice.ts";
@@ -66,7 +67,7 @@ export const OPINION_MODEL_UNIVERSE =
 export async function firstReadyOpinionRung(
   probe: (choice: CandidateChoice) => Promise<{ ok: boolean }>,
 ): Promise<CandidateChoice | null> {
-  for (const rung of OPINION_AUTOMATIC_LADDER) {
+  for (const rung of opinionRunLadder()) {
     const ready = await probe(rung);
     if (ready.ok) return rung;
   }
@@ -143,7 +144,7 @@ export async function checkOpinionReadiness(
   // read from the registry). Explicit choices probe only themselves and remain
   // fixed at runtime.
   const candidates: readonly CandidateChoice[] =
-    choice === "auto" ? OPINION_AUTOMATIC_LADDER : ([choice] as const);
+    choice === "auto" ? opinionRunLadder() : ([choice] as const);
   let selected: CandidateProbe | undefined;
   const providerProblems: string[] = [];
   const probeCandidate = deps.probeCandidate ?? defaultCandidateProbe;

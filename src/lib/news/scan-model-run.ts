@@ -212,6 +212,8 @@ export async function runScanChatWithFailover(
       allowExplicitLocalFailover: job.model_choice_source === "scheduled",
     });
     if (!plan || tried.has(plan.next)) return ai;
+    // An editor's "Local model" pick stops at the operator's backup.
+    if (firstChoice === "local-model" && job.model_choice_source === "editor" && current === "qwen-local") return ai;
     tried.add(plan.next);
 
     const previousLabel = modelChoiceLabel(current);
