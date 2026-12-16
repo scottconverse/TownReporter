@@ -12,6 +12,7 @@ import { chatWithOperatorBackup, planAutomaticFailover } from "./automatic-failo
 import { parseForcedRuntimeSnapshot } from "./forced-runtime.server.ts";
 import { opinionModelChoice, opinionRunLadder, OPINION_AUTOMATIC_LADDER } from "./model-choice.ts";
 import { FORCED_FAILOVER_LADDER, operatorBackupModel } from "./provider-registry.ts";
+import { validateDailyRuntime } from "./daily-scan.server.ts";
 import { runScanChatWithFailover } from "./scan-model-run.ts";
 
 const BACKUP_MODEL = "peer/qwen4-35b-a3b-test";
@@ -191,21 +192,26 @@ describe("failover order with the backup set", () => {
       assert.deepEqual(asked, [pick, "qwen-local"]);
     });
   }
+});
 
-  it("stops an editor's Local model pick after the backup fails too", async () => {
-    backupOn();
-    const asked: string[] = [];
-    const reply = await runScanChatWithFailover({
-      job: { id: 1, model_choice: "local-model", model_choice_source: "editor" },
-      system: "s", user: "u", maxTokens: 10, timeoutMs: () => 1_000,
-      grokChat: async (_s, _u, _m, opts) => {
-        asked.push(opts?.choice ?? "");
-        return { ok: false, error: DOWN };
-      },
-      probe: ready, setModelChoice: async () => {}, setStage: async () => {},
+describe("scheduled scans", () => {
+  const only = (ok: string) => async (_id: number, runtime: string) => {
+    if (runtime !== ok) throw new Error(`${runtime} is unavailable.`);
+    return { runtime, modelChoice: runtime, transport: "local", localModel: { baseUrl: base, id: BACKUP_MODEL } };
+  };
+  for (const pick of ["deepseek-flash", "local-model"] as const) {
+    it(`a saved ${pick} policy moves to the backup before any other model`, async () => {
+      backupOn();
+      const receipt = await validateDailyRuntime(1, pick, null, only("qwen-local") as never);
+      assert.equal(receipt.resolvedRuntime, "qwen-local");
+      assert.equal(receipt.requestedRuntime, pick);
+      assert.match(String(receipt.switchNote), /Local model/);
     });
-    assert.equal(reply.ok, false);
-    assert.deepEqual(asked, ["local-model", "qwen-local"]);
+  }
+
+  it("a saved local-model policy still has nowhere to go without the backup", async () => {
+    setEnv({});
+    await assert.rejects(validateDailyRuntime(1, "local-model", null, only("qwen-local") as never));
   });
 });
 

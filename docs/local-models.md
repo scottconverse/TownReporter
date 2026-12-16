@@ -379,12 +379,13 @@ anything that speaks the OpenAI chat format.
 - When DeepSeek cannot be reached, the order is DeepSeek, then the backup, then
   the same later models as before. This covers Automatic and also a run where
   an editor picked DeepSeek.
-- A run where an editor picked **Local model** moves to the backup if that model
-  cannot be reached, and stops there. It is never sent on to a cloud model.
+- A run where an editor picked **Local model** moves to the backup first if that
+  model cannot be reached. If the backup then fails too, the run is treated like
+  any other and may move on to the next ready model after it.
 - Opinion's Automatic gains the backup after DeepSeek.
 - A model that declines a request is not a technical failure. The backup is not
   asked.
-- If the model name contains `qwen`, the desk asks it not to "think" first
+- If the model id contains `qwen` followed by a digit (for example `qwen4`), the desk asks it not to "think" first
   (`reasoning_effort: "none"`). Other model families are sent as before. A
   model that thinks before answering needs enough output room or it returns an
   empty answer; see "Reasoning models break the app silently" above.
@@ -413,8 +414,8 @@ grader.
 DeepSeek was judged better on all three. All six stories were rated "light
 edit". Qwen's stories had a few more overstatements, for example calling a
 solar array the region's largest when the source said the utility's largest, and
-turning one shop owner into "owners". DeepSeek made errors too. Qwen was also
-slower. Read every story before it is printed, whichever model wrote it.
+turning one shop owner into "owners". DeepSeek made errors too. Qwen's runs
+took longer in our use (not timed in the grading). Read every story before it is printed, whichever model wrote it.
 
 A separate check of the same Qwen server, one short request each: with the
 thinking field left out it answered in 7.9 seconds and thought first; with
