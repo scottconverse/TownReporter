@@ -34,7 +34,7 @@ describe("waitForModel keeps the worker's own step on the card", () => {
     const wroteAt = Date.now();
     const result = await waitForModel({
       jobId: 7,
-      label: "DeepSeek v4.1 Flash 1017",
+      label: "DeepSeek v4.1 Flash 1214",
       tickMs: 5,
       run: slowRun("done", 60),
       now: () => wroteAt + 5_000,
@@ -63,7 +63,7 @@ describe("waitForModel keeps the worker's own step on the card", () => {
     const wroteAt = Date.now();
     await waitForModel({
       jobId: 8,
-      label: "DeepSeek v4.1 Flash 1017",
+      label: "DeepSeek v4.1 Flash 1214",
       tickMs: 5,
       run: slowRun("done", 40),
       now: () => wroteAt + WAIT_STEP_HOLD_MS + 10_000,
@@ -75,7 +75,7 @@ describe("waitForModel keeps the worker's own step on the card", () => {
     });
     assert.ok(stale.length >= 1);
     for (const call of stale) {
-      assert.equal(call.step, "Waiting on DeepSeek v4.1 Flash 1017");
+      assert.equal(call.step, "Waiting on DeepSeek v4.1 Flash 1214");
       assert.equal(String(call.step).includes(" · "), false, "no elapsed seconds in the step");
     }
 

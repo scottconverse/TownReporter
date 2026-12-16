@@ -214,7 +214,7 @@ test("a DeepSeek pick on a news lead runs the skill writer, and the story gets n
     });
 
     assert.equal(handed.length, 1, "one agent run");
-    assert.equal(handed[0]!.model, "deepseek-v4.1-flash:1017-cloud");
+    assert.equal(handed[0]!.model, "deepseek-v4.1-flash:1214-cloud");
     assert.ok(handed[0]!.deepSeek, "the DeepSeek relay the meeting writer builds");
     assert.match(handed[0]!.prompt, /Write ONE straight local news story about ONE lead/);
     assert.equal(reportCalls.length, 0, "the four-pass writer is not called");
@@ -232,7 +232,7 @@ test("a DeepSeek pick on a news lead runs the skill writer, and the story gets n
     assert.deepEqual(draft.editor_checks, CHECKS);
     assert.deepEqual(JSON.parse(draft.source_urls), SOURCE_URLS);
     assert.equal(draft.run_stats?.writer, "report-local-news");
-    assert.equal(draft.run_stats?.model, "deepseek-v4.1-flash:1017-cloud");
+    assert.equal(draft.run_stats?.model, "deepseek-v4.1-flash:1214-cloud");
     assert.equal(draft.run_stats?.wallMs, 4242);
     assert.deepEqual(captured, SOURCE_URLS, "every final source URL is saved once");
     const [row] = await (await getSql()).query<{ model_choice: string }>(
@@ -611,7 +611,7 @@ test("a writer folder that cannot be created is a returned failure, not a thrown
       evidence: null,
       notesJson: "{}",
     },
-    model: "deepseek-v4.1-flash:1017-cloud",
+    model: "deepseek-v4.1-flash:1214-cloud",
     run: async () => {
       ran = true;
       return { ok: true, exitCode: 0, timedOut: false, durationMs: 1, lastText: "" };
@@ -829,7 +829,7 @@ test("an assignment file that cannot be written is a returned failure, not a thr
       evidence: null,
       notesJson: "{}",
     },
-    model: "deepseek-v4.1-flash:1017-cloud",
+    model: "deepseek-v4.1-flash:1214-cloud",
     run: async () => {
       ran = true;
       return { ok: true, exitCode: 0, timedOut: false, durationMs: 1, lastText: "" };

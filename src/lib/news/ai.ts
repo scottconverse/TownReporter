@@ -1609,7 +1609,7 @@ function isLoopbackEndpoint(baseUrl: string): boolean {
 }
 
 /** DeepSeek v4.1 Flash on Ollama, by its exact model id: the pinned
- * ":1017-cloud" tag (D160), and the older floating ":cloud" for stored runs. */
+ * ":1214-cloud" tag (D160), and the older floating ":cloud" for stored runs. */
 function isDeepSeekFlashModel(model: string): boolean {
   return /^(?:models\/)?deepseek-v4\.1-flash(?::(?:\d{4}-)?cloud)?$/i.test(model.trim());
 }

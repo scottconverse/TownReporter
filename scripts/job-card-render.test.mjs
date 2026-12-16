@@ -159,13 +159,13 @@ test("a finished job that called no model says No model ran", () => {
     job: job({
       status: "completed",
       endedAt: NOW,
-      model: "DeepSeek v4.1 Flash 1017",
+      model: "DeepSeek v4.1 Flash 1214",
       modelEffort: "none",
       noModelRan: true,
     }),
   });
   assert.match(html, /<span class="job-card-model">No model ran<\/span>/);
-  assert.doesNotMatch(html, /DeepSeek v4\.1 Flash 1017/);
+  assert.doesNotMatch(html, /DeepSeek v4\.1 Flash 1214/);
   assert.doesNotMatch(html, /· none/);
 
   // The marker is about the completed job. A live row still names the model

@@ -389,12 +389,12 @@ const CLAUDE_MEETING_WRITER_CHOICES = new Set([
 ]);
 
 /** The one tested meeting-writer model (D202), used when a pick cannot run it. */
-const DEEPSEEK_MEETING_WRITER_MODEL = "deepseek-v4.1-flash:1017-cloud";
+const DEEPSEEK_MEETING_WRITER_MODEL = "deepseek-v4.1-flash:1214-cloud";
 
 /**
  * Which model -- and which transport -- the meeting writer runs on (D202).
  *
- * DeepSeek v4.1 Flash 1017 is the tested model and runs through the CLI agent
+ * DeepSeek v4.1 Flash 1214 is the tested model and runs through the CLI agent
  * pointed at the DeepSeek relay, exactly as `ai.ts` builds that relay for the
  * rest of the desk. A Claude pick runs through the same agent on its own CLI
  * model. Any other pick runs on DeepSeek, and `substitutedFrom` is what the run
@@ -412,7 +412,7 @@ function meetingWriterRuntime(choice: string):
     return {
       ok: false,
       error:
-        "The meeting writer needs DeepSeek v4.1 Flash 1017, and this desk has no endpoint configured for it.",
+        "The meeting writer needs DeepSeek v4.1 Flash 1214, and this desk has no endpoint configured for it.",
     };
   }
   const model = "model" in endpoint && endpoint.model ? endpoint.model : DEEPSEEK_MEETING_WRITER_MODEL;
@@ -5105,7 +5105,7 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
 
     The writer is an agent with tools -- it reads a whole transcript, fetches
     the city's packet and runs a script -- so only a model that can use tools
-    and has been tested for it may run it. DeepSeek v4.1 Flash 1017 is the
+    and has been tested for it may run it. DeepSeek v4.1 Flash 1214 is the
     tested model. A Claude pick runs through the same CLI agent with that CLI
     model. Every other pick (Codex, Gemini, Local model, a custom connection)
     runs on DeepSeek anyway, and the run stats record what was asked for.
@@ -5121,7 +5121,7 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
     same five leads written three ways, and Scott's report-local-news skill run
     once as an agent was best in five of five -- against 52 sources for 20 from
     the four-pass writer. So a news lead now goes to the skill too, on the
-    picks that can run it: DeepSeek v4.1 Flash 1017 (the tested model) and the
+    picks that can run it: DeepSeek v4.1 Flash 1214 (the tested model) and the
     Claude picks, which the CLI agent runs as themselves. Every OTHER pick --
     Codex, Gemini, a local model, a custom connection, "configured" -- keeps
     the four-pass writer on that pick exactly as before, because the skill is

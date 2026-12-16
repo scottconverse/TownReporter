@@ -172,7 +172,7 @@ describe("dark desk preflight (QA-002)", { timeout: 60000 }, () => {
       // with the floating id `probeOpenAi` refuses rung 1 and the ladder falls
       // through to Claude Code.
       if (url.startsWith(DEEPSEEK_URL)) {
-        return new Response(JSON.stringify({ data: [{ id: "deepseek-v4.1-flash:1017-cloud" }] }), {
+        return new Response(JSON.stringify({ data: [{ id: "deepseek-v4.1-flash:1214-cloud" }] }), {
           status: 200,
         });
       }

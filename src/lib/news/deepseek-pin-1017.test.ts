@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { grokChat, type GrokChatAdapters } from "./ai.ts";
 import { PROVIDER_REGISTRY, defaultModelEffort, openAiCompatibleModelEfforts } from "./provider-registry.ts";
 
-const PINNED = "deepseek-v4.1-flash:1017-cloud";
+const PINNED = "deepseek-v4.1-flash:1214-cloud";
 
 it("D160 the DeepSeek rung names the pinned Ollama tag, not the floating :cloud", () => {
   const rung = PROVIDER_REGISTRY.find((entry) => entry.id === "deepseek-flash");

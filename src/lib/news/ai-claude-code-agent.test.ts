@@ -216,7 +216,7 @@ describe("claudeCodeAgentRun", () => {
       const result = await claudeCodeAgentRun({
         workDir,
         prompt: "Cover the meeting.",
-        model: "deepseek-v4.1-flash:1017-cloud",
+        model: "deepseek-v4.1-flash:1214-cloud",
         deepSeek: { baseUrl: "http://127.0.0.1:11434", apiKey: "ollama" },
         reasoningEffort: "low",
         timeoutMs: 20_000,
@@ -225,7 +225,7 @@ describe("claudeCodeAgentRun", () => {
       const env = JSON.parse(readFileSync(join(workDir, "env.json"), "utf8"));
       assert.match(env.baseUrl, /^http:\/\/127\.0\.0\.1:\d+\//);
       assert.equal(env.authToken, "ollama");
-      assert.equal(env.model, "deepseek-v4.1-flash:1017-cloud");
+      assert.equal(env.model, "deepseek-v4.1-flash:1214-cloud");
       assert.equal(env.contextTokens, "1048576");
       assert.equal(env.argv.includes("--effort"), false);
       assert.ok(env.argv.includes("--strict-mcp-config"));

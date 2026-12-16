@@ -102,7 +102,7 @@ const darkStub = stub(`
   export const parkInvestigation = async () => ({ ok: true }); export const queueInvestigation = async () => ({ ok: true });
   export const queuePacket = async () => null; export const closeInvestigation = async () => ({ ok: true });
   export const queueArtifactOcr = async () => ({ ok: true }); export const refreshBrief = async () => ({ ok: true });
-  export const reopenParkedInvestigation = async () => ({ ok: true }); export const previewNextDarkRoundModel = async () => null; export const retryDarkRound = async ({ data }) => { globalThis.__darkFlow.calls.retry.push(data); return { ok: true, model: "DeepSeek v4.1 Flash 1017" }; };
+  export const reopenParkedInvestigation = async () => ({ ok: true }); export const previewNextDarkRoundModel = async () => null; export const retryDarkRound = async ({ data }) => { globalThis.__darkFlow.calls.retry.push(data); return { ok: true, model: "DeepSeek v4.1 Flash 1214" }; };
   export const scanTipSubreddit = async () => ({ ok: true }); export const getTipSubreddit = async () => ({ subreddit: "longmont" });
 `);
 const copyStub = stub(`

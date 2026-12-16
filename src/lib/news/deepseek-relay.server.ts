@@ -42,7 +42,7 @@ const DEEPSEEK_THINKING_BUDGETS: Partial<Record<ModelEffort, number>> = {
   max: 16_384,
 };
 /**
- * Output ceiling for deepseek-v4.1-flash:1017-cloud: 32,768 (Scott, Oct 20 2026,
+ * Output ceiling for deepseek-v4.1-flash:1214-cloud: 32,768 (Scott, Oct 20 2026,
  * DSH standard). Thinking shares it with the answer, so anything smaller cuts
  * drafts off at low effort. The relay never sends less than this.
  */

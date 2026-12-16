@@ -359,7 +359,7 @@ describe("resolveProvider", () => {
       const p = resolveProvider("deepseek-flash");
       assert.equal(p?.kind, "openai");
       assert.equal(p && "baseUrl" in p ? p.baseUrl : null, "http://127.0.0.1:11434/v1");
-      assert.equal(p && "model" in p ? p.model : null, "deepseek-v4.1-flash:1017-cloud");
+      assert.equal(p && "model" in p ? p.model : null, "deepseek-v4.1-flash:1214-cloud");
     });
   });
 
@@ -714,7 +714,7 @@ describe("model-picker provider readiness", () => {
     globalThis.fetch = async (_input, init) => {
       bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
       return new Response(JSON.stringify({
-        model: "deepseek-v4.1-flash:1017-cloud",
+        model: "deepseek-v4.1-flash:1214-cloud",
         choices: [{ message: { content: "ok" } }],
       }), { status: 200 });
     };
@@ -722,7 +722,7 @@ describe("model-picker provider readiness", () => {
       await withEnvAsync(BARE, async () => {
         const localModel = {
           baseUrl: "http://127.0.0.1:11434/v1",
-          id: "deepseek-v4.1-flash:1017-cloud",
+          id: "deepseek-v4.1-flash:1214-cloud",
         };
         assert.equal((await grokChat("S", "U", 8, {
           choice: "local-model",
@@ -754,7 +754,7 @@ describe("model-picker provider readiness", () => {
     globalThis.fetch = async (_input, init) => {
       bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
       return new Response(JSON.stringify({
-        model: "deepseek-v4.1-flash:1017-cloud",
+        model: "deepseek-v4.1-flash:1214-cloud",
         choices: [{ message: { content: "ok" } }],
       }), { status: 200 });
     };
@@ -768,7 +768,7 @@ describe("model-picker provider readiness", () => {
           findClaudeCli: async () => null,
           resolveCustom: async () => ({
             baseUrl: "http://127.0.0.1:11434/v1",
-            modelId: "deepseek-v4.1-flash:1017-cloud",
+            modelId: "deepseek-v4.1-flash:1214-cloud",
             apiKey: "test-key",
           }),
         });
@@ -1506,7 +1506,7 @@ describe("model-picker provider readiness", () => {
       const url = String(input);
       urls.push(url);
       if (url.startsWith("http://127.0.0.1:11434/")) {
-        return new Response(JSON.stringify({ data: [{ id: "deepseek-v4.1-flash:1017-cloud" }] }), { status: 200 });
+        return new Response(JSON.stringify({ data: [{ id: "deepseek-v4.1-flash:1214-cloud" }] }), { status: 200 });
       }
       throw new TypeError(`unexpected readiness probe: ${url}`);
     };
@@ -1611,7 +1611,7 @@ describe("readableReplyOrRetry", () => {
         return { ok: true as const, text: '{"headline":"Hi"}' };
       },
       read: readObject,
-      label: "DeepSeek v4.1 Flash 1017",
+      label: "DeepSeek v4.1 Flash 1214",
     });
     assert.equal(calls, 1);
     assert.equal(reply.ok, true);
@@ -1633,7 +1633,7 @@ describe("readableReplyOrRetry", () => {
           : { ok: true as const, text: '{"headline":"Hi","dek":"There"}' };
       },
       read: readObject,
-      label: "DeepSeek v4.1 Flash 1017",
+      label: "DeepSeek v4.1 Flash 1214",
       onRetry: () => { notified = true; },
     });
     assert.equal(calls, 2);
@@ -1652,16 +1652,16 @@ describe("readableReplyOrRetry", () => {
         return { ok: true as const, text: "I could not write that draft." };
       },
       read: readObject,
-      label: "DeepSeek v4.1 Flash 1017",
+      label: "DeepSeek v4.1 Flash 1214",
     });
     assert.equal(calls, 2);
     assert.equal(reply.ok, false);
     assert.equal(reply.retried, true);
     assert.equal(
       reply.ok === false && reply.error,
-      "DeepSeek v4.1 Flash 1017 sent a reply the desk could not read (unreadable JSON).",
+      "DeepSeek v4.1 Flash 1214 sent a reply the desk could not read (unreadable JSON).",
     );
-    assert.equal(unreadableReplyError("DeepSeek v4.1 Flash 1017"), reply.ok === false && reply.error);
+    assert.equal(unreadableReplyError("DeepSeek v4.1 Flash 1214"), reply.ok === false && reply.error);
   });
 
   it("passes a transport failure straight through without retrying it", async () => {
@@ -1669,15 +1669,15 @@ describe("readableReplyOrRetry", () => {
     const reply = await readableReplyOrRetry({
       attempt: async () => {
         calls += 1;
-        return { ok: false as const, error: "DeepSeek v4.1 Flash 1017 request timed out" };
+        return { ok: false as const, error: "DeepSeek v4.1 Flash 1214 request timed out" };
       },
       read: readObject,
-      label: "DeepSeek v4.1 Flash 1017",
+      label: "DeepSeek v4.1 Flash 1214",
     });
     assert.equal(calls, 1);
     assert.equal(reply.ok, false);
     assert.equal(reply.retried, false);
-    assert.equal(reply.ok === false && reply.error, "DeepSeek v4.1 Flash 1017 request timed out");
+    assert.equal(reply.ok === false && reply.error, "DeepSeek v4.1 Flash 1214 request timed out");
   });
 
   it("keeps the second attempt's own transport error rather than inventing one", async () => {
@@ -1687,13 +1687,13 @@ describe("readableReplyOrRetry", () => {
         calls += 1;
         return calls === 1
           ? { ok: true as const, text: "not json" }
-          : { ok: false as const, error: "DeepSeek v4.1 Flash 1017 was unavailable" };
+          : { ok: false as const, error: "DeepSeek v4.1 Flash 1214 was unavailable" };
       },
       read: readObject,
-      label: "DeepSeek v4.1 Flash 1017",
+      label: "DeepSeek v4.1 Flash 1214",
     });
     assert.equal(calls, 2);
-    assert.equal(reply.ok === false && reply.error, "DeepSeek v4.1 Flash 1017 was unavailable");
+    assert.equal(reply.ok === false && reply.error, "DeepSeek v4.1 Flash 1214 was unavailable");
   });
 });
 
@@ -1781,7 +1781,7 @@ describe("the planner model respects the provider", () => {
 /*
   UNIT U29 -- THE OPINION WRITING CALL ON THE DEEPSEEK RUNG.
 
-  Opinion's Automatic starts on DeepSeek v4.1 Flash 1017, and this is the wire the
+  Opinion's Automatic starts on DeepSeek v4.1 Flash 1214, and this is the wire the
   writing pass sends when it does. Three properties, all of them the reason
   this path is a ONE-PASS pair rather than a pair:
 
@@ -1804,7 +1804,7 @@ describe("the DeepSeek rung's writing call", () => {
       });
       return new Response(
         JSON.stringify({
-          model: "deepseek-v4.1-flash:1017-cloud",
+          model: "deepseek-v4.1-flash:1214-cloud",
           choices: [{ message: { content: "an editorial" } }],
         }),
         { status: 200 },
@@ -1839,7 +1839,7 @@ describe("the DeepSeek rung's writing call", () => {
       `${RUNG_BASE}/chat/completions`,
       "the rung carries its own endpoint; it must never read LLM_BASE_URL",
     );
-    assert.equal(request!.body.model, "deepseek-v4.1-flash:1017-cloud");
+    assert.equal(request!.body.model, "deepseek-v4.1-flash:1214-cloud");
     assert.deepEqual(
       request!.body.messages,
       [

@@ -1,6 +1,6 @@
 // Guard for Scott's rule 24 (Oct 24 2026, G25-EF-1: "The paper's DeepSeek:
-// deepseek-v4.1-flash:1017-cloud, effort NONE"; it replaced D168's "Low
-// EVERYWHERE"): DeepSeek v4.1 Flash 1017 runs with effort NONE unless the
+// deepseek-v4.1-flash:1214-cloud, effort NONE"; it replaced D168's "Low
+// EVERYWHERE"): DeepSeek v4.1 Flash 1214 runs with effort NONE unless the
 // editor picks another by hand. For every job that offers DeepSeek, the
 // resolved effort must be "none" and the Ollama request must carry
 // reasoning_effort "none".

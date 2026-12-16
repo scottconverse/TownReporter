@@ -439,7 +439,7 @@ try {
     "Claude Sonnet 5.5",
     "Claude Haiku 5.5",
     "Local model",
-    "DeepSeek v4.1 Flash 1017",
+    "DeepSeek v4.1 Flash 1214",
     // customConnectionLabel adds "(key)" to every saved connection
     // (model-picker.tsx:336-338), which is how this row is told apart from a
     // model the desk reaches through its own program.

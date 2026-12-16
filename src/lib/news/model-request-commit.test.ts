@@ -59,7 +59,7 @@ it("Automatic drafting honors the saved Story assignment before readiness and re
       {
         probeProvider: async (choice) => {
           assert.equal(choice, "deepseek-flash");
-          return { ok: true, choice: "deepseek-flash", label: "DeepSeek v4.1 Flash 1017" };
+          return { ok: true, choice: "deepseek-flash", label: "DeepSeek v4.1 Flash 1214" };
         },
         enqueueJob: (options) => enqueueJob({ ...options, kick: false }),
       },
@@ -121,7 +121,7 @@ it("an unavailable saved writer warns and Draft anyway preserves requested and a
     const deps = {
       probeProvider: async (choice?: string) =>
         choice === "deepseek-flash"
-          ? { ok: false as const, error: "DeepSeek v4.1 Flash 1017 is unavailable: service failed" }
+          ? { ok: false as const, error: "DeepSeek v4.1 Flash 1214 is unavailable: service failed" }
           : { ok: true as const, choice: "codex-frontier" as const, label: "Codex Sol 6.1" },
       enqueueJob: (options: Parameters<typeof enqueueJob>[0]) =>
         enqueueJob({ ...options, kick: false }),
@@ -631,7 +631,7 @@ describe("authenticated Codex commit boundary", () => {
     /*
       An explicit Claude Opus pick, which Opinion offers but its Automatic
       ladder never reaches on its own -- so the forward walk here is the whole
-      ladder: DeepSeek v4.1 Flash 1017 (unit U29), Codex Sol, Claude Sonnet.
+      ladder: DeepSeek v4.1 Flash 1214 (unit U29), Codex Sol, Claude Sonnet.
     */
     const opinionExpired = await commitOpinionForAuthenticatedEditor(
       {
@@ -1101,7 +1101,7 @@ describe("authenticated Codex commit boundary", () => {
 
 /*
   MS-WIRE W4 (D202, Scott B1): the meeting writer needs a tool-using agent, and
-  only DeepSeek v4.1 Flash 1017 has been tested with it. A Claude pick warns
+  only DeepSeek v4.1 Flash 1214 has been tested with it. A Claude pick warns
   and, on "Run anyway", runs as itself; every other pick warns and, on "Run
   anyway", runs on DeepSeek, with the substitution recorded on the job.
 */
@@ -1127,7 +1127,7 @@ describe("MS-WIRE: the meeting writer's model warning", () => {
   }
   const ready = (choice?: string) =>
     choice === "deepseek-flash" || choice === "auto"
-      ? { ok: true as const, choice: "deepseek-flash" as const, label: "DeepSeek v4.1 Flash 1017" }
+      ? { ok: true as const, choice: "deepseek-flash" as const, label: "DeepSeek v4.1 Flash 1214" }
       : { ok: true as const, choice: choice as never, label: String(choice) };
 
   it("warns for a Claude pick, then queues it as itself when the editor runs it anyway", async () => {
@@ -1148,7 +1148,7 @@ describe("MS-WIRE: the meeting writer's model warning", () => {
     assert.equal(warned.warning.key, "meeting-writer-model-unproven");
     assert.equal(
       warned.warning.sentence,
-      "This model has not been tested with the meeting writer yet. DeepSeek v4.1 Flash 1017 has.",
+      "This model has not been tested with the meeting writer yet. DeepSeek v4.1 Flash 1214 has.",
     );
     const sql = await getSql();
     const [noJob] = await sql.query<{ count: number }>(
@@ -1188,7 +1188,7 @@ describe("MS-WIRE: the meeting writer's model warning", () => {
     assert.equal(warned.warning.key, "meeting-writer-model-unproven");
     assert.equal(
       warned.warning.sentence,
-      "This model cannot run the meeting writer, which needs a tool-using agent. Run anyway uses DeepSeek v4.1 Flash 1017.",
+      "This model cannot run the meeting writer, which needs a tool-using agent. Run anyway uses DeepSeek v4.1 Flash 1214.",
     );
 
     const queued = await commitStoryDraftForAuthenticatedEditor(
@@ -1206,7 +1206,7 @@ describe("MS-WIRE: the meeting writer's model warning", () => {
     const receipt = JSON.parse(job.result_json);
     assert.equal(receipt.requestedRuntime, "codex-balanced", "the receipt still names what was picked");
     assert.equal(receipt.actualRuntime, "deepseek-flash");
-    assert.match(job.failover_note, /DeepSeek v4\.1 Flash 1017/);
+    assert.match(job.failover_note, /DeepSeek v4\.1 Flash 1214/);
   });
 
   it("warns about nothing for DeepSeek or Automatic", async () => {

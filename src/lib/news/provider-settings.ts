@@ -126,13 +126,13 @@ export type { LocalModelScope } from "./request-input.ts";
 
 /** First-run model candidates; a newsroom's saved pick always takes precedence. */
 const PREFERRED_CLOUD_MODEL_BY_SCOPE: Readonly<Record<LocalModelScope, string>> = {
-  story: "deepseek-v4.1-flash:1017-cloud",
-  scan: "deepseek-v4.1-flash:1017-cloud",
-  "follow-up": "deepseek-v4.1-flash:1017-cloud",
-  opinion: "deepseek-v4.1-flash:1017-cloud",
-  dark: "deepseek-v4.1-flash:1017-cloud",
-  ocr: "deepseek-v4.1-flash:1017-cloud",
-  forced: "deepseek-v4.1-flash:1017-cloud",
+  story: "deepseek-v4.1-flash:1214-cloud",
+  scan: "deepseek-v4.1-flash:1214-cloud",
+  "follow-up": "deepseek-v4.1-flash:1214-cloud",
+  opinion: "deepseek-v4.1-flash:1214-cloud",
+  dark: "deepseek-v4.1-flash:1214-cloud",
+  ocr: "deepseek-v4.1-flash:1214-cloud",
+  forced: "deepseek-v4.1-flash:1214-cloud",
 };
 
 /** Is a stored `{baseUrl,id}` still on that server's current model list? */

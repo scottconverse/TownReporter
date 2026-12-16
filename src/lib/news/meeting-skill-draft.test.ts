@@ -132,7 +132,7 @@ test("a whole-meeting draft is the skill writer's story, with its editor file an
     });
 
     assert.equal(handed.length, 1, "one agent run");
-    assert.equal(handed[0]!.model, "deepseek-v4.1-flash:1017-cloud");
+    assert.equal(handed[0]!.model, "deepseek-v4.1-flash:1214-cloud");
     assert.match(handed[0]!.prompt, /Cover the whole meeting/);
     const [draft] = await sql.query<{
       headline: string; dek: string; body: string; topic: string; source_urls: string;
@@ -164,7 +164,7 @@ test("a whole-meeting draft is the skill writer's story, with its editor file an
     assert.match(draft!.meeting_notes ?? "", /CLAIMS AND SOURCES/);
     assert.deepEqual(draft!.editor_checks, CHECKS);
     assert.equal(draft!.run_stats?.writer, "report-local-news");
-    assert.equal(draft!.run_stats?.model, "deepseek-v4.1-flash:1017-cloud");
+    assert.equal(draft!.run_stats?.model, "deepseek-v4.1-flash:1214-cloud");
     assert.equal(draft!.run_stats?.wallMs, 1234);
   } finally {
     delete process.env.TOWNREPORTER_DEEPSEEK_BASE_URL;

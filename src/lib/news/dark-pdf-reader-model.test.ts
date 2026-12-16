@@ -20,7 +20,7 @@ describe("Dark Desk PDF reader model", () => {
     const picked = ocrReaderModelChoice("deepseek-flash");
     assert.equal(picked.choice, "auto");
     assert.equal(picked.fallbackFrom, "deepseek-flash");
-    assert.match(picked.note ?? "", /DeepSeek v4\.1 Flash 1017 cannot read page images/);
+    assert.match(picked.note ?? "", /DeepSeek v4\.1 Flash 1214 cannot read page images/);
     assert.match(picked.note ?? "", /Codex Sol 6\.1 \(balanced\), then Claude Sonnet 5\.5/);
     assert.match(picked.note ?? "", /local vision model/);
   });

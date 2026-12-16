@@ -12,7 +12,7 @@ import { grokChat } from "./ai.ts";
 
 /*
   G25-EF-1 (rule 24, Scott Oct 24 2026): "The paper's DeepSeek:
-  deepseek-v4.1-flash:1017-cloud, effort NONE." This replaces D168 ("Low
+  deepseek-v4.1-flash:1214-cloud, effort NONE." This replaces D168 ("Low
   EVERYWHERE"). An unset effort resolves to "none", never to the provider
   default and never to a "medium" carried over from Automatic. An effort the
   editor picks by hand that DeepSeek offers (low, high, max) wins.
@@ -51,11 +51,11 @@ async function withEnvAndFetch<T>(
   }
 }
 
-describe("DeepSeek v4.1 Flash 1017 effort defaults to None", () => {
+describe("DeepSeek v4.1 Flash 1214 effort defaults to None", () => {
   it("defaults the deepseek-flash door to none with no exact model passed", () => {
     assert.equal(defaultModelEffort("deepseek-flash"), "none");
     assert.equal(defaultModelEffort("deepseek-flash", null), "none");
-    assert.equal(modelEffort("deepseek-flash", null, "deepseek-v4.1-flash:1017-cloud"), "none");
+    assert.equal(modelEffort("deepseek-flash", null, "deepseek-v4.1-flash:1214-cloud"), "none");
   });
 
   it("labels the Off level as the picker's None choice for DeepSeek", () => {
@@ -70,9 +70,9 @@ describe("DeepSeek v4.1 Flash 1017 effort defaults to None", () => {
   });
 
   it("runs an effort the editor picked by hand when DeepSeek offers it", () => {
-    assert.equal(modelEffort("deepseek-flash", "low", "deepseek-v4.1-flash:1017-cloud"), "low");
-    assert.equal(modelEffort("deepseek-flash", "high", "deepseek-v4.1-flash:1017-cloud"), "high");
-    assert.equal(modelEffort("deepseek-flash", "max", "deepseek-v4.1-flash:1017-cloud"), "max");
+    assert.equal(modelEffort("deepseek-flash", "low", "deepseek-v4.1-flash:1214-cloud"), "low");
+    assert.equal(modelEffort("deepseek-flash", "high", "deepseek-v4.1-flash:1214-cloud"), "high");
+    assert.equal(modelEffort("deepseek-flash", "max", "deepseek-v4.1-flash:1214-cloud"), "max");
   });
 
   it("resolves a saved DeepSeek story-draft row with no effort to none", () => {

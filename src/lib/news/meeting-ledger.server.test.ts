@@ -345,7 +345,7 @@ describe("MS-WIRE: a skill-writer draft is accounted for without ledger rows", (
         lead.id,
         "EDITOR FILE: NOT FOR PUBLICATION\n\nCheck the 6-1 tally against the recording.",
         JSON.stringify(["Check the 6-1 tally against the recording."]),
-        JSON.stringify({ wallMs: 90_000, modelCalls: 1, inputTokens: 0, outputTokens: 0, writer: "report-local-news", skillVersion: "3.1", model: "deepseek-v4.1-flash:1017-cloud" }),
+        JSON.stringify({ wallMs: 90_000, modelCalls: 1, inputTokens: 0, outputTokens: 0, writer: "report-local-news", skillVersion: "3.1", model: "deepseek-v4.1-flash:1214-cloud" }),
       ],
     );
     const accounting = await loadMeetingAccounting(sql, { newsroomId: NEWSROOM, leadId: Number(lead.id) });

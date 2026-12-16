@@ -117,7 +117,7 @@ async function thePickerIsThere() {
     "Claude Sonnet 5.5",
     "Claude Haiku 5.5",
     "Local model",
-    "DeepSeek v4.1 Flash 1017",
+    "DeepSeek v4.1 Flash 1214",
   ];
   if (JSON.stringify(names) !== JSON.stringify(expected)) {
     throw new Error(

@@ -23,8 +23,8 @@ import type { DeskJob } from "./jobs.ts";
 import type { MeetingSkillWriterRunner } from "./meeting-skill-writer.server.ts";
 import { claudeCodeAgentRun, resetClaudeCliCache } from "./ai-claude-code.server.ts";
 
-const ASKED = "deepseek-v4.1-flash:1017-cloud";
-const SERVED = "deepseek-v4.1-flash:1017-cloud-served-by-the-cli";
+const ASKED = "deepseek-v4.1-flash:1214-cloud";
+const SERVED = "deepseek-v4.1-flash:1214-cloud-served-by-the-cli";
 
 const dirs: string[] = [];
 let vite: ViteDevServer;

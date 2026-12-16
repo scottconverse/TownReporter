@@ -250,7 +250,7 @@ test("the saved failover note names the rung a Claude CLI error came from", asyn
   const notes: string[] = [];
   const providerCalls: string[] = [];
   const claudeCliError =
-    "Claude Code error (429): Rate limit reached for deepseek-v4.1-flash:1017-cloud on tokens per minute (TPM).";
+    "Claude Code error (429): Rate limit reached for deepseek-v4.1-flash:1214-cloud on tokens per minute (TPM).";
 
   await performDraftWork(job, {
     readStoryDocuments: async () => "",

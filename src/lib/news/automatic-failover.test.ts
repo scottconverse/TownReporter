@@ -11,11 +11,11 @@ import {
 import { unreadableReplyError } from "./ai.ts";
 
 it("appends a third Story hop without dropping earlier reasons or duplicating a retried receipt", () => {
-  const first = failoverNoteSentence("DeepSeek v4.1 Flash 1017", "Claude Haiku", "auth");
-  const second = failoverNoteSentence("Codex Sol 6.1", "DeepSeek v4.1 Flash 1017", "quota");
+  const first = failoverNoteSentence("DeepSeek v4.1 Flash 1214", "Claude Haiku", "auth");
+  const second = failoverNoteSentence("Codex Sol 6.1", "DeepSeek v4.1 Flash 1214", "quota");
   const third = failoverNoteSentence("Claude Sonnet", "Codex Sol 6.1", "timeout");
   const history = appendStoryFailoverNote(appendStoryFailoverNote(first, second), third);
-  assert.equal(history, "Claude Haiku sign-in lapsed → DeepSeek v4.1 Flash 1017 reached its usage limit → Codex Sol 6.1 timed out → Claude Sonnet");
+  assert.equal(history, "Claude Haiku sign-in lapsed → DeepSeek v4.1 Flash 1214 reached its usage limit → Codex Sol 6.1 timed out → Claude Sonnet");
   assert.equal(appendStoryFailoverNote(history, third), history);
 });
 
@@ -147,10 +147,10 @@ describe("planAutomaticFailover", () => {
       error: LIVE_401,
       probe: async (choice) => {
         calls.push(choice);
-        return { ok: true, label: "DeepSeek v4.1 Flash 1017", choice: "deepseek-flash" };
+        return { ok: true, label: "DeepSeek v4.1 Flash 1214", choice: "deepseek-flash" };
       },
     });
-    assert.deepEqual(plan, { next: "deepseek-flash", label: "DeepSeek v4.1 Flash 1017", reason: "auth" });
+    assert.deepEqual(plan, { next: "deepseek-flash", label: "DeepSeek v4.1 Flash 1214", reason: "auth" });
     assert.deepEqual(calls, ["deepseek-flash"]);
   });
 
@@ -162,12 +162,12 @@ describe("planAutomaticFailover", () => {
       error: LIVE_TIMEOUT_NO_OUTPUT,
       probe: async (choice) => {
         calls.push(choice);
-        return { ok: true, label: "DeepSeek v4.1 Flash 1017", choice: "deepseek-flash" };
+        return { ok: true, label: "DeepSeek v4.1 Flash 1214", choice: "deepseek-flash" };
       },
     });
     assert.deepEqual(plan, {
       next: "deepseek-flash",
-      label: "DeepSeek v4.1 Flash 1017",
+      label: "DeepSeek v4.1 Flash 1214",
       reason: "timeout",
     });
     assert.deepEqual(calls, ["deepseek-flash"]);
@@ -313,8 +313,8 @@ describe("failoverReasonPhrase", () => {
 
   it("reads as a reply the desk could not read for reason 'unreadable'", () => {
     assert.equal(
-      failoverReasonPhrase("DeepSeek v4.1 Flash 1017", "unreadable"),
-      "DeepSeek v4.1 Flash 1017 sent a reply the desk could not read",
+      failoverReasonPhrase("DeepSeek v4.1 Flash 1214", "unreadable"),
+      "DeepSeek v4.1 Flash 1214 sent a reply the desk could not read",
     );
   });
 });
@@ -330,7 +330,7 @@ describe("failoverReasonPhrase", () => {
  */
 describe("an unreadable reply is a provider failure like any other", () => {
   it("classifies the sentence the retry reports as 'unreadable'", () => {
-    assert.equal(automaticFailoverReason(unreadableReplyError("DeepSeek v4.1 Flash 1017")), "unreadable");
+    assert.equal(automaticFailoverReason(unreadableReplyError("DeepSeek v4.1 Flash 1214")), "unreadable");
     assert.equal(
       automaticFailoverReason("The writing model sent a reply the desk could not read (unreadable JSON)."),
       "unreadable",
@@ -342,7 +342,7 @@ describe("an unreadable reply is a provider failure like any other", () => {
     const plan = await planAutomaticFailover({
       source: "auto",
       current: "deepseek-flash",
-      error: unreadableReplyError("DeepSeek v4.1 Flash 1017"),
+      error: unreadableReplyError("DeepSeek v4.1 Flash 1214"),
       probe: async (choice) => {
         calls.push(choice);
         return choice === "qwen-local"
@@ -381,8 +381,8 @@ describe("failoverNoteSentence", () => {
 
   it("calls a Dark Desk switch a round, not a draft", () => {
     assert.equal(
-      failoverNoteSentence("Codex Sol 6.1 (balanced)", "DeepSeek v4.1 Flash 1017", "timeout", "round"),
-      "This round moved to Codex Sol 6.1 (balanced) because DeepSeek v4.1 Flash 1017 timed out",
+      failoverNoteSentence("Codex Sol 6.1 (balanced)", "DeepSeek v4.1 Flash 1214", "timeout", "round"),
+      "This round moved to Codex Sol 6.1 (balanced) because DeepSeek v4.1 Flash 1214 timed out",
     );
   });
 });
@@ -409,7 +409,7 @@ describe("a model unloaded under the draft is an unavailable provider", () => {
   it("classifies the live wording and its nearby forms as unavailable", () => {
     for (const error of [
       LIVE_UNLOADED,
-      "DeepSeek v4.1 Flash 1017: Provider says: Model unloaded by user or API request. (400)",
+      "DeepSeek v4.1 Flash 1214: Provider says: Model unloaded by user or API request. (400)",
       "Local model: Provider says: No models loaded. (404)",
       "Local model (flint): Provider says: model is not loaded (400)",
     ]) {

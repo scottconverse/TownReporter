@@ -12,7 +12,7 @@ import { modelEffort as validatedModelEffort, type ModelEffort } from "./provide
 type RunSnapshot = { modelChoice: EffectiveStoryModelChoice; modelEffort: ModelEffort | null };
 type ChatResult = Awaited<ReturnType<typeof grokChat>>;
 
-const DEEPSEEK_MODEL = "deepseek-v4.1-flash:1017-cloud";
+const DEEPSEEK_MODEL = "deepseek-v4.1-flash:1214-cloud";
 const fake = fileURLToPath(new URL("../../../scripts/fakes/fake-deepseek-claude-cli.mjs", import.meta.url));
 
 async function endpoint(handler: (req: IncomingMessage, res: ServerResponse, body: string) => void) {

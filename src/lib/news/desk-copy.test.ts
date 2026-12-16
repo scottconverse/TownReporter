@@ -1463,8 +1463,8 @@ describe("Dark Desk timeout words name what timed out", () => {
       "Codex Sol 6.1 did not answer in time. What was already found is still here.",
     );
     assert.equal(
-      editorError("DeepSeek v4.1 Flash 1017 request timed out after 45s"),
-      "DeepSeek v4.1 Flash 1017 did not answer in time. What was already found is still here.",
+      editorError("DeepSeek v4.1 Flash 1214 request timed out after 45s"),
+      "DeepSeek v4.1 Flash 1214 did not answer in time. What was already found is still here.",
     );
   });
 

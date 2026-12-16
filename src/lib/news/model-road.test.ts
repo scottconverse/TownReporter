@@ -15,7 +15,7 @@ import { grokChat, resolveProvider, type GrokChatAdapters } from "./ai.ts";
 import { CLI_QUOTA_RETRY_NOTE, claudeCodeChat, resetClaudeCliCache } from "./ai-claude-code.server.ts";
 import { automaticFailoverReason } from "./automatic-failover.ts";
 
-const DEEPSEEK = "deepseek-v4.1-flash:1017-cloud";
+const DEEPSEEK = "deepseek-v4.1-flash:1214-cloud";
 
 const dirs: string[] = [];
 after(async () => {

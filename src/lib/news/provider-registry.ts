@@ -800,7 +800,7 @@ export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
   {
     id: "deepseek-flash",
     // Scott, Oct 19 2026: the label names the pinned build (the tag's "1017").
-    label: "DeepSeek v4.1 Flash 1017",
+    label: "DeepSeek v4.1 Flash 1214",
     detail: "Ollama · research and drafting",
     // The select's own line. "Ollama · research and drafting" is a clause and
     // the label alone is 24 characters, so the pair would be 57 in a box
@@ -809,7 +809,7 @@ export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
     optionDetail: "Ollama",
     kind: "local",
     // D160 (Scott, Oct 19 2026): pinned to the exact Ollama tag, not the floating ":cloud".
-    model: "deepseek-v4.1-flash:1017-cloud",
+    model: "deepseek-v4.1-flash:1214-cloud",
     // Ollama's OpenAI-compatible face. The bake-off ran this model through
     // Ollama Cloud; the endpoint is the same one `localDiscoveryReachable`
     // probes for.
@@ -1020,7 +1020,7 @@ export function modelEffortsForModel(model: string | undefined | null): readonly
 
 /*
   Scott, Oct 24 2026 (rule 24, G25-EF-1): "The paper's DeepSeek:
-  deepseek-v4.1-flash:1017-cloud, effort NONE, run inside the Claude Code CLI."
+  deepseek-v4.1-flash:1214-cloud, effort NONE, run inside the Claude Code CLI."
   This replaces D168 (Oct 20, "Low EVERYWHERE"), which forced every DeepSeek
   run to low whatever the editor picked. Now DeepSeek v4.1 Flash is no longer
   forced: with no pick it runs at its DEFAULT, "none" (see defaultModelEffort),
@@ -1186,7 +1186,7 @@ export function enabledAutomaticLadder(): readonly ProviderId[] {
  * Is the research writer part of the desk's drafting ladder?
  *
  * The news skill writer (the research writer) is what drafts an ordinary news
- * lead on the ladder's first rung, DeepSeek v4.1 Flash 1017 (D234); the
+ * lead on the ladder's first rung, DeepSeek v4.1 Flash 1214 (D234); the
  * four-pass writer is only that run's fallback. So the research writer is part
  * of the ladder exactly while that rung is on it and has not been switched off.
  *

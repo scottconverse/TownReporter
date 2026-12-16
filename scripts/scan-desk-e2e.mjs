@@ -301,7 +301,7 @@ async function dailySettingsJourney(context, observePage) {
     "Claude Sonnet 5.5",
     "Claude Haiku 5.5",
     "Local model",
-    "DeepSeek v4.1 Flash 1017",
+    "DeepSeek v4.1 Flash 1214",
   ];
   if (JSON.stringify(labels) !== JSON.stringify(expected)) {
     throw new Error(`daily runtime labels differ: ${JSON.stringify(labels)}`);
@@ -638,7 +638,7 @@ async function draftBatchJourney() {
     "Claude Sonnet 5.5",
     "Claude Haiku 5.5",
     "Local model",
-    "DeepSeek v4.1 Flash 1017",
+    "DeepSeek v4.1 Flash 1214",
   ];
   if (JSON.stringify(labels) !== JSON.stringify(expected)) {
     throw new Error(`batch writing-model labels differ: ${JSON.stringify(labels)}`);

@@ -85,7 +85,7 @@ const BASE = {
   videoId: VIDEO,
   title: "Longmont City Council Regular Session",
   meetingDate: "October 20, 2026",
-  model: "deepseek-v4.1-flash:1017-cloud",
+  model: "deepseek-v4.1-flash:1214-cloud",
   today: "Wednesday, Oct. 21, 2026",
   env: { TOWNREPORTER_REPORT_LOCAL_NEWS_DIR: SKILL_DIR, TOWNREPORTER_DATA_ROOT: "" },
 };

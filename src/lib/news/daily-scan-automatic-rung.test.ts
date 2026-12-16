@@ -46,7 +46,7 @@ let validateForcedRuntime: typeof import("./forced-runtime.server.ts").validateF
 const RUNG_ONE_ID = "deepseek-flash";
 /** Rung 3 of `automaticLadder()`, the one after Qwen (off in this file). */
 const RUNG_THREE_ID = "codex-balanced";
-const RUNG_ONE_MODEL = "deepseek-v4.1-flash:1017-cloud";
+const RUNG_ONE_MODEL = "deepseek-v4.1-flash:1214-cloud";
 /** The one model id the stub lists; the readiness probe matches it exactly. */
 const SOURCE_URL = "https://example.test/agenda";
 const SOURCE_TEXT =

@@ -74,7 +74,7 @@ const PORT_FAKE_DEEPSEEK = 3321;
 const DEEPSEEK_BASE = `http://127.0.0.1:${PORT_FAKE_DEEPSEEK}/v1`;
 
 // Verbatim from src/lib/news/provider-registry.ts and automatic-failover.ts.
-const DEEPSEEK_LABEL = "DeepSeek v4.1 Flash 1017";
+const DEEPSEEK_LABEL = "DeepSeek v4.1 Flash 1214";
 const TERRA_LABEL = "Codex Sol 6.1 (balanced)";
 /* The durable note is the trail "<reason> → <destination>" that
    appendStoryFailoverNote builds (automatic-failover.ts:225-239), not the
@@ -305,7 +305,7 @@ async function main() {
       FAKE_DEEPSEEK_DELAY_MS: String(DEEPSEEK_DELAY_MS),
       // D160/D162: the rung names the pinned build, so the fake must serve and report
       // that exact id or rung 1's readiness probe fails before the draft starts.
-      FAKE_DEEPSEEK_MODEL: "deepseek-v4.1-flash:1017-cloud",
+      FAKE_DEEPSEEK_MODEL: "deepseek-v4.1-flash:1214-cloud",
     })}`,
   );
   console.log(`  fake  ${await ensureRungTwoServer()}`);

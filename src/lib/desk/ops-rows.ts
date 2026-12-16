@@ -201,7 +201,7 @@ export type ResearchToolStatus = {
   /**
    * Is the research writer part of the drafting ladder? The news skill writer
    * is the research writer, and it runs ordinary news leads on the ladder's
-   * first rung (DeepSeek v4.1 Flash 1017). When that rung is not the drafting
+   * first rung (DeepSeek v4.1 Flash 1214). When that rung is not the drafting
    * path, a missing CLI costs nothing and the row says so quietly.
    */
   researchWriterInLadder: boolean;

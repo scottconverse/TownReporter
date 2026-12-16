@@ -655,7 +655,7 @@ export function ModelPicker(props: Props) {
       </span>
       {props.meetingWriter ? (
         <span className="model-picker-help">
-          Meeting writer: tested with DeepSeek v4.1 Flash 1017.
+          Meeting writer: runs on DeepSeek v4.1 Flash 1214.
         </span>
       ) : null}
       {props.onEffortChange ? (

@@ -244,7 +244,7 @@ export async function commitStoryDraftForAuthenticatedEditor(
   /*
     MS-WIRE W4: what the editor actually picked, before the saved assignment
     rewrites it. "Automatic" is a pick in its own right -- and for the meeting
-    writer Automatic means DeepSeek v4.1 Flash 1017 (D202), whatever the
+    writer Automatic means DeepSeek v4.1 Flash 1214 (D202), whatever the
     general Story assignment says.
   */
   const requestedChoice = input.modelChoice;
@@ -316,7 +316,7 @@ export async function commitStoryDraftForAuthenticatedEditor(
         this writer, so it warns and, on "Run anyway", runs on that CLI model;
       - Codex, Gemini, Local model and a custom connection cannot drive the
         writer at all, so they warn and, on "Run anyway", the run uses DeepSeek
-        v4.1 Flash 1017 -- the tested model -- and both the job's failover note
+        v4.1 Flash 1214 -- the tested model -- and both the job's failover note
         and the run stats say so.
 
     Automatic and DeepSeek itself are the tested path and warn about nothing.
@@ -338,7 +338,7 @@ export async function commitStoryDraftForAuthenticatedEditor(
         input.context,
         input.override,
         "meeting-writer-model-unproven",
-        "This model has not been tested with the meeting writer yet. DeepSeek v4.1 Flash 1017 has.",
+        "This model has not been tested with the meeting writer yet. DeepSeek v4.1 Flash 1214 has.",
         { kind: "lead", id: input.leadId },
       );
       if (warning) return commitWarning(warning);
@@ -347,7 +347,7 @@ export async function commitStoryDraftForAuthenticatedEditor(
         input.context,
         input.override,
         "meeting-writer-model-unproven",
-        "This model cannot run the meeting writer, which needs a tool-using agent. Run anyway uses DeepSeek v4.1 Flash 1017.",
+        "This model cannot run the meeting writer, which needs a tool-using agent. Run anyway uses DeepSeek v4.1 Flash 1214.",
         { kind: "lead", id: input.leadId },
       );
       if (warning) return commitWarning(warning);
@@ -455,8 +455,8 @@ export async function commitStoryDraftForAuthenticatedEditor(
   */
   if (writerRedirect) {
     const sentence = writerRedirect.automatic
-      ? "Meeting writer: Automatic uses DeepSeek v4.1 Flash 1017 here."
-      : `Meeting writer: ${modelChoiceLabel(writerRedirect.requested)} cannot run it, so this run uses DeepSeek v4.1 Flash 1017.`;
+      ? "Meeting writer: Automatic uses DeepSeek v4.1 Flash 1214 here."
+      : `Meeting writer: ${modelChoiceLabel(writerRedirect.requested)} cannot run it, so this run uses DeepSeek v4.1 Flash 1214.`;
     await setJobStage(job.id, sentence);
     await setJobFailoverNote(job.id, sentence);
   }

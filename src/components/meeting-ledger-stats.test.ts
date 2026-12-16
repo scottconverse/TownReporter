@@ -23,7 +23,7 @@ describe("runStatsLine", () => {
       inputTokens: 0,
       outputTokens: 0,
       writer: "report-local-news",
-      model: "deepseek-v4.1-flash:1017-cloud",
+      model: "deepseek-v4.1-flash:1214-cloud",
     });
     assert.match(line, /took 12 min/);
   });

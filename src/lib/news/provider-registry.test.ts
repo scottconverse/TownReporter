@@ -151,7 +151,7 @@ describe("model-specific thinking effort", () => {
     );
     assert.equal(defaultModelEffort("custom:11111111-1111-4111-8111-111111111111"), null);
     assert.equal(defaultModelEffort("grok-oauth"), null);
-    // G25-EF-1 (rule 24): DeepSeek v4.1 Flash 1017 runs a Max picked by hand,
+    // G25-EF-1 (rule 24): DeepSeek v4.1 Flash 1214 runs a Max picked by hand,
     // and a value it does not offer runs at its default, none.
     assert.equal(modelEffort("local-model", "max", "deepseek-v4.1-flash:cloud"), "max");
     assert.equal(
@@ -299,7 +299,7 @@ describe("the provider registry is the one description of a writing model", () =
 describe("the Automatic ladder is derived, not typed out", () => {
   it("orders Automatic with DeepSeek first and Claude Sonnet last, with no Gemini rung", () => {
     // 0.6.63, Unit Y item 1, on the owner's measured blind research test:
-    // DeepSeek v4.1 Flash 1017 30.9, Qwen3.6-35B 15.8, Terra 15.3. Oct 18, 2026:
+    // DeepSeek v4.1 Flash 1214 30.9, Qwen3.6-35B 15.8, Terra 15.3. Oct 18, 2026:
     // Automatic uses any subscribed model, so Claude Sonnet is the last rung.
     const ladder = automaticLadder();
     assert.deepEqual(ladder, ["deepseek-flash", "qwen-local", "codex-balanced", "claude-sonnet"]);
@@ -688,15 +688,15 @@ describe("the local model is a named pick, everywhere an AI acts", () => {
   });
 });
 
-describe("DeepSeek v4.1 Flash 1017 runs with effort none, and the receipt says so", () => {
+describe("DeepSeek v4.1 Flash 1214 runs with effort none, and the receipt says so", () => {
   it("a local-model run of deepseek-v4.1-flash:cloud with no pick records none", () => {
     assert.equal(recordedModelEffort("local-model", null, "deepseek-v4.1-flash:cloud"), "none");
     assert.equal(recordedModelEffort("local-model", undefined, "deepseek-v4.1-flash:cloud"), "none");
-    assert.equal(recordedModelEffort("deepseek-flash", null, "deepseek-v4.1-flash:1017-cloud"), "none");
+    assert.equal(recordedModelEffort("deepseek-flash", null, "deepseek-v4.1-flash:1214-cloud"), "none");
   });
 
   it("a DeepSeek run the editor set to High by hand records High", () => {
-    assert.equal(recordedModelEffort("deepseek-flash", "high", "deepseek-v4.1-flash:1017-cloud"), "high");
+    assert.equal(recordedModelEffort("deepseek-flash", "high", "deepseek-v4.1-flash:1214-cloud"), "high");
   });
 
   it("the picker and Models read the same label for that model: None — fastest", () => {
