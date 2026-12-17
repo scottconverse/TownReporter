@@ -401,7 +401,6 @@ function QueuePage() {
       killReason?: string;
       killReasonUrl?: string;
       override?: string[];
-      release?: boolean;
       recentRow?: LeadRow;
       recentIndex?: number;
       /*
@@ -444,10 +443,9 @@ function QueuePage() {
     },
     after: async (_result, input) => {
       // A killed or held lead leaves the Queue; it must not stay ticked for Start.
-      if (input.status === "killed" || (input.status === "held" && !input.release))
+      if (input.status === "killed" || input.status === "held")
         setSelectedDeleteLeadIds((ids) => queueDropTicks(ids, [input.id]));
       await qc.invalidateQueries({ queryKey: ["leads"] });
-      if (input.release) setReleasedId(input.id);
     },
     /*
       M7: while a bulk press is fanning out over the selection, each lead's own
@@ -455,16 +453,14 @@ function QueuePage() {
       A row's own Hold/Kill, which is the same mutation, is never muted.
     */
     muted: () => bulkMuted.current,
-    warningAction: (input) => input.release ? "Release" : input.status === "killed" ? "Kill" : input.status === "held" ? "Hold" : "Reopen",
+    warningAction: (input) => input.status === "killed" ? "Kill" : input.status === "held" ? "Hold" : "Reopen",
     pending: "Saving…",
     done: (_result, input) =>
-      input.release
-        ? ""
-        : input.status === "new"
-          ? "Undone: the lead is back on the Queue."
-          : input.status === "held"
-            ? "The lead is on hold, off the Queue until you release it."
-            : "Lead killed.",
+      input.status === "new"
+        ? "Undone: the lead is back on the Queue."
+        : input.status === "held"
+          ? "The lead is on hold, off the Queue until you release it."
+          : "Lead killed.",
     /*
       L4 of the batch-6 pre-merge audit: the Kill sentence names an Undo, and
       this toast now carries it. A killed lead leaves the "Open" tab on the
@@ -478,25 +474,15 @@ function QueuePage() {
             label: "Undo",
             run: async (): Promise<void> => {
               /*
-                A RELEASED lead goes back to `held` -- that is what a Release
-                takes back, and it goes through `setStatus`, the ordinary write,
-                exactly as it always has.
-
-                A HOLD's Undo does NOT (TIA-2, walk step TIA-2). It used to: it
-                re-sent the Hold's own write reversed, `setStatus` with `new`.
-                That is the ordinary status path, and for the ordinary held lead
-                -- one with a written draft -- the server raises its drafted
-                warning and refuses, `leadStatusOptimistic` rolls the row back,
-                and the walker saw the lead stay held with nothing said. The way
-                back from a hold is now the same write as a kill's: `undoKill`,
-                carrying the status the row held when the Hold was pressed, read
-                from the press and not guessed. A Hold on a row that carried a
-                draft comes back `drafted`; one on an open lead comes back `new`.
+                A HOLD's Undo does NOT use the ordinary status write (TIA-2,
+                walk step TIA-2). That path raises its drafted warning for the
+                ordinary held lead -- one with a written draft -- and refuses.
+                The way back from a hold is the same write as a kill's:
+                `undoKill`, carrying the status the row held when the Hold was
+                pressed, read from the press and not guessed. A Hold on a row
+                that carried a draft comes back `drafted`; one on an open lead
+                comes back `new`.
               */
-              if (input.release) {
-                await setStatus.mutateAsync({ id: input.id, status: "held", override: input.override });
-                return;
-              }
               if (input.status === "held") {
                 await undoKill.mutateAsync(holdUndoPress(holdPress(input.id, input.restore), input.override));
                 return;
@@ -522,6 +508,34 @@ function QueuePage() {
     */
     toastId: leadStatusToastName,
     failedLead: "Could not change that lead. ",
+  });
+  /*
+    W467-5: Release is not an ordinary `setLeadStatus` write. A held lead with
+    a written draft was refused by that path -- and a stale optimistic/announce
+    path could still say "Released." while the database stayed held. Release is
+    the way back from a Hold, so it uses `restoreKilledLead`: the server keeps
+    the draft and returns the lead to `drafted` (or `new` with no draft), and
+    the banner is set only after that write succeeds. A draft or published
+    warning is answered by the shared "Release anyway" retry.
+  */
+  const releaseLead = useDeskMutation({
+    mutationFn: async (input: { id: number; override?: string[] }) => {
+      const write = restoreKilledLead({ data: { id: input.id, override: input.override } });
+      leadWrites.current.track(input.id, write);
+      return write;
+    },
+    optimistic: async (input) => statusOptimistic.optimistic({ id: input.id, status: "new" }),
+    rollback: (context: unknown, input?: { id: number }) =>
+      statusOptimistic.rollback(context, input && { id: input.id, status: "new" }),
+    after: async (_result, input) => {
+      await qc.invalidateQueries({ queryKey: ["leads"] });
+      setReleasedId(input.id);
+    },
+    warningAction: "Release",
+    pending: "Releasing…",
+    done: () => "",
+    failedLead: "Could not release that lead. ",
+    what: "release that lead",
   });
   /*
    * Unit AK item 4: "Kill as duplicate" is the same kill with a reason
@@ -1156,7 +1170,7 @@ function QueuePage() {
               holdUndoPress(holdPress(lead.id, holdRestore(lead))),
             );
           } else {
-            setStatus.mutate({ id: lead.id, status: "new", release: true });
+            releaseLead.mutate({ id: lead.id });
           }
         } else if (lastKill.current) {
           // THT-7, THT-9: a kill pressed before `lastPress` existed on screen.
@@ -2160,15 +2174,25 @@ function QueuePage() {
                     passed: this menu's kill row is the drawn "Kill with a
                     reason" below.
                   */
-                  onBack={() => (l.status === "killed"
-                    ? undoKill.mutate(bringBackPress(l.id))
-                    : setStatus.mutate({ id: l.id, status: "new", release: l.status === "held" }))}
+                  onBack={() => (
+                    l.status === "killed"
+                      ? undoKill.mutate(bringBackPress(l.id))
+                      : l.status === "held"
+                        ? releaseLead.mutate({ id: l.id })
+                        : setStatus.mutate({ id: l.id, status: "new" })
+                  )}
                   /*
                     FB6, item 5: the row's own Release / Bring back says what it
                     is doing while it does it, and carries the failure sentence.
                     The state is the screen's because the mutation is.
                   */
-                  backPending={setStatus.isPending && setStatus.variables?.id === l.id}
+                  backPending={
+                    l.status === "held"
+                      ? releaseLead.isPending && releaseLead.variables?.id === l.id
+                      : l.status === "killed"
+                        ? undoKill.isPending && undoKill.variables?.id === l.id
+                        : setStatus.isPending && setStatus.variables?.id === l.id
+                  }
                   /*
                     TIA-2: a Hold carries where it goes back to, the way the
                     Kill beside it does. The toast's own Undo reads it, so

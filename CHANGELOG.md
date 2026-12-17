@@ -6,6 +6,7 @@ Current software version: **0.8.7** (released 2026-12-17). Publication state is 
 
 ### Desk
 
+- **Release on a held lead now actually returns it, and "Released." waits for the write.** Queue and Today Release go through the restore path: a held lead with a saved draft returns to Drafted (after the ordinary draft warning), one with no draft returns to New, and the success message appears only after that write succeeds (W467-5).
 - **Open the file on a Dark Desk signal opens the dialog with that signal's own question and tip.** The signal cards all shared one generic question, so the dialog could not tell one signal's file from another's. Each signal now asks its own question (W467-1).
 
 ## 0.8.7 — 2026-12-17
