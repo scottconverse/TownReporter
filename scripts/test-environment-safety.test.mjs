@@ -85,6 +85,36 @@ test("the late integration preload restores only an explicitly opted-in local ad
   assert.match(child.stdout, /postgres:\/\/user:pw@127\.0\.0\.1:5432\/postgres/);
 });
 
+// The PDF reader parses in a worker thread (src/lib/news/pdf-text.ts). A worker
+// inherits the --import preloads, so before this the guard ran again inside the
+// worker -- after the late preload had restored the admin URL -- and refused,
+// which failed libreoffice.test.ts in the Postgres lane on any machine with
+// LibreOffice installed. The process already passed the guard on its main
+// thread; a worker thread is not a new test process.
+test("a worker thread started after the late integration preload is not refused by the guard", () => {
+  const guard = new URL("./test-environment-guard.mjs", import.meta.url).href;
+  const lateOptIn = new URL("./postgres-integration-opt-in.mjs", import.meta.url).href;
+  const script = [
+    'const { Worker } = await import("node:worker_threads");',
+    'const w = new Worker("import(\\"node:worker_threads\\").then((m) => m.parentPort.postMessage(\\"worker ok\\"))", { eval: true });',
+    'w.on("message", (m) => console.log(m));',
+    'w.on("error", (e) => { console.error("worker error: " + e.message); process.exitCode = 1; });',
+  ].join("\n");
+  const child = spawnSync(process.execPath, ["--import", guard, "--import", lateOptIn, "--input-type=module", "--eval", script], {
+    env: {
+      ...safeTestEnvironment({
+        TOWNREPORTER_TEST_ENV_VERIFIED: "1",
+        TOWNREPORTER_RUN_POSTGRES_INTEGRATION: "1",
+        TEST_POSTGRES_ADMIN_URL: "postgres://user:pw@127.0.0.1:5432/postgres",
+      }),
+    },
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  assert.equal(child.status, 0, `${child.stdout}\n${child.stderr}`);
+  assert.match(child.stdout, /worker ok/);
+});
+
 test("the late integration preload rejects non-opted or shared remote targets", () => {
   const preload = new URL("./postgres-integration-opt-in.mjs", import.meta.url).href;
   const child = spawnSync(process.execPath, ["--import", preload, "--eval", ""], {
