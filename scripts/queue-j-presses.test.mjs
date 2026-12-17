@@ -937,6 +937,7 @@ const rowUrl = await (async () => {
     export const killedAsDuplicateNote = () => "";
     export const killRecordLine = () => "";
     export const printedDuplicateLine = () => null;
+    export const leadHeadlineForDisplay = (h) => h;
     export const leadSourceEvidenceLabel = () => "";
     export const STALE_DUPLICATE_LABEL = "";
     export const STALE_DUPLICATE_NOTICE = "";

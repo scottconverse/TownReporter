@@ -16,6 +16,7 @@ const picker = stubUrl(`const React=globalThis.effortReact; export const ModelPi
 const { FollowUpDialog } = await import(await moduleUrl("src/components/follow-up-dialog.tsx", {
   "@/components/dialog": dialog, "@/components/model-picker": picker,
   "@/lib/news/follow-up-copy": new URL("../src/lib/news/follow-up-copy.ts", import.meta.url).href,
+  "@/lib/news/desk-copy": stubUrl("export const leadHeadlineForDisplay = (h) => h;"),
   "@/lib/news/follow-up-dialog-validation": new URL("../src/lib/news/follow-up-dialog-validation.ts", import.meta.url).href,
 }));
 test("saves the follow-up effort chosen in its dialog and runs the judge with it", async () => {
