@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { OUT_OF_STATE_WARNING, looksOutOfState, namesAnotherState } from "./out-of-state.ts";
+import {
+  OUT_OF_STATE_WARNING,
+  looksOutOfState,
+  namesAnotherState,
+  namesOwnState,
+} from "./out-of-state.ts";
 
 /*
   F01 (live walk 2026-11-19): a Plymouth Superior Court story about Duxbury,
@@ -59,4 +64,24 @@ test("F01: an AP abbreviation after a town is another state; a bare word is not"
 
 test("F01: the one sentence the desk shows, unchanged", () => {
   assert.equal(OUT_OF_STATE_WARNING, "This story may be about another state, not Colorado");
+});
+
+test("state ground helper: full name, AP abbreviation, and dateline postal code", () => {
+  assert.equal(namesOwnState("Colorado regulators finish Xcel talks", "Colorado"), true);
+  assert.equal(namesOwnState("Louisville, Colo. council votes", "Colorado"), true);
+  assert.equal(namesOwnState("Denver, CO officials said", "Colorado"), true);
+  assert.equal(namesOwnState("Denver, CO. officials said", "Colorado"), true);
+});
+
+test("state ground helper: lowercase, non-dateline, and partial words do not match", () => {
+  assert.equal(namesOwnState("Denver, co officials said", "Colorado"), false);
+  assert.equal(namesOwnState("The co-op met in Denver", "Colorado"), false);
+  assert.equal(namesOwnState("Denver, CO2 levels rose", "Colorado"), false);
+  assert.equal(namesOwnState("colorado rules apply", "Colorado"), false);
+  assert.equal(namesOwnState("A Coloradoan newspaper", "Colorado"), false);
+});
+
+test("state ground helper: the paper's configured state, not the shipped one", () => {
+  assert.equal(namesOwnState("Colorado regulators finish Xcel talks", "Ohio"), false);
+  assert.equal(namesOwnState("Columbus, Ohio officials said", "Ohio"), true);
 });

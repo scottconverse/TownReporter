@@ -18,6 +18,7 @@
     "build": "node scripts/with-app-env.mjs vite build && node scripts/patch-ssr-exports.mjs && node scripts/copy-runtime-assets.mjs && npm run db:migrate && node scripts/package-civic-scanner.mjs && node scripts/package-report-local-news.mjs",
     "start": "node scripts/with-app-env.mjs node .output/server/index.mjs",
     "db:migrate": "node scripts/with-app-env.mjs node scripts/migrate.mjs",
+    "db:backfill-colorado-area": "node scripts/with-app-env.mjs node --experimental-strip-types scripts/backfill-colorado-area.ts",
     "build:dev": "node scripts/with-app-env.mjs vite build --mode development",
     "preview": "node scripts/with-app-env.mjs vite preview",
     "playwright:install": "playwright install chromium",

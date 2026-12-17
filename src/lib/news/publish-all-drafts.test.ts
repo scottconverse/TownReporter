@@ -42,6 +42,7 @@ async function reset() {
   await sql.query("delete from articles where newsroom_id=$1", [NEWSROOM]);
   await sql.query("delete from drafts where newsroom_id=$1", [NEWSROOM]);
   await sql.query("delete from leads where newsroom_id=$1", [NEWSROOM]);
+  await sql.query("delete from paper_settings where newsroom_id=$1", [NEWSROOM]);
 }
 
 /**
@@ -173,4 +174,27 @@ it("accepting warnings never prints past a hard refusal", async () => {
   );
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.hard, "body");
+});
+
+it("bulk publish files a statewide Colorado draft under colorado", async () => {
+  await reset();
+  const sql = await getSql();
+  await sql.query(
+    "insert into paper_settings(newsroom_id, onboarded, city, state) values($1, true, 'Longmont', 'Colorado')",
+    [NEWSROOM],
+  );
+  const lead = await addStory(
+    "Colorado lawmakers advance budget proposal",
+    "Lawmakers advanced the proposal on Tuesday.",
+  );
+
+  const [result] = await performPublishAllDrafts({ userId: USER, newsroomId: NEWSROOM }, [
+    { leadId: lead, topic: "council" },
+  ]);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const [article] = await sql.query<{ area: string | null }>(
+    "select area from articles where lead_id=$1",
+    [lead],
+  );
+  assert.equal(article?.area, "colorado");
 });
