@@ -14,7 +14,12 @@
  */
 
 import { isLongmont, LONGMONT_PLACE, type NewsroomPlace } from "./news/dark-place.ts";
-import { looksOutOfState, nearbyTownKeepsItLocal } from "./news/out-of-state.ts";
+import {
+  looksOutOfState,
+  namesAnotherState,
+  namesOwnState,
+  nearbyTownKeepsItLocal,
+} from "./news/out-of-state.ts";
 
 /** The stored value on `articles.area`. Stable keys; the labels are display. */
 export const STORY_AREAS = ["longmont", "nearby", "county", "colorado"] as const;
@@ -158,6 +163,52 @@ export const NEARBY_TOWNS: readonly string[] = [
   "Superior",
 ];
 
+/**
+ * The statewide institutions that stand for Colorado without spelling the
+ * state's name. Conservative on purpose: only these named bodies count, and
+ * only on a paper whose configured state is Colorado. A story naming none of
+ * them still falls back to the editor's Geography select rather than guessing.
+ */
+const COLORADO_INSTITUTIONS: readonly RegExp[] = [
+  /\bCDOT\b/,
+  /\bPUC\b/,
+  /\bPublic Utilities Commission\b/,
+  /\bRTD\b/,
+  /\bXcel\b/,
+  /\bColorado General Assembly\b/,
+  /\bstate legislature\b/i,
+  /\bSecretary of State\b/,
+  /\bDepartment of Local Affairs\b/,
+];
+
+function isColoradoState(state: string | null | undefined): boolean {
+  const value = (state ?? "").trim().toLowerCase().replace(/\.$/, "");
+  return value === "colorado" || value === "co" || value === "colo";
+}
+
+/*
+  A Nearby town written with this paper's state is still a Nearby story
+  ("Louisville, Colo. council votes"), so the state token in that dateline
+  qualifier is not the story's ground. Remove those qualifiers before asking
+  the state rule; "Colorado Supreme Court to review Boulder camping bans" keeps
+  its state mention and stands on Colorado.
+*/
+function withoutNearbyStateDatelines(text: string): string {
+  const towns = NEARBY_TOWNS.join("|");
+  return text.replace(
+    new RegExp(`\\b(?:${towns}),\\s*(?:Colorado|Colo\\.|CO)(?=\\s|,|;|:|\\.|\\)|\\]|$)`, "g"),
+    "",
+  );
+}
+
+function namesStateGround(text: string, place: NewsroomPlace): boolean {
+  const ownState = (place.state ?? "").trim();
+  if (!ownState) return false;
+  const stateText = isLongmont(place) ? withoutNearbyStateDatelines(text) : text;
+  if (namesOwnState(stateText, ownState)) return true;
+  return isColoradoState(ownState) && COLORADO_INSTITUTIONS.some((pattern) => pattern.test(text));
+}
+
 function namesPlace(text: string, place: string): boolean {
   const name = place.trim();
   if (!name) return false;
@@ -188,7 +239,12 @@ function namesCounty(text: string, place: NewsroomPlace): boolean {
   return isLongmont(place) && namesPlace(text, "Boulder County");
 }
 
-function groundNamedIn(text: string, place: NewsroomPlace, outOfState: boolean): StoryArea | null {
+function groundNamedIn(
+  text: string,
+  place: NewsroomPlace,
+  outOfState: boolean,
+  stateAllowed: boolean,
+): StoryArea | null {
   // Naming the paper's own town is home whatever else the text says.
   if (namesPlace(text, place.city)) return HOME_AREA;
   /*
@@ -198,6 +254,7 @@ function groundNamedIn(text: string, place: NewsroomPlace, outOfState: boolean):
   */
   if (outOfState) return null;
   if (namesCounty(text, place)) return "county";
+  if (stateAllowed && namesStateGround(text, place)) return "colorado";
   if (
     isLongmont(place) &&
     NEARBY_TOWNS.some((town) => nearbyTownNamed(text, town, place.state))
@@ -212,10 +269,17 @@ function groundNamedIn(text: string, place: NewsroomPlace, outOfState: boolean):
  *
  * The headline is read first, then the body. A story naming the paper's own
  * city is home (for any paper); one naming the paper's county is county; one
- * naming a Nearby town is nearby, and only the shipped Longmont paper has Nearby
- * towns. A story that names none of them returns null, which the page and the
- * publish step both read as the home town -- the same stored value as before --
- * so a story is never filed under a town its words do not name.
+ * naming the paper's own state -- or, on the Colorado paper, a named statewide
+ * institution such as CDOT or the PUC -- is the state ground; and one naming a
+ * Nearby town is nearby (only the shipped Longmont paper has Nearby towns). A
+ * story that names none of them returns null, which the page and the publish
+ * step both read as the home town -- the same stored value as before -- so a
+ * story is never filed under a town its words do not name.
+ *
+ * A story that names another state in dateline form ("Louisville, Ky.") does
+ * not get the state ground from an incidental mention of this paper's state:
+ * "Colorado man held in Louisville, Ky." stays null rather than becoming
+ * Colorado (F01).
  *
  * `paper.county` is the configured county name when the caller has it (Paper
  * setup), and is omitted or null when it does not.
@@ -233,8 +297,11 @@ export function defaultStoryArea(
   };
   const nearbyTowns = isLongmont(place) ? NEARBY_TOWNS : [];
   const outOfState = looksOutOfState(story, place, nearbyTowns);
+  const ownState = (place.state ?? "").trim();
+  const stateAllowed =
+    ownState.length > 0 && !namesAnotherState(`${story.headline}\n${story.body}`, ownState);
   return (
-    groundNamedIn(story.headline, place, outOfState) ??
-    groundNamedIn(story.body, place, outOfState)
+    groundNamedIn(story.headline, place, outOfState, stateAllowed) ??
+    groundNamedIn(story.body, place, outOfState, stateAllowed)
   );
 }

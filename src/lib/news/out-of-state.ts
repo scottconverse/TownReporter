@@ -86,6 +86,60 @@ const STATES: readonly { name: string; abbrs: readonly string[] }[] = [
   { name: "Wyoming", abbrs: ["Wyo."] },
 ];
 
+/** USPS two-letter codes, keyed by the state's full name in STATES. */
+const POSTAL_CODES: Readonly<Record<string, string>> = {
+  Alabama: "AL",
+  Alaska: "AK",
+  Arizona: "AZ",
+  Arkansas: "AR",
+  California: "CA",
+  Colorado: "CO",
+  Connecticut: "CT",
+  Delaware: "DE",
+  Florida: "FL",
+  Georgia: "GA",
+  Hawaii: "HI",
+  Idaho: "ID",
+  Illinois: "IL",
+  Indiana: "IN",
+  Iowa: "IA",
+  Kansas: "KS",
+  Kentucky: "KY",
+  Louisiana: "LA",
+  Maine: "ME",
+  Maryland: "MD",
+  Massachusetts: "MA",
+  Michigan: "MI",
+  Minnesota: "MN",
+  Mississippi: "MS",
+  Missouri: "MO",
+  Montana: "MT",
+  Nebraska: "NE",
+  Nevada: "NV",
+  "New Hampshire": "NH",
+  "New Jersey": "NJ",
+  "New Mexico": "NM",
+  "New York": "NY",
+  "North Carolina": "NC",
+  "North Dakota": "ND",
+  Ohio: "OH",
+  Oklahoma: "OK",
+  Oregon: "OR",
+  Pennsylvania: "PA",
+  "Rhode Island": "RI",
+  "South Carolina": "SC",
+  "South Dakota": "SD",
+  Tennessee: "TN",
+  Texas: "TX",
+  Utah: "UT",
+  Vermont: "VT",
+  Virginia: "VA",
+  Washington: "WA",
+  "West Virginia": "WV",
+  Wisconsin: "WI",
+  Wyoming: "WY",
+};
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -194,6 +248,30 @@ function namesThisState(text: string, stateName: string): boolean {
   if (!state) return false;
   if (namesWholeWord(text, state.name)) return true;
   return namesStateAfterComma(text, state);
+}
+
+/** True when `abbr` appears as a whole word (AP abbreviations end in "."). */
+function namesAbbreviation(text: string, abbr: string): boolean {
+  const token = abbr.trim();
+  if (!token) return false;
+  return new RegExp(`\\b${escapeRegExp(token)}(?=\\s|,|;|:|\\.|\\)|\\]|$)`).test(text);
+}
+
+/**
+ * True when the text names the paper's own state: its full name, its AP
+ * abbreviation ("Colo."), or its USPS code only in dateline shape (", CO").
+ * Case-sensitive, so a lowercase "co" or "colorado" is not a state.
+ */
+export function namesOwnState(text: string, ownState: string = DEFAULT_STATE): boolean {
+  const state = stateFor(ownState) ?? stateFor(DEFAULT_STATE);
+  if (!state) return false;
+  if (namesWholeWord(text, state.name)) return true;
+  if (state.abbrs.some((abbr) => namesAbbreviation(text, abbr))) return true;
+  const postal = POSTAL_CODES[state.name];
+  if (!postal) return false;
+  return new RegExp(
+    `,\\s*${escapeRegExp(postal)}(?=\\s|,|;|:|\\.|\\)|\\]|$)`,
+  ).test(text);
 }
 
 /**

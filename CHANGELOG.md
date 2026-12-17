@@ -1,14 +1,41 @@
 # Changelog
 
-Current software version: **0.8.6** (released 2026-12-05). Publication state is recorded by GitHub: [release v0.8.6](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.6).
+Current software version: **0.8.7** (released 2026-12-17). Publication state is recorded by GitHub: [release v0.8.7](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.7).
 
 ## Unreleased
 
+## 0.8.7 — 2026-12-17
+
+This release covers the changes on main after 0.8.6, including PRs #471, #472 and #473. The release guide is [docs/releases/0.8.7.md](docs/releases/0.8.7.md). The number after a change is the pull request that made it. There is no migration.
+
+### Front page and geography
+
+- **Statewide Colorado stories file under Colorado.** The publish-time classifier now recognizes the paper's own state by full name, AP abbreviation (`Colo.`) or dateline postal code (`..., CO`), plus a conservative list of Colorado statewide institutions: CDOT, the PUC and Public Utilities Commission, RTD, Xcel, the Colorado General Assembly, the state legislature, the Secretary of State and the Department of Local Affairs. The state check sits after the city and county and ahead of Nearby, so "Colorado Supreme Court to review Boulder camping bans" stands on Colorado while "Boulder raises San Lazaro loan offer" stays Nearby. A story naming another state in dateline form does not gain the state ground from an incidental Colorado mention, and a Nearby town followed by the paper's own state ("Louisville, Colo.") stays Nearby. Single-story publish, bulk publish and the publish screen share the rule. The idempotent backfill tagged 41 existing stories as Colorado and set two Longmont stories (42 and 644) to Longmont; routine roundups are skipped.
+- **The weekend roundup link hides outside its Friday–Sunday window.** The home band no longer shows a month-old weekend edition as current; the check uses the newsroom's configured local date, not the server's UTC date. The story stays public at its URL (#471).
+
 ### Desk
 
-- **Seven desk faults from the Dec 10 Test walk are fixed.** `/desk/memory` shows the Memory & corrections page again instead of redirecting to Published. A meeting lead no model scored says "Not scored" for the total and every part instead of drawing fallback 2s as a score, and its headline skips Public Hearing and Consent Agenda headers to name a substantive item. Old scans that failed because the Claude Code CLI was missing keep their history and carry a plain note that the cause was fixed in PR 464. A scan summary cut for length stops at a word boundary with an ellipsis instead of fusing a chopped word onto the next sentence. A source card's Kind/Tier legend wraps in full instead of clipping at "evidence le…". The Registry's published list and freshness tile count the same 202 entries, and the Queue's Open count is the Open set as documented (New plus Drafted).
+- **Seven desk faults from the Dec 10 Test walk are fixed.** `/desk/memory` shows the Memory & corrections page again instead of redirecting to Published. A meeting lead no model scored says "Not scored" for the total and every part instead of drawing fallback 2s as a score, and its headline skips Public Hearing and Consent Agenda headers to name a substantive item. Old scans that failed because the Claude Code CLI was missing keep their history and carry a plain note that the cause was fixed in PR 464. A scan summary cut for length stops at a word boundary with an ellipsis instead of fusing a chopped word onto the next sentence; stored summaries cut before the fix show the ellipsis on display without rewriting the row. A source card's Kind/Tier legend wraps in full instead of clipping at "evidence le…". The Registry's published list and freshness tile count the same 202 published entries, and the Queue's Open count is the Open set as documented (New plus Drafted).
 - **Pages answer at once after a restart, even with a scan still running.** The Dec 10 2026 restart opened the port at 07:38:21, but every page timed out until ~07:39:40 while seven resumed desk jobs — the daily scan plus six drafts — restarted from source 1 of 356. Two changes: PDF text extraction now runs in a worker thread (`src/lib/news/pdf-text.ts`, one shared helper for the ingest, meeting-agenda and LibreOffice readers) instead of blocking the Node event loop for the length of the parse, and durable jobs are reattached only after the schema warm-up plus a 20-second grace period, so the first page requests are served before resumed work starts. A worker that cannot start falls back to the old in-thread parse and logs once. What is reattached and the stale-reclaim rules are unchanged.
 - **The morning scan survives a Claude Code update and walks the whole model list.** Claude Code's own updater replaced the npm program with a native install on Dec 7, 2026, and the running paper kept handing the deleted path to every scan call: Dec 8 and Dec 9 filed 0 leads while Codex was signed in the whole time. A memoized program path is now re-checked before use, and a spawn that finds the program gone forgets it and looks again. A DeepSeek call whose program is missing finishes on the Ollama HTTP road instead of failing, while a working Claude program still runs DeepSeek inside it. A scan now walks down its list — DeepSeek, Local model, Codex Sol 6.1 (balanced), Claude Sonnet for Automatic; the editor's saved fallbacks then Codex Sol and Claude Sonnet for a hand pick — until a model answers, and records each switch. The preflight and the call now take the same road: a program found at preflight is the one called, and a missing program sends the call down the HTTP road the preflight checked. "Claude Code CLI not found" is reported as unavailable, not as a lapsed sign-in.
+- **Scans read new suggested pages on watched sites and preview upcoming agendas.** A suggestion on a held website is opened once in the owning source's next pass (recent never-read suggestions, capped at six per site, with the source's own politeness and refusal handling, named in its coverage note), and older unread same-site suggestions drain in bounded batches. A full upcoming council agenda is condensed to its substantive items so a first-reading ordinance can become an `Agenda preview:` lead; when the transcript story for the meeting is filed, the untouched preview of the same item is held and linked as a possible duplicate (#473).
+- **The optional midday daily scan works.** A midday scan can run at the configured second slot, and abandoned unfinished runs older than 12 hours no longer block it; queued or running jobs are still caught by the job check.
+- **Small desk display repairs.** Routine notice status lines wrap the actor email at narrow widths, and the legacy scan-not-found rows and mid-word summary markers above keep their history honest.
+
+### Models
+
+- **DeepSeek moves from 1017 to 1214.** The paper's DeepSeek rung, first-run cloud picks and meeting writer now name `deepseek-v4.1-flash:1214-cloud`; stored runs that recorded 1017 still resolve.
+- **Optional operator-configured backup model behind DeepSeek 1214.** With `TOWNREPORTER_QWEN_BASE_URL` and `TOWNREPORTER_QWEN_MODEL` both set, the local rung is that server and model: ready when the server lists the model, not replaced by a desk's saved local pick, thinking off for Qwen, and first stop after DeepSeek on the Automatic, hand-pick and Opinion ladders and for single-call jobs. Unset, behaviour is unchanged. Dark verification hops to the backup only with a correct receipt; docs name the measured comparison.
+
+### Operations and CI
+
+- **Watchdog calls are bounded and its task limit is 30 minutes.** Every psql/pg_dump call the watchdog reaches sets `PGCONNECT_TIMEOUT=10`, and the two psql probes set `statement_timeout=45000` and `lock_timeout=10000`, so one call cannot block for about a minute. The Watchdog scheduled task gets its own 30-minute `ExecutionTimeLimit` instead of the shared two hours, so one wedged run cannot silence it for two hours.
+- **The watchdog waits for the port to free before restarting the app** (DK-5), and **security headers never throw on an immutable response** (LV-1).
+- **CI runs on every pull request.** Trigger-level paths filters no longer stop a docs-only pull request from reporting required checks; the workflows classify the diff inside the run and skip heavy jobs for docs-only changes (#472).
+
+### Documentation
+
+- Release docs, changelog and version surfaces name 0.8.7. The 0.8.6 release audit and post-deploy notes remain in the history.
 
 ## 0.8.6 — 2026-12-05
 

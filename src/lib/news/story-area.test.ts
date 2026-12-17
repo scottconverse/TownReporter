@@ -40,6 +40,7 @@ async function applyMigrations() {
 const ROWS = [
   { slug: "area-nearby", area: "nearby", status: "published" },
   { slug: "area-county", area: "county", status: "published" },
+  { slug: "area-colorado", area: "colorado", status: "published" },
   { slug: "area-none", area: null, status: "published" },
   { slug: "area-hidden", area: "nearby", status: "draft" },
 ];
@@ -90,14 +91,14 @@ describe("the area tag on a printed story", () => {
     assert.deepEqual(page.stories.map((s) => s.slug), ["area-county"]);
   });
 
-  it("Colorado has nothing printed yet, and says so with an empty list", async () => {
+  it("the Colorado pill shows only the story filed on the state ground", async () => {
     const page = await listReaderArticles({ area: "colorado" });
-    assert.deepEqual(page.stories.map((s) => s.slug), []);
+    assert.deepEqual(page.stories.map((s) => s.slug), ["area-colorado"]);
   });
 
   it("no pill changes what the unfiltered paper shows", async () => {
     const page = await listReaderArticles({});
-    assert.equal(page.stories.length, 3);
+    assert.equal(page.stories.length, 4);
   });
 
   it("reads an unknown or absent value as the home town, and refuses to store one", () => {
@@ -322,5 +323,109 @@ describe("TOB-2 follow-up: a paper configured for another town keeps its own geo
   it("a Riverbend story naming its own town stands on the home town", () => {
     const story = { headline: "Riverbend council approves budget", body: "The vote was 5-2." };
     assert.equal(defaultStoryArea(story, RIVERBEND), "longmont");
+  });
+});
+
+/*
+  The state ground: a story that names the paper's own state, or a named
+  statewide institution, stands on Colorado. The state check sits after county
+  and before Nearby, so "Colorado Supreme Court ... Boulder" is Colorado while
+  "Boulder raises ..." stays Nearby and "Louisville, Colo." stays Nearby.
+*/
+describe("the state ground (Colorado)", () => {
+  const PLACE = { city: "Longmont", state: "Colorado", county: "Boulder" };
+
+  it("a story naming only Colorado in the headline stands on Colorado", () => {
+    const story = {
+      headline: "Colorado lawmakers advance budget proposal",
+      body: "The vote was 5-2.",
+    };
+    assert.equal(defaultStoryArea(story, PLACE), "colorado");
+  });
+
+  it("a story naming a statewide institution stands on Colorado", () => {
+    for (const headline of [
+      "CDOT report finds more motorcycle sideswipe crashes",
+      "PUC extends Pueblo coal plant through 2027",
+      "RTD CEO will leave in May 2027",
+      "Xcel large-load tariff talks finish",
+      "State legislature adjourns after budget vote",
+    ]) {
+      assert.equal(
+        defaultStoryArea({ headline, body: "The agency announced the change." }, PLACE),
+        "colorado",
+        headline,
+      );
+    }
+  });
+
+  it("the state ground comes ahead of Nearby when the state is the story's own ground", () => {
+    const story = {
+      headline: "Colorado Supreme Court to review Boulder camping and tent bans",
+      body: "The case was argued Tuesday.",
+    };
+    assert.equal(defaultStoryArea(story, PLACE), "colorado");
+  });
+
+  it("a Nearby story that does not name the state stays Nearby", () => {
+    const story = {
+      headline: "Boulder raises San Lazaro loan offer to $5.3 million",
+      body: "The council voted Monday.",
+    };
+    assert.equal(defaultStoryArea(story, PLACE), "nearby");
+  });
+
+  it("a home-town story that also mentions Colorado stays the home town", () => {
+    const story = {
+      headline: "Longmont council approves Colorado-backed housing grant",
+      body: "The vote was 5-2.",
+    };
+    assert.equal(defaultStoryArea(story, PLACE), "longmont");
+  });
+
+  it("a county story that also mentions Colorado stays the county", () => {
+    const story = {
+      headline: "Boulder County commissioners adopt Colorado-funded rules",
+      body: "The rules apply countywide.",
+    };
+    assert.equal(defaultStoryArea(story, PLACE), "county");
+  });
+
+  it("an out-of-state story quoting Colorado keeps no state ground", () => {
+    const story = {
+      headline: "Judge sets retrial in Duxbury, Mass.",
+      body: "The ruling compared the case with Colorado law.",
+    };
+    assert.notEqual(defaultStoryArea(story, PLACE), "colorado");
+    assert.equal(defaultStoryArea(story, PLACE), null);
+  });
+
+  it("a Riverbend, Ohio paper does not gain the Colorado ground from Longmont's configuration", () => {
+    const RIVERBEND = { city: "Riverbend", state: "Ohio" };
+    const story = {
+      headline: "Colorado officials announce new rules",
+      body: "The rules take effect in January.",
+    };
+    assert.equal(defaultStoryArea(story, RIVERBEND), null);
+    assert.equal(
+      defaultStoryArea({ headline: "CDOT report finds more crashes", body: "The report is out." }, RIVERBEND),
+      null,
+    );
+  });
+
+  it("the body decides when the headline names no ground", () => {
+    const story = {
+      headline: "Weld County approves 2027 budget",
+      body: "The county said Colorado rules require a balanced budget.",
+    };
+    assert.equal(defaultStoryArea(story, PLACE), "colorado");
+  });
+
+  it("a dateline postal code in the headline counts as the state", () => {
+    const story = {
+      headline: "Denver, CO officials announce new rules",
+      body: "The rules take effect in January.",
+    };
+    assert.equal(defaultStoryArea(story, PLACE), "colorado");
   });
 });
