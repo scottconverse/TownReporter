@@ -394,7 +394,7 @@ function DeskHome() {
     headline: lead.headline,
   });
   const setStatus = useDeskMutation({
-    mutationFn: (input: { id: number; status: "held" | "killed" | "new"; release?: boolean; override?: string[]; restore?: RestoreStatus; killReason?: string; killReasonUrl?: string; headline?: string; recentRow?: LeadRow; recentIndex?: number }) =>
+    mutationFn: (input: { id: number; status: "held" | "killed" | "new"; override?: string[]; restore?: RestoreStatus; killReason?: string; killReasonUrl?: string; headline?: string; recentRow?: LeadRow; recentIndex?: number }) =>
       setLeadStatus({ data: { id: input.id, status: input.status, override: input.override, killReason: input.killReason, killReasonUrl: input.killReasonUrl } }),
     /*
       FB6, item 2 (README:484). The row moves in the same paint as the press and
@@ -417,20 +417,18 @@ function DeskHome() {
       statusOptimistic.rollback(context, input);
     },
     after: () => qc.invalidateQueries({ queryKey: ["leads"] }),
-    warningAction: (input) => input.release ? "Release" : input.status === "killed" ? "Kill" : input.status === "held" ? "Hold" : "Reopen",
+    warningAction: (input) => input.status === "killed" ? "Kill" : input.status === "held" ? "Hold" : "Reopen",
     pending: "Saving…",
     /*
       DHD2-5: a Today Kill names the lead it killed. The toast never says a draft
       was saved -- a kill does not save one.
     */
     done: (_result, input) =>
-      input.release
-        ? "Released."
-        : input.status === "new"
-          ? "Undone: the lead is back on the Queue."
-          : input.status === "held"
-            ? "The lead is on hold, off the Queue until you release it."
-            : "Lead killed.",
+      input.status === "new"
+        ? "Undone: the lead is back on the Queue."
+        : input.status === "held"
+          ? "The lead is on hold, off the Queue until you release it."
+          : "Lead killed.",
     /*
       L4 of the batch-6 pre-merge audit. The Kill sentence above names an Undo,
       and a killed row is exactly the one that may not be on screen to offer it
@@ -439,17 +437,38 @@ function DeskHome() {
       now has to go and find.
     */
     undo: (_result, input) =>
-      input.status === "new" && !input.release
+      input.status === "new"
         ? null
         : {
             label: "Undo",
             run: async (): Promise<void> => {
               if (input.status === "killed") await undoKill.mutateAsync(killUndoPress(input.id, input.restore));
-              else await setStatus.mutateAsync({ id: input.id, status: input.release ? "held" : "new", override: input.override });
+              else await setStatus.mutateAsync({ id: input.id, status: "new", override: input.override });
             },
           },
     duration: (_result, input) => input.status === "killed" ? KILL_TOAST_MS : undefined,
     failedLead: "Could not change that lead. ",
+  });
+  /*
+    W467-5: a held lead's Release is the way back from a Hold, not an ordinary
+    status write. A lead with a written draft was refused there, and the toast
+    could announce "Released." without a write. This goes through
+    `restoreKilledLead`, so a draft returns the lead to `drafted`, a lead with
+    no draft returns to `new`, and "Released." is raised only after the write
+    (or the editor's "Release anyway" retry) succeeds.
+  */
+  const releaseLead = useDeskMutation({
+    mutationFn: (input: { id: number; override?: string[] }) =>
+      restoreKilledLead({ data: { id: input.id, override: input.override } }),
+    optimistic: async (input) => statusOptimistic.optimistic({ id: input.id, status: "new" }),
+    rollback: (context: unknown, input?: { id: number }) =>
+      statusOptimistic.rollback(context, input && { id: input.id, status: "new" }),
+    after: () => qc.invalidateQueries({ queryKey: ["leads"] }),
+    warningAction: "Release",
+    pending: "Releasing…",
+    done: () => "Released.",
+    failedLead: "Could not release that lead. ",
+    what: "release that lead",
   });
   /*
     FB6, item 1: `Accept` and `Drop` on a suggested source were DEAD and a
@@ -1165,7 +1184,10 @@ function DeskHome() {
         break;
       }
       case "undo":
-        if (lead) setStatus.mutate({ id: lead.id, status: "new", release: lead.status === "held" });
+        if (lead) {
+          if (lead.status === "held") releaseLead.mutate({ id: lead.id });
+          else setStatus.mutate({ id: lead.id, status: "new" });
+        }
         break;
       case "open":
         if (lead) void navigate({ to: "/desk/story/$leadId", params: { leadId: String(lead.id) } });
@@ -2223,10 +2245,14 @@ function DeskHome() {
                       const rowUndoPending =
                         undoKill.isPending && undoKill.variables?.id === l.id;
                       const killedRecently = recentlyKilled.recent.has(l.id);
+                      const releasingThis =
+                        releaseLead.isPending && releaseLead.variables?.id === l.id;
                       const undoingThis =
-                        setStatus.isPending &&
-                        setStatus.variables?.id === l.id &&
-                        setStatus.variables?.status === "new";
+                        rowUndoPending ||
+                        releasingThis ||
+                        (setStatus.isPending &&
+                          setStatus.variables?.id === l.id &&
+                          setStatus.variables?.status === "new");
                       return (
                         /*
                         The drawn compact row: `52px | 1fr | auto` -- score
@@ -2328,7 +2354,11 @@ function DeskHome() {
                                   */
                                   pending={undoingThis}
                                   pendingLabel={held ? "Releasing…" : "Putting it back…"}
-                                  onClick={() => setStatus.mutate({ id: l.id, status: "new", release: held })}
+                                  onClick={() => (
+                                    held
+                                      ? releaseLead.mutate({ id: l.id })
+                                      : setStatus.mutate({ id: l.id, status: "new" })
+                                  )}
                                 >
                                   {held ? "Release" : "Undo"} <kbd>U</kbd>
                                 </InkButton>

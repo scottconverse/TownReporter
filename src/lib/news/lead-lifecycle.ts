@@ -347,11 +347,11 @@ export async function restoreKilledLeadForEditor(
 
   /*
     A kill remembers where it came from (`kill_prior_status`, DHC06) and is put
-    back there. A hold has nothing to remember and does not need to: the two
-    statuses a Hold can hide are both still visible on the lead -- `drafted` is
-    the status it kept, and `new` is what an open lead answers to -- so the write
-    the press carried (`data.status`) is the answer, and a caller that names
-    nothing gets `new`, where the toast's Undo has always sent it.
+    back there. A hold has nothing stored to remember and does not need one: the
+    two statuses a Hold can hide are both still visible on the lead. A saved
+    draft means it was `drafted`; without one it was `new`. The held branch below
+    reads the draft fact before choosing that destination. A caller that names a
+    status (`data.status`) still overrides this inference.
   */
   const remembered = current.status === "killed"
     ? current.prior === "held" || current.prior === "drafted" ? current.prior : "new"
@@ -384,6 +384,13 @@ export async function restoreKilledLeadForEditor(
         exists (select 1 from drafts where drafts.lead_id = ${data.id} and drafts.newsroom_id = ${newsroomId} and (drafts.body ~ '[^[:space:]]' or coalesce(nullif(btrim(drafts.research_json), ''), '{}')::jsonb->>'importedText' = 'true')) as has_draft,
         exists (select 1 from articles where articles.lead_id = ${data.id} and articles.newsroom_id = ${newsroomId} and articles.status = 'published') as has_published
     `;
+    /*
+      Releasing a held lead from the Held tab has no press memory to carry. A
+      written draft is the desk's own record that this lead was `drafted` before
+      the Hold; restoring it as `new` would orphan that draft. The warnings below
+      still ask first, and an explicit `data.status` remains authoritative.
+    */
+    if (data.status === undefined && facts?.has_draft) back = "drafted";
     const publishedWarning = facts?.has_published
       ? await editorWarning(
           { ...ctx, sql },
