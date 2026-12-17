@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { signOut } from "@/lib/auth/client";
 import { leaveEditor } from "@/lib/news/claim";
 import { listInvestigations, listWorthALook } from "@/lib/news/dark";
-import { chipLabel, createEditorCopy, editorTitle, sentenceCase, signalsToReviewCount } from "@/lib/news/desk-copy";
+import { chipLabel, createEditorCopy, editorTitle, leadHeadlineForDisplay, sentenceCase, signalsToReviewCount } from "@/lib/news/desk-copy";
 import { isAgentKind, matchesFollowUpFilter } from "@/lib/news/follow-up-copy";
 import { deskShellClassName } from "@/components/desk-chrome-utils";
 import { DESK_NAV, SEARCH_PAGES, navItemIsActive } from "@/lib/desk-nav";
@@ -915,7 +915,7 @@ function DeskSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
               onClick={onClose}
             >
               <span>
-                {editorTitle(l.story_headline || l.headline)}
+                {editorTitle(l.story_headline || leadHeadlineForDisplay(l.headline))}
                 <small>
                   {l.topic} · {l.status}
                 </small>

@@ -360,6 +360,24 @@ function baseLead(overrides = {}) {
   };
 }
 
+test("W467-3 Queue row: an old procedural meeting headline shows the meeting name alone", () => {
+  const headline =
+    "Historic Preservation Commission - December 3, 2026: item 7 Public Hearing (2026-11-30)";
+  const html = renderToStaticMarkup(
+    createElement(LeadRowView, { lead: baseLead({ status: "new", headline }) }),
+  );
+  assert.match(html, /Historic Preservation Commission - December 3, 2026/);
+  assert.doesNotMatch(html, /Public Hearing|item 7|2026-11-30/);
+});
+
+test("W467-3 Queue row: an ordinary lead headline keeps its previous rendering", () => {
+  const headline = "Council votes on the 2027 budget Tuesday";
+  const html = renderToStaticMarkup(
+    createElement(LeadRowView, { lead: baseLead({ status: "new", headline }) }),
+  );
+  assert.match(html, /Council votes on the 2027 budget Tuesday/);
+});
+
 test("a lead with resurfaced_count > 0 shows the came-back badge with its count and date, in the lead-flags badge rail (not the muted meta line)", () => {
   const html = renderToStaticMarkup(
     createElement(LeadRowView, {

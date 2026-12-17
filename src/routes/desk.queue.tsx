@@ -45,6 +45,7 @@ import {
   ALL_TAB_NOTE,
   printedDupChip,
   editorTitle,
+  leadHeadlineForDisplay,
   queueTabCountText,
   suggestFocusLeads,
   workingQueueEmptyCopy,
@@ -139,7 +140,7 @@ function bulkSelectLabel(filter: QueueFilter): string {
 
 function darkPrefill(lead: LeadRow) {
   const source = parseUrlList(lead.source_urls)[0];
-  return darkLeadPrefill(lead.headline, source ?? null);
+  return darkLeadPrefill(leadHeadlineForDisplay(lead.headline), source ?? null);
 }
 
 
@@ -1036,7 +1037,7 @@ function QueuePage() {
       if (shown.length === 0) return;
       const i = movedIndex(next, 0, shown.length);
       setCursor(i);
-      announceOnly(`Selected: ${shown[i]!.headline}`);
+      announceOnly(`Selected: ${leadHeadlineForDisplay(shown[i]!.headline)}`);
     };
     switch (action.kind) {
       case "move":
@@ -1052,7 +1053,7 @@ function QueuePage() {
           only thing the toast's button does.
         */
         const startedLead = lead;
-        deskToast(`Start an AI story from “${startedLead.headline}”? This uses the writing model.`, {
+        deskToast(`Start an AI story from “${leadHeadlineForDisplay(startedLead.headline)}”? This uses the writing model.`, {
           tone: "warn",
           duration: Infinity,
           id: QUEUE_START_CONFIRM_TOAST_ID,
@@ -2207,7 +2208,7 @@ function QueuePage() {
                     word-and-a-handler pair cannot mount, so the row renders this
                     node as the menu's block item the way the draft control does.
                   */
-                  followUp={<AddFollowUpButton leadId={l.id} headline={l.headline} />}
+                  followUp={<AddFollowUpButton leadId={l.id} headline={leadHeadlineForDisplay(l.headline)} />}
                   /*
                     Unit BW, item 2: the drawn "Kill with a reason" dialog (phase
                     2b, PR #124) is on main now, so this press opens it and the
@@ -2569,7 +2570,7 @@ function QueuePage() {
           {selectedBatchLeadRows.length > 0 ? (
             <ul className="meta" aria-label="Leads in this batch">
               {selectedBatchLeadRows.map((lead) => (
-                <li key={lead.id}>{editorTitle(lead.headline)}</li>
+                <li key={lead.id}>{editorTitle(leadHeadlineForDisplay(lead.headline))}</li>
               ))}
             </ul>
           ) : null}
@@ -2627,7 +2628,7 @@ function QueuePage() {
                   <DraftBatchResult
                     key={item.jobId}
                     item={item}
-                    headline={lead?.headline ?? `lead #${item.leadId}`}
+                    headline={lead ? leadHeadlineForDisplay(lead.headline) : `lead #${item.leadId}`}
                     redraftLabel={modelChoiceLabel(batchRuntime)}
                     redrafting={draftingIds.includes(item.leadId)}
                     onRedraft={() => {
@@ -2697,7 +2698,7 @@ function QueuePage() {
       {holdFor ? (
         <HoldLeadDialog
           leadId={holdFor.id}
-          headline={holdFor.headline}
+          headline={leadHeadlineForDisplay(holdFor.headline)}
           open
           onClose={() => setHoldFor(null)}
           onDone={() => {

@@ -2,6 +2,7 @@ import type { Sql } from "../db.ts";
 import { meetingEvidenceBlock } from "./meeting-draft-input.ts";
 import { withoutAgendaPreviewLabel } from "./agenda-preview.ts";
 import { findMatchingLead, type MatchCandidateLead } from "./lead-match.ts";
+import { isProceduralItemTitle } from "./desk-copy.ts";
 
 /**
  * Files the meeting lead that carries a transcript to the desk.
@@ -79,46 +80,12 @@ export type MeetingLeadSubject = {
   text: string;
 };
 
-/**
- * Procedural business is not the news.
- *
- * A live capture titled lead 1765 "City Council Regular Session - December 1,
- * 2026: item 2 ROLL CALL - PLEDGE OF ALLEGIANCE (...)" because the subject picker
- * took the first covered item in packet order and item 2 was roll call. These
- * titles are the meeting's furniture, not what it did, so they never title a
- * lead while a substantive item remains. Matched case-insensitively anywhere in
- * the title, because packets print them as "2. ROLL CALL - PLEDGE OF ALLEGIANCE"
- * and "Approval of Minutes" alike.
- *
- * Every phrase is written with its word variants. The live capture that filed
- * the Dec. 1, 2026 lead printed its first item as "MEETING CALLED TO ORDER", and
- * a filter that knew only "call to order" titled the lead "item 1 MEETING CALLED
- * TO ORDER" -- the very furniture this rule exists to skip. So call/called/
- * calling to order, adjourn/adjourned/adjournment and the rest all match.
- */
-const PROCEDURAL_TITLE = new RegExp(
-  [
-    String.raw`\bcall(?:ed|s|ing)?\s+to\s+order\b`,
-    String.raw`\broll[\s-]*call\b`,
-    String.raw`\bpledge\b`,
-    String.raw`\bminutes\b`,
-    String.raw`\binclusion\s+statement\b`,
-    String.raw`\badjourn(?:ment|ed|s|ing)?\b`,
-    String.raw`\bapproval\s+of\s+(?:the\s+)?agenda\b`,
-    String.raw`\bagenda\s+approval\b`,
-    // Walk 465, fault 2: "Public Hearing" and "Consent Agenda" are headers,
-    // not news. Lead 1801 was titled "item 7 Public Hearing (2026-11-30)" --
-    // agenda furniture with no resident impact -- while the session's
-    // substantive items went unnamed.
-    String.raw`\bpublic\s+hearings?\b`,
-    String.raw`\bconsent\s+agenda\b`,
-  ].join("|"),
-  "i",
-);
-
-export function isProceduralItemTitle(title: string): boolean {
-  return PROCEDURAL_TITLE.test(title ?? "");
-}
+/*
+  Procedural furniture is defined once, in desk-copy.ts, so the filing rule
+  here and the desk's display-time rewrite of old stored headlines
+  (`leadHeadlineForDisplay`) cannot disagree. Re-exported for existing callers.
+*/
+export { isProceduralItemTitle };
 
 /**
  * Agenda order, numeric: "2" before "4", "4" before "4A", "4A" before "4B",

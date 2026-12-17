@@ -10,6 +10,7 @@ import {
   COMPARE_HEADING,
   COMPARE_NO_ANSWER,
   editorTitle,
+  leadHeadlineForDisplay,
   COMPARE_PRIOR_LABEL,
   comparePressNote,
   KILLED_LEAD_HEADING,
@@ -148,7 +149,7 @@ export function LeadComparePanel({
           tone="quiet"
           disabled={!onNotADuplicate || busy !== ""}
           onClick={() => run("not-a-duplicate", onNotADuplicate)}
-          ariaLabel={`${MOVE_TO_NEW_LABEL}: ${current.headline}`}
+          ariaLabel={`${MOVE_TO_NEW_LABEL}: ${leadHeadlineForDisplay(current.headline)}`}
         >
           {busy === "not-a-duplicate" ? "Saving…" : MOVE_TO_NEW_LABEL}
         </InkButton>
@@ -175,13 +176,13 @@ export function LeadComparePanel({
               const killed = confirmBeforeKillingDuplicate(
                 (message) => window.confirm(message),
                 currentIsKilled
-                  ? "Add a duplicate note to “" + current.headline + "”, already killed, as a duplicate of “" + prior.headline + "”?"
-                  : "Kill “" + current.headline + "” as a duplicate of “" + prior.headline + "”?",
+                  ? "Add a duplicate note to “" + leadHeadlineForDisplay(current.headline) + "”, already killed, as a duplicate of “" + leadHeadlineForDisplay(prior.headline) + "”?"
+                  : "Kill “" + leadHeadlineForDisplay(current.headline) + "” as a duplicate of “" + leadHeadlineForDisplay(prior.headline) + "”?",
                 () => run("kill", onKillThis),
               );
               if (!killed) setNote({ kind: "err", text: "Nothing was killed: the question was closed without a yes. Press the button again and choose OK to kill it." });
             }}
-            ariaLabel={`${currentIsKilled ? ALREADY_KILLED_DUPLICATE_LABEL : KILL_THIS_ONE_LABEL}: ${current.headline}`}
+            ariaLabel={`${currentIsKilled ? ALREADY_KILLED_DUPLICATE_LABEL : KILL_THIS_ONE_LABEL}: ${leadHeadlineForDisplay(current.headline)}`}
           >
             {busy === "kill" ? "Saving…" : currentIsKilled ? ALREADY_KILLED_DUPLICATE_LABEL : KILL_THIS_ONE_LABEL}
           </InkButton>
@@ -191,7 +192,7 @@ export function LeadComparePanel({
             tone="quiet"
             disabled={busy !== "" || !priorIsKilled}
             onClick={() => run("reopen", onReopenPrior)}
-            ariaLabel={`${REOPEN_PRIOR_LABEL}: ${prior.headline}`}
+            ariaLabel={`${REOPEN_PRIOR_LABEL}: ${leadHeadlineForDisplay(prior.headline)}`}
           >
             {busy === "reopen" ? "Saving…" : REOPEN_PRIOR_LABEL}
           </InkButton>
@@ -228,7 +229,7 @@ function CompareSideView({
       <p className="kick">{label}</p>
       <h3 className="lead-compare-headline">
         <Link to="/desk/story/$leadId" params={{ leadId: String(side.id) }} className="hl-link">
-          {editorTitle(side.headline)}
+          {editorTitle(leadHeadlineForDisplay(side.headline))}
         </Link>
       </h3>
       <p className="meta">
@@ -293,7 +294,7 @@ export function KilledLeadRecord({
   return (
     <section className="lead-killed-record" aria-labelledby="lead-killed-heading">
       <h2 id="lead-killed-heading" className="lead-compare-headline">
-        {reopened ? editorTitle(lead.headline) : KILLED_LEAD_HEADING}
+        {reopened ? editorTitle(leadHeadlineForDisplay(lead.headline)) : KILLED_LEAD_HEADING}
       </h2>
       <p className="meta">
         <Chip s={lead.status} />
@@ -338,7 +339,7 @@ export function KilledLeadRecord({
                 },
               );
             }}
-            ariaLabel={`${REOPEN_LABEL} ${lead.headline}`}
+            ariaLabel={`${REOPEN_LABEL} ${leadHeadlineForDisplay(lead.headline)}`}
           >
             {busy ? "Reopening…" : REOPEN_LABEL}
           </InkButton>

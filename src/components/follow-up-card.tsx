@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 
 import { InkButton } from "@/components/desk-chrome";
+import { leadHeadlineForDisplay } from "@/lib/news/desk-copy";
 import { JobCard } from "@/components/JobCard";
 import {
   cardActions,
@@ -111,7 +112,7 @@ export function FollowUpCard({
     : row.article_slug
       ? { to: "/articles/$slug" as const, params: { slug: row.article_slug } }
       : null;
-  const storyTitle = row.lead_headline ?? row.article_headline;
+  const storyTitle = row.lead_headline ? leadHeadlineForDisplay(row.lead_headline) : row.article_headline;
 
   /*
     A run in flight says what it is DOING -- the job's own step -- and the

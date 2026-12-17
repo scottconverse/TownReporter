@@ -2767,10 +2767,10 @@ export function comparePressNote(
   if (res?.ok) {
     const text =
       press === "not-a-duplicate"
-        ? movedToNewNote(sides.current.headline)
+        ? movedToNewNote(leadHeadlineForDisplay(sides.current.headline))
         : press === "kill"
-          ? killedAsDuplicateNote(sides.prior.headline)
-          : reopenedPriorNote(sides.prior.headline);
+          ? killedAsDuplicateNote(leadHeadlineForDisplay(sides.prior.headline))
+          : reopenedPriorNote(leadHeadlineForDisplay(sides.prior.headline));
     return { kind: "ok", text };
   }
   return { kind: "err", text: res?.error?.trim() || COMPARE_NO_ANSWER };
@@ -3571,6 +3571,47 @@ export function sentenceCase(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/**
+ * Procedural business is not the news.
+ *
+ * A live capture titled lead 1765 "City Council Regular Session - December 1,
+ * 2026: item 2 ROLL CALL - PLEDGE OF ALLEGIANCE (...)" because the subject picker
+ * took the first covered item in packet order and item 2 was roll call. These
+ * titles are the meeting's furniture, not what it did, so they never title a
+ * lead while a substantive item remains. Matched case-insensitively anywhere in
+ * the title, because packets print them as "2. ROLL CALL - PLEDGE OF ALLEGIANCE"
+ * and "Approval of Minutes" alike.
+ *
+ * Every phrase is written with its word variants. The live capture that filed
+ * the Dec. 1, 2026 lead printed its first item as "MEETING CALLED TO ORDER", and
+ * a filter that knew only "call to order" titled the lead "item 1 MEETING CALLED
+ * TO ORDER" -- the very furniture this rule exists to skip. So call/called/
+ * calling to order, adjourn/adjourned/adjournment and the rest all match.
+ */
+const PROCEDURAL_TITLE = new RegExp(
+  [
+    String.raw`\bcall(?:ed|s|ing)?\s+to\s+order\b`,
+    String.raw`\broll[\s-]*call\b`,
+    String.raw`\bpledge\b`,
+    String.raw`\bminutes\b`,
+    String.raw`\binclusion\s+statement\b`,
+    String.raw`\badjourn(?:ment|ed|s|ing)?\b`,
+    String.raw`\bapproval\s+of\s+(?:the\s+)?agenda\b`,
+    String.raw`\bagenda\s+approval\b`,
+    // Walk 465, fault 2: "Public Hearing" and "Consent Agenda" are headers,
+    // not news. Lead 1801 was titled "item 7 Public Hearing (2026-11-30)" --
+    // agenda furniture with no resident impact -- while the session's
+    // substantive items went unnamed.
+    String.raw`\bpublic\s+hearings?\b`,
+    String.raw`\bconsent\s+agenda\b`,
+  ].join("|"),
+  "i",
+);
+
+export function isProceduralItemTitle(title: string): boolean {
+  return PROCEDURAL_TITLE.test(title ?? "");
+}
+
 /** Machine provenance belongs in the record, not in an editor's title. */
 export function editorTitle(text: string): string {
   const title = text
@@ -3578,6 +3619,40 @@ export function editorTitle(text: string): string {
     .trim()
     .replace(/^\[discovery\]\s*/i, "");
   return title === title.toUpperCase() ? agendaTitle(title) : title;
+}
+
+/**
+ * W467-3: old transcript leads stored before PR 466 carry the procedural item
+ * they fell on ("Meeting name - date: item 2 ROLL CALL - PLEDGE ..."). PR 466
+ * stopped new leads from being titled that way; the stored headline is not
+ * rewritten, so the desk shows the meeting name alone here, the same title
+ * `meeting-lead.ts` gives a new lead whose only covered items are procedural.
+ *
+ * Display only: a headline that is not that stored meeting shape, or whose item
+ * is substantive, is returned exactly as given. Callers that applied
+ * `editorTitle` before still do, so a headline that is not procedural renders
+ * exactly as it did. A labelled "Agenda preview:" lead is not a transcript
+ * meeting lead and is left alone too; so is an ordinary colon headline that
+ * lacks the meeting date an old transcript title carries.
+ */
+const MEETING_DATE = new RegExp(
+  [
+    String.raw`\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2},?\s+\d{4}\b`,
+    String.raw`\b(?:19|20)\d{2}-\d{2}-\d{2}\b`,
+    String.raw`\b\d{1,2}\/\d{1,2}\/(?:\d{2}|\d{4})\b`,
+  ].join("|"),
+  "i",
+);
+
+export function leadHeadlineForDisplay(text: string | null | undefined): string {
+  const raw = String(text ?? "");
+  if (!raw) return raw;
+  const stored = raw.match(/^([\s\S]+?):\s*item\s+[A-Za-z0-9.-]+\s+([\s\S]+)$/i);
+  if (!stored) return raw;
+  const stem = stored[1]!.trim();
+  if (/^agenda\s+preview\b/i.test(stem) || !MEETING_DATE.test(stem)) return raw;
+  if (!isProceduralItemTitle(stored[2]!)) return raw;
+  return editorTitle(stem);
 }
 
 export function leadScoreLabel(score: number | null): string {

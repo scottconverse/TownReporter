@@ -1,6 +1,6 @@
 import { writeStoryFromInput } from "@/components/scoped-actions";
 import { DraftScopePicker } from "@/components/draft-scope-picker";
-import { editorTitle } from "@/lib/news/desk-copy";
+import { editorTitle, leadHeadlineForDisplay } from "@/lib/news/desk-copy";
 import { parseStoredScoreParts, scorePartsLine } from "@/lib/news/lead-score";
 import { TodayInProgress } from "@/components/today-in-progress";
 import { OllamaWarning } from "@/components/ollama-warning";
@@ -1159,7 +1159,7 @@ function DeskHome() {
         `announceOnly`, which writes the desk's sr-only region and shows
         nothing. A toast per keystroke would be noise, not feedback.
       */
-      announceOnly(`Selected: ${newLeads[i]!.headline}`);
+      announceOnly(`Selected: ${leadHeadlineForDisplay(newLeads[i]!.headline)}`);
     };
     switch (action.kind) {
       case "move":
@@ -1616,7 +1616,7 @@ function DeskHome() {
                             params={{ leadId: String(row.lead_id) }}
                             className="today-edition-hl hl-link"
                           >
-                            {editorTitle(row.headline)}
+                            {editorTitle(leadHeadlineForDisplay(row.headline))}
                           </Link>
                         </h3>
                       </div>
@@ -2308,7 +2308,7 @@ function DeskHome() {
                                   (l.status === "killed" ? " today-lead-struck" : "")
                                 }
                               >
-                                {l.headline}
+                                {leadHeadlineForDisplay(l.headline)}
                               </Link>
                             </h3>
                             {scoreParts ? <p className="meta today-lead-score-parts">{scorePartsLine(scoreParts)}</p> : null}
@@ -2376,7 +2376,7 @@ function DeskHome() {
                                 ) : null}
                                 {held ? (
                                   <DeskMoreMenu
-                                    ariaLabel={`More actions for ${l.headline}`}
+                                    ariaLabel={`More actions for ${leadHeadlineForDisplay(l.headline)}`}
                                     items={[
                                       { label: "Open", content: (
                                         <Link className="more-item" to="/desk/story/$leadId" params={{ leadId: String(l.id) }}>
@@ -2495,7 +2495,7 @@ function DeskHome() {
                   : f.article_slug
                     ? { to: "/articles/$slug" as const, params: { slug: f.article_slug } }
                     : null;
-                const storyTitle = f.lead_headline ?? f.article_headline;
+                const storyTitle = f.lead_headline ? leadHeadlineForDisplay(f.lead_headline) : f.article_headline;
                 return (
                   <div className="followup-item" key={f.id}>
                     <p className="followup-who">{f.what}</p>
@@ -2942,7 +2942,7 @@ function DeskHome() {
       {holdLead ? (
         <HoldLeadDialog
           leadId={holdLead.id}
-          headline={holdLead.headline}
+          headline={leadHeadlineForDisplay(holdLead.headline)}
           open
           onClose={() => setHoldLead(null)}
           onDone={() => {

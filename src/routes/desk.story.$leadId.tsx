@@ -55,7 +55,7 @@ import { isLongmont } from "@/lib/news/dark-place";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { draftNotSavedWords, draftWaitingWords, editorTitle, sharedModelWaitWords } from "@/lib/news/desk-copy";
+import { draftNotSavedWords, draftWaitingWords, editorTitle, leadHeadlineForDisplay, sharedModelWaitWords } from "@/lib/news/desk-copy";
 import {
   NOT_SCORED_REASON,
   isUnscoredParts,
@@ -2107,7 +2107,7 @@ function StoryPage() {
       resolveLeadDuplicateRaw({ data: { id: input.id, action: input.action, override: input.override } }),
     warningAction: "Move to New",
     pending: "Moving to New…",
-    done: (_result, input) => input.override?.length ? movedToNewNote(input.headline) : "",
+    done: (_result, input) => input.override?.length ? movedToNewNote(leadHeadlineForDisplay(input.headline)) : "",
     after: afterLeadChange,
     failedLead: "Could not move that lead to New. ",
   });
@@ -2133,7 +2133,7 @@ function StoryPage() {
     warningAction: (input) => input.status === "killed" ? "Kill" : "Reopen",
     pending: "Saving…",
     done: (_res, input) => input.status === "killed"
-      ? input.duplicateOf ? killedAsDuplicateNote(input.duplicateOf) : "The lead moved to Killed."
+      ? input.duplicateOf ? killedAsDuplicateNote(leadHeadlineForDisplay(input.duplicateOf)) : "The lead moved to Killed."
       : "The lead is open again.",
     undo: (_res, input) => input.status === "killed" ? {
       label: "Undo",
@@ -2603,7 +2603,7 @@ function StoryPage() {
     evidenceLoading: Boolean(hasAiJudgments && data.draft && !evidenceLoaded),
     readiness: hasAiJudgments ? reconcileActive || waiting ? "checking" : heldForDraft.length ? "not-ready" : undefined : legacyReadiness.state,
     readinessReason: hasAiJudgments ? reconcileActive || waiting ? "The AI is checking this draft." : heldForDraft.length ?
-      `${heldForDraft[0]!.headline.replace(/\s+/g, " ").slice(0, 70)}${heldForDraft.length > 1 ? ` and ${heldForDraft.length - 1} more` : ""}.` : undefined : legacyReadiness.reason,
+      `${leadHeadlineForDisplay(heldForDraft[0]!.headline).replace(/\s+/g, " ").slice(0, 70)}${heldForDraft.length > 1 ? ` and ${heldForDraft.length - 1} more` : ""}.` : undefined : legacyReadiness.reason,
     sectionReady,
     // DHI-8: the warning block's own Publish anyway button names this section,
     // so it reads exactly as the confirm press does.
@@ -2725,7 +2725,7 @@ function StoryPage() {
       writerAction.warning,
     );
   const heldPublishNote = heldForDraft.length && blockers.some(blocker => blocker.key === "readiness")
-    ? `${heldForDraft[0]!.headline.replace(/\s+/g, " ").slice(0, 100)}${heldForDraft.length > 1 ? ` and ${heldForDraft.length - 1} more` : ""}.`
+    ? `${leadHeadlineForDisplay(heldForDraft[0]!.headline).replace(/\s+/g, " ").slice(0, 100)}${heldForDraft.length > 1 ? ` and ${heldForDraft.length - 1} more` : ""}.`
     : "";
   const blockerPress = blockerPressState({
     accept: {
@@ -3064,7 +3064,7 @@ function StoryPage() {
   ) : null;
 
   return (
-    <DeskShell title={editorTitle(data.lead.headline)} kicker="Workbench" hideTitle>
+    <DeskShell title={editorTitle(leadHeadlineForDisplay(data.lead.headline))} kicker="Workbench" hideTitle>
       {/*
           The fold used to print a count of failures -- "13 provider or page
           failures" -- which is our bookkeeping and told the editor nothing
@@ -3416,7 +3416,7 @@ function StoryPage() {
               </div>
             ) : null}
             <p className="kick">{fromDark ? "Working notes from Dark Desk" : "The lead"}</p>
-            <h2 className="side-h">{editorTitle(data.lead.headline)}</h2>
+            <h2 className="side-h">{editorTitle(leadHeadlineForDisplay(data.lead.headline))}</h2>
             <p className="side-why">{data.lead.why}</p>
             <p className="meta">
               {data.lead.topic} · filed {formatShortDate(data.lead.created_at)}·{" "}
@@ -3776,7 +3776,7 @@ function StoryPage() {
                   type="button"
                   className="btn"
                   onClick={() => {
-                    setHeadline(editorTitle(data.lead.headline));
+                    setHeadline(editorTitle(leadHeadlineForDisplay(data.lead.headline)));
                     setHeadlineSuggestions([]);
                     setHeadlineNote(
                       onPaper
@@ -4138,10 +4138,10 @@ function StoryPage() {
             ) : null}
             {!data.draft && !locked && !onPaper ? (
               <>
-                <InkButton tone="quiet" disabled={waiting} onClick={() => { setManualDraft("write"); if (!manualDraft) { setHeadline(editorTitle(data.lead.headline)); if (!topicTouched) setTopic(data.lead.topic); } requestAnimationFrame(() => bodyField.current?.focus()); }}>
+                <InkButton tone="quiet" disabled={waiting} onClick={() => { setManualDraft("write"); if (!manualDraft) { setHeadline(editorTitle(leadHeadlineForDisplay(data.lead.headline))); if (!topicTouched) setTopic(data.lead.topic); } requestAnimationFrame(() => bodyField.current?.focus()); }}>
                   Write it myself
                 </InkButton>
-                <InkButton tone="quiet" disabled={waiting} onClick={() => { setManualDraft("paste"); if (!manualDraft) { setHeadline(editorTitle(data.lead.headline)); if (!topicTouched) setTopic(data.lead.topic); } requestAnimationFrame(() => bodyField.current?.focus()); }}>
+                <InkButton tone="quiet" disabled={waiting} onClick={() => { setManualDraft("paste"); if (!manualDraft) { setHeadline(editorTitle(leadHeadlineForDisplay(data.lead.headline))); if (!topicTouched) setTopic(data.lead.topic); } requestAnimationFrame(() => bodyField.current?.focus()); }}>
                   Paste a story
                 </InkButton>
               </>

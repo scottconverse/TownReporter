@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Dialog, ChoiceCard } from "@/components/dialog";
 import { ModelPicker } from "@/components/model-picker";
 import { scheduleForAgent, type FollowUpSchedule } from "@/lib/news/follow-up-copy";
+import { leadHeadlineForDisplay } from "@/lib/news/desk-copy";
 import { validateFollowUpDialog } from "@/lib/news/follow-up-dialog-validation";
 import type { ModelEffort } from "@/lib/news/provider-registry";
 import type { StoryModelChoice } from "@/lib/news/model-choice";
@@ -126,9 +127,9 @@ export function FollowUpDialog({
 
   // The picker's window is recent leads; a row linked to an older one keeps its
   // headline in the list rather than silently showing the wrong story.
-  const options = [...leads];
+  const options = leads.map((lead) => ({ ...lead, headline: leadHeadlineForDisplay(lead.headline) }));
   if (initial?.leadId && !options.some((lead) => lead.id === initial.leadId)) {
-    options.unshift({ id: initial.leadId, headline: initial.leadHeadline || "The linked story" });
+    options.unshift({ id: initial.leadId, headline: leadHeadlineForDisplay(initial.leadHeadline) || "The linked story" });
   }
 
   return (
