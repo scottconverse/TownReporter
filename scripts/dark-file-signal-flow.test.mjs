@@ -2,6 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { React, createRoot, h, window, calls, Route } from "./dark-file-model-flow.harness.mjs";
+import { moduleUrl } from "./dom-harness.mjs";
+
+const { rankWorthItems, presentWorthItems } = await import(await moduleUrl("src/lib/news/worth-a-look.ts"));
 
 test("a signal opens the file dialog with its own question and tip, ready to open", async () => {
   calls.draft.length = 0;
@@ -77,6 +80,70 @@ test("the Dark Desk draws a real 'Open the file' control on every signal", async
     const dialog = container.querySelector('[role="dialog"]');
     assert.ok(dialog, "Open the file should open the file's dialog");
     assert.equal(dialog.dataset.question, "Was a notice removed?");
+  } finally {
+    await React.act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+test("clicking each signal opens the dialog with that signal's own question and tip", async () => {
+  const soilName = "Soil remediation at the former foundry site";
+  const languageName = "Language access at City Council";
+  globalThis.__darkFlow.fixtures.investigations = [];
+  globalThis.__darkFlow.fixtures["worth-a-look"] = presentWorthItems(
+    rankWorthItems({
+      signals: [
+        {
+          id: 101,
+          name: soilName,
+          observation: "Soil sampling reports stop after the 2024 round.",
+          pathway: "Compare the reports with the state closure record.",
+          handoff: "CONTINUE",
+          strength: 6,
+        },
+        {
+          id: 102,
+          name: languageName,
+          observation: "The language-access plan promises Spanish interpretation.",
+          pathway: "Check the Council hearing record for interpretation.",
+          handoff: "CONTINUE",
+          strength: 6,
+        },
+      ],
+    }),
+  );
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const pressSignal = async (title) => {
+    const file = [...container.querySelectorAll(".astra-file")].find((candidate) =>
+      candidate.textContent?.includes(title),
+    );
+    assert.ok(file, `the signal "${title}" should be on the rail`);
+    const control = [...file.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Open the file",
+    );
+    assert.ok(control, `"${title}" should have an Open the file control`);
+    await React.act(async () => control.dispatchEvent(new window.Event("click", { bubbles: true })));
+    return container.querySelector('[role="dialog"]');
+  };
+
+  await React.act(async () => root.render(h(Route.component)));
+  try {
+    const soilDialog = await pressSignal(soilName);
+    assert.ok(soilDialog, "opening the soil signal should open the dialog");
+    const soilQuestion = soilDialog.dataset.question;
+    assert.match(soilQuestion, /soil remediation at the former foundry site/i);
+    assert.match(soilDialog.dataset.tip, /Soil sampling reports stop after the 2024 round/);
+    const cancel = [...soilDialog.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Cancel");
+    assert.ok(cancel, "the dialog should be cancellable");
+    await React.act(async () => cancel.dispatchEvent(new window.Event("click", { bubbles: true })));
+
+    const languageDialog = await pressSignal(languageName);
+    assert.ok(languageDialog, "opening the language signal should open the dialog");
+    assert.match(languageDialog.dataset.question, /language access at city council/i);
+    assert.match(languageDialog.dataset.tip, /language-access plan promises Spanish interpretation/);
+    assert.notEqual(languageDialog.dataset.question, soilQuestion);
   } finally {
     await React.act(async () => root.unmount());
     container.remove();

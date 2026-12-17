@@ -4,6 +4,10 @@ Current software version: **0.8.7** (released 2026-12-17). Publication state is 
 
 ## Unreleased
 
+### Desk
+
+- **Open the file on a Dark Desk signal opens the dialog with that signal's own question and tip.** The signal cards all shared one generic question, so the dialog could not tell one signal's file from another's. Each signal now asks its own question (W467-1).
+
 ## 0.8.7 — 2026-12-17
 
 This release covers the changes on main after 0.8.6, including PRs #471, #472 and #473. The release guide is [docs/releases/0.8.7.md](docs/releases/0.8.7.md). The number after a change is the pull request that made it. There is no migration.
