@@ -23,6 +23,7 @@ import { isLongmont } from "../lib/news/dark-place.ts";
 import { usePaper, usePaperDateFormatters } from "@/lib/paper-context-state";
 import {
   editorTitle,
+  leadHeadlineForDisplay,
   cameBackLabel,
   DEVELOPING_LABEL,
   dupAiReason,
@@ -77,7 +78,7 @@ export function KilledRowNotice({
   pending?: boolean;
   onUndo?: () => void;
 }) {
-  const title = editorTitle(headline);
+  const title = editorTitle(leadHeadlineForDisplay(headline));
   const box = useRef<HTMLDivElement>(null);
   /* G28-KILL-6: after a kill, the Undo takes the focus, unless the editor is
      typing somewhere. The triage keys pass through it (desk-triage.ts). */
@@ -416,7 +417,7 @@ export function LeadRowView({
                   () => setDupKill("failed"),
                 );
               }}
-              ariaLabel={`Try killing ${editorTitle(lead.headline)} as a duplicate again`}
+              ariaLabel={`Try killing ${editorTitle(leadHeadlineForDisplay(lead.headline))} as a duplicate again`}
             >
               Try again
             </InkButton>
@@ -433,7 +434,7 @@ export function LeadRowView({
                 () => setDupKill("failed"),
               );
             }}
-            ariaLabel={`Kill ${editorTitle(lead.headline)} as a duplicate of ${editorTitle(dup.headline)}`}
+            ariaLabel={`Kill ${editorTitle(leadHeadlineForDisplay(lead.headline))} as a duplicate of ${editorTitle(dup.headline)}`}
           >
             {dupKill === "saving" ? "Saving…" : "Kill as duplicate"}
           </InkButton>
@@ -481,7 +482,7 @@ export function LeadRowView({
             small
             disabled={drafting}
             onClick={() => onDraft(modelChoice, modelEffort, modelChoiceTouched.current)}
-            ariaLabel={`${lead.status === "drafted" ? "Redraft" : "Draft"} ${editorTitle(lead.headline)} with ${modelChoiceLabel(modelChoice)}`}
+            ariaLabel={`${lead.status === "drafted" ? "Redraft" : "Draft"} ${editorTitle(leadHeadlineForDisplay(lead.headline))} with ${modelChoiceLabel(modelChoice)}`}
           >
             {drafting ? "Queuing…" : lead.status === "drafted" ? "Redraft with AI" : "Draft with AI"}
           </InkButton>
@@ -652,7 +653,7 @@ export function LeadRowView({
             type="checkbox"
             className="queue-pick"
             checked={deleteSelected}
-            aria-label={`Select ${editorTitle(lead.headline)} for deletion`}
+            aria-label={`Select ${editorTitle(leadHeadlineForDisplay(lead.headline))} for deletion`}
             onChange={(event) => onDeleteSelect(event.target.checked)}
           />
           <span className="queue-box" aria-hidden="true">
@@ -681,7 +682,7 @@ export function LeadRowView({
             link on Today. */}
         <h3 className="hl-head">
           <Link to="/desk/story/$leadId" params={{ leadId: String(lead.id) }} className="hl-link">
-            {editorTitle(lead.headline)}
+            {editorTitle(leadHeadlineForDisplay(lead.headline))}
           </Link>
         </h3>
         {scoreParts ? <p className="meta lead-score-parts">{scorePartsLine(scoreParts)}</p> : null}
@@ -702,7 +703,7 @@ export function LeadRowView({
               type="checkbox"
               checked={batchSelected}
               disabled={batchDisabled}
-              aria-label={`Include ${editorTitle(lead.headline)} in the batch draft`}
+              aria-label={`Include ${editorTitle(leadHeadlineForDisplay(lead.headline))} in the batch draft`}
               onChange={(event) => onBatchSelect(event.target.checked)}
             />{" "}
             Include in batch draft
@@ -723,7 +724,7 @@ export function LeadRowView({
                   params={{ leadId: String(lead.possible_duplicate.id) }}
                   className="inline-link"
                 >
-                  {editorTitle(lead.possible_duplicate.headline)}
+                  {editorTitle(leadHeadlineForDisplay(lead.possible_duplicate.headline))}
                 </Link>{" "}
                 · {lead.possible_duplicate.status}
                 {/*
@@ -826,7 +827,7 @@ export function LeadRowView({
                   pending={killPending}
                   pendingLabel="Killing…"
                   onClick={onKillNow}
-                  ariaLabel={`Kill the lead: ${editorTitle(lead.headline)}`}
+                  ariaLabel={`Kill the lead: ${editorTitle(leadHeadlineForDisplay(lead.headline))}`}
                 >
                   Kill
                 </InkButton>
@@ -869,7 +870,7 @@ export function LeadRowView({
                   pending={killPending}
                   pendingLabel="Killing…"
                   onClick={onKillNow}
-                  ariaLabel={`Kill the lead: ${editorTitle(lead.headline)}`}
+                  ariaLabel={`Kill the lead: ${editorTitle(leadHeadlineForDisplay(lead.headline))}`}
                 >
                   Kill
                 </InkButton>
@@ -877,7 +878,7 @@ export function LeadRowView({
             ) : null}
           </>
         )}
-        <DeskMoreMenu ariaLabel={`More actions for ${editorTitle(lead.headline)}`} items={items} />
+        <DeskMoreMenu ariaLabel={`More actions for ${editorTitle(leadHeadlineForDisplay(lead.headline))}`} items={items} />
         {bulkDeleteReason ? <p className="action-reason" role="alert">{bulkDeleteReason}</p> : null}
       </div>
     </div>
@@ -1036,8 +1037,8 @@ export function LeadFlags({ lead, dup }: { lead: LeadRow; dup?: PrintedDup | nul
           className="chip maybe-same"
           title={
             lead.dup_kind === "developing"
-              ? `This story came back with facts the killed lead "${lead.possible_duplicate.headline}" did not have. Open it to compare.`
-              : `Possible duplicate of ${lead.possible_duplicate.headline} (${lead.possible_duplicate.status}). Open it to compare.${
+              ? `This story came back with facts the killed lead "${leadHeadlineForDisplay(lead.possible_duplicate.headline)}" did not have. Open it to compare.`
+              : `Possible duplicate of ${leadHeadlineForDisplay(lead.possible_duplicate.headline)} (${lead.possible_duplicate.status}). Open it to compare.${
                   lead.dup_ai_same === true && dupAiReason(lead.dup_ai_why)
                     ? ` AI: ${dupAiReason(lead.dup_ai_why)}`
                     : ""

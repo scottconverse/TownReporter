@@ -8,6 +8,7 @@ import { askDeskToastOverride } from "@/components/desk-toast.ts";
 import type { EvidenceRow, EvidenceSearchResult } from "@/lib/news/evidence-search.server";
 import type { PastStoryRow } from "@/lib/news/story-meaning-search.server";
 import { OPINION_PAST_STORY_LABEL } from "@/lib/news/past-story-order";
+import { leadHeadlineForDisplay } from "@/lib/news/desk-copy";
 
 /**
  * "Find evidence" on the Story page's Sources tab (D285/D286).
@@ -53,7 +54,7 @@ function FileRow({ row }: { row: EvidenceRow }) {
       <p className="evidence-meta">
         <span className="evidence-badge">your file</span> · uploaded{" "}
         {formatShortDate(row.capturedAt)}
-        {row.leadHeadline ? ` · on the story "${row.leadHeadline}"` : ""}
+        {row.leadHeadline ? ` · on the story "${leadHeadlineForDisplay(row.leadHeadline)}"` : ""}
       </p>
       {row.excerptStart && <p className="evidence-excerpt">{row.excerptStart}</p>}
       {row.leadId ? (

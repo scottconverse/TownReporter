@@ -8,6 +8,7 @@ Current software version: **0.8.7** (released 2026-12-17). Publication state is 
 
 - **Release on a held lead now actually returns it, and "Released." waits for the write.** Queue and Today Release go through the restore path: a held lead with a saved draft returns to Drafted (after the ordinary draft warning), one with no draft returns to New, and the success message appears only after that write succeeds (W467-5).
 - **Open the file on a Dark Desk signal opens the dialog with that signal's own question and tip.** The signal cards all shared one generic question, so the dialog could not tell one signal's file from another's. Each signal now asks its own question (W467-1).
+- **Old meeting leads with procedural agenda-item headlines show the meeting name on the desk.** Display only: a stored headline such as "Historic Preservation Commission - December 3, 2026: item 7 Public Hearing (2026-11-30)" renders as "Historic Preservation Commission - December 3, 2026" on Today, Queue, the Story page and other desk headline surfaces, while substantive and ordinary headlines are unchanged and stored data is untouched (W467-3).
 
 ## 0.8.7 — 2026-12-17
 

@@ -96,6 +96,7 @@ import {
   redditPostStateLabel,
   buildScanUserMessage,
   editorTitle,
+  leadHeadlineForDisplay,
   isWebAddress,
   scanSourceCoverageAge,
   mergeFocusSelection,
@@ -2510,6 +2511,122 @@ describe("editorTitle", () => {
     assert.equal(
       editorTitle("Historic Preservation Commission - Sept 3, 2026 (2026-09-04T12:19:51Z)"),
       "Historic Preservation Commission - Sept 3, 2026",
+    );
+  });
+});
+
+describe("leadHeadlineForDisplay (W467-3: old procedural meeting leads)", () => {
+  it("turns lead 1801's stored Public Hearing headline into the meeting name alone", () => {
+    assert.equal(
+      leadHeadlineForDisplay(
+        "Historic Preservation Commission - December 3, 2026: item 7 Public Hearing (2026-11-30)",
+      ),
+      "Historic Preservation Commission - December 3, 2026",
+    );
+  });
+
+  it("turns the old roll-call, minutes and called-to-order headlines into their meeting names", () => {
+    const cases: [string, string][] = [
+      [
+        "City Council Regular Session - October 6, 2026: item 2 ROLL CALL - PLEDGE OF ALLEGIANCE (2026-10-07T06:29:04Z)",
+        "City Council Regular Session - October 6, 2026",
+      ],
+      [
+        "City Council Regular Session - October 20, 2026: item 2 ROLL CALL - PLEDGE OF ALLEGIANCE (2026-10-21T06:52:36Z)",
+        "City Council Regular Session - October 20, 2026",
+      ],
+      [
+        "City Council Regular Session - November 3, 2026: item 2 ROLL CALL - PLEDGE OF ALLEGIANCE (2026-11-04)",
+        "City Council Regular Session - November 3, 2026",
+      ],
+      [
+        "Longmont Urban Renewal Authority Board - November 10, 2026: item 4 Approval of Minutes: (2026-11-13)",
+        "Longmont Urban Renewal Authority Board - November 10, 2026",
+      ],
+      [
+        "Historic Preservation Commission - November 5, 2026: item 1 Meeting Called to Order (2026-11-02)",
+        "Historic Preservation Commission - November 5, 2026",
+      ],
+      [
+        "Longmont Library Advisory Board September 21, 2026: item 2 ROLL CALL (2026-09-30)",
+        "Longmont Library Advisory Board September 21, 2026",
+      ],
+      [
+        "Arts in Public Places Commission - August 20, 2026: item 3 Corrections to July 16, 2026 minutes (2026-08-21)",
+        "Arts in Public Places Commission - August 20, 2026",
+      ],
+    ];
+    for (const [raw, expected] of cases) assert.equal(leadHeadlineForDisplay(raw), expected);
+  });
+
+  it("matches every procedural item phrase the meeting-lead rule skips", () => {
+    const items = [
+      "Meeting Called to Order",
+      "Roll-Call",
+      "Pledge of Allegiance",
+      "Approval of the Minutes",
+      "Inclusion Statement",
+      "Approval of the Agenda",
+      "Agenda Approval",
+      "Adjournment",
+      "Public Hearing",
+      "Consent Agenda",
+    ];
+    for (const item of items) {
+      assert.equal(
+        leadHeadlineForDisplay(`City Council - May 5, 2026: item 2 ${item} (2026-05-06)`),
+        "City Council - May 5, 2026",
+        item,
+      );
+    }
+  });
+
+  it("leaves a substantive agenda item and an ordinary headline unchanged", () => {
+    const substantive =
+      "City Council Regular Session - December 1, 2026: item 4 Ordinance O-2026-47, second reading (2026-12-02)";
+    assert.equal(leadHeadlineForDisplay(substantive), substantive);
+    const ordinary = "Council votes on the 2027 budget Tuesday";
+    assert.equal(leadHeadlineForDisplay(ordinary), ordinary);
+  });
+
+  it("leaves an Agenda preview lead alone", () => {
+    const preview =
+      "Agenda preview: City Council Regular Session - December 1, 2026: item 2 ROLL CALL - PLEDGE OF ALLEGIANCE (2026-12-02)";
+    assert.equal(leadHeadlineForDisplay(preview), preview);
+  });
+
+  it("handles an old meeting lead whose capture date did not append a stamp", () => {
+    assert.equal(
+      leadHeadlineForDisplay(
+        "City Council Regular Session - December 1, 2026: item 2 ROLL CALL - PLEDGE OF ALLEGIANCE",
+      ),
+      "City Council Regular Session - December 1, 2026",
+    );
+  });
+
+  it("leaves an ordinary colon headline without a meeting date alone", () => {
+    const commentary = "Council: item 2 Public Hearing drew a crowd";
+    assert.equal(leadHeadlineForDisplay(commentary), commentary);
+  });
+
+  it("finds the item separator when the meeting name itself contains a colon", () => {
+    assert.equal(
+      leadHeadlineForDisplay(
+        "Special Meeting: Budget Work Session - May 5, 2026: item 2 ROLL CALL (2026-05-06)",
+      ),
+      "Special Meeting: Budget Work Session - May 5, 2026",
+    );
+  });
+
+  it("keeps non-procedural raw text and editorTitle's old cleanup unchanged", () => {
+    const ordinary = "CITY COUNCIL APPROVES BUDGET";
+    assert.equal(leadHeadlineForDisplay(ordinary), ordinary);
+    const substantive =
+      "City Council Regular Session - December 1, 2026: item 4 Ordinance O-2026-47, second reading (2026-12-02)";
+    assert.equal(
+      editorTitle(leadHeadlineForDisplay(substantive)),
+      editorTitle(substantive),
+      "a caller that applied editorTitle still strips the capture stamp exactly as before",
     );
   });
 });
