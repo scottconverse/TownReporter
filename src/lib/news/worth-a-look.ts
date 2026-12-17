@@ -117,7 +117,9 @@ function questionFor(kind: string, title: string): string {
     case "lead":
       return `What does the announcing source leave unexplained?`;
     case "signal":
-      return `What independent record would confirm or kill this?`;
+      return t
+        ? `What independent record would confirm or kill this signal — ${t}?`
+        : `What independent record would confirm or kill this?`;
     case "promise":
       return `Did this promise return on a later agenda, or was it quietly dropped?`;
     case "reddit-tip":

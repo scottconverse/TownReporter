@@ -32,6 +32,35 @@ describe("worth-a-look card text (UX-003)", () => {
     assert.deepEqual(signalReviewItems(ranked).map((item) => item.title), ["A changed page"]);
   });
 
+  it("gives each signal its own question instead of one generic question for every card", () => {
+    const [soil, language] = rankWorthItems({
+      signals: [
+        {
+          id: 1,
+          name: "Soil remediation at the former foundry site",
+          observation: "The city's remediation reports stop after the 2024 sampling round.",
+          pathway: "Compare the remediation reports with the state's closure record.",
+          handoff: "CONTINUE",
+          strength: 6,
+        },
+        {
+          id: 2,
+          name: "Language access at City Council",
+          observation: "The city's language-access plan promises Spanish interpretation for public hearings.",
+          pathway: "Check the Council agenda and hearing record for interpretation.",
+          handoff: "CONTINUE",
+          strength: 6,
+        },
+      ],
+    });
+
+    assert.ok(soil);
+    assert.ok(language);
+    assert.notEqual(soil.question, language.question);
+    assert.match(soil.question, /soil remediation at the former foundry site/i);
+    assert.match(language.question, /language access at city council/i);
+  });
+
   it("never lets 'Attachment/document link on <url>' collapse to a bare 'linked from'", () => {
     const [card] = rankWorthItems({
       frontier: [
