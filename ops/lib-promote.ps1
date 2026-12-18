@@ -2428,9 +2428,10 @@ function Invoke-PromoteDatabaseRollback {
   walk, naming the commit, the Dev server run, the Test server commit, the
   publish walk report, ci and announcedAt.
 
-  The walk report must carry a line `PUBLISH-WALK: PASS` of its own. An
-  operator can bypass the gate for one commit with <sha>.override.txt holding
-  a reason; an empty override file does not override.
+  The walk report must carry a line `PUBLISH-WALK: PASS` and a line
+  `START-WALK: PASS` of its own. An operator can bypass the gate for one
+  commit with <sha>.override.txt holding a reason; an empty override file
+  does not override.
 
   Returns @{ Ok; Override; Message }. Ok=$false names what is missing.
 #>
@@ -2456,7 +2457,7 @@ function Test-PromoteReleaseGate {
   }
   if (-not (Test-Path -LiteralPath $g.publishWalkReport)) { return & $no "the walk report is missing ($($g.publishWalkReport))." }
   $report = [IO.File]::ReadAllText($g.publishWalkReport)
-  foreach ($line in @('PUBLISH-WALK: PASS')) {
+  foreach ($line in @('PUBLISH-WALK: PASS', 'START-WALK: PASS')) {
     if ($report -notmatch "(?m)^\s*$([regex]::Escape($line))\s*$") { return & $no "the walk report has no '$line' line." }
   }
   return [pscustomobject]@{ Ok = $true; Override = $false; Message = '' }

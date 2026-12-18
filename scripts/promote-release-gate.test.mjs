@@ -33,10 +33,10 @@ function makeGate() {
   return { root, gateDir };
 }
 
-/** A walk report that passes Publish (and deliberately carries no START-WALK line). */
+/** A walk report that passes both Publish and Start. */
 function writePassingReport(dir, name = "publish-walk.md") {
   const file = join(dir, name);
-  writeFileSync(file, "# Publish walk report\n\nPUBLISH-WALK: PASS\n", "utf8");
+  writeFileSync(file, "# Publish walk report\n\nPUBLISH-WALK: PASS\nSTART-WALK: PASS\n", "utf8");
   return file;
 }
 
@@ -203,13 +203,25 @@ test("a complete gate file passes", windowsOnly, () => {
   });
 });
 
-test("a complete gate file does not need a START-WALK line in its walk report", windowsOnly, () => {
+test("a walk report without START-WALK: PASS is refused", windowsOnly, () => {
   withGate(({ gateDir }) => {
     const report = join(gateDir, "publish-only.md");
     writeFileSync(report, "# Publish walk report\n\nPUBLISH-WALK: PASS\n", "utf8");
     writeGate(gateDir, { publishWalkReport: report });
     const result = checkGate(gateDir);
-    assert.deepEqual(result, { Ok: true, Override: false, Message: "" });
+    assert.equal(result.Ok, false);
+    assert.match(result.Message, /START-WALK: PASS/);
+  });
+});
+
+test("a walk report with START-WALK: FAIL is refused", windowsOnly, () => {
+  withGate(({ gateDir }) => {
+    const report = join(gateDir, "start-failed.md");
+    writeFileSync(report, "# Publish walk report\n\nPUBLISH-WALK: PASS\nSTART-WALK: FAIL\n", "utf8");
+    writeGate(gateDir, { publishWalkReport: report });
+    const result = checkGate(gateDir);
+    assert.equal(result.Ok, false);
+    assert.match(result.Message, /START-WALK: PASS/);
   });
 });
 

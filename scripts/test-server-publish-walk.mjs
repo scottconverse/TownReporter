@@ -9,10 +9,19 @@
  *   sign in -> file a lead -> write the draft -> Publish (bar and confirm
  *   button words recorded) -> "On the paper" -> public story page ->
  *   Published list -> Drafts no longer lists it -> front page lists it.
- * No AI button is pressed, so no model runs (RULES 15 stays true).
+ * Then the Start walk runs, after the Publish steps so neither result can
+ * hide the other: open Drafts and record its count, open the Queue, tick 3
+ * leads that can be drafted, press the strip's "Start 3 stories", check the
+ * dialog lists all 3 and its confirm button reads "Start 3 stories", press
+ * that button, and open Drafts again to see the count up by 3 with the 3
+ * headlines listed and no error box. The Start press starts 3 real AI
+ * drafting jobs on the Test server; the walk does not wait for the model to
+ * finish writing, it checks that the batch was started and the drafts landed
+ * on the Desk.
  *
- * It writes a Markdown report that ends with `PUBLISH-WALK: PASS` or
- * `PUBLISH-WALK: FAIL`, the line the release gate reads.
+ * It writes a Markdown report that ends with `PUBLISH-WALK: PASS|FAIL` and
+ * then `START-WALK: PASS|FAIL`, one per line, the lines the release gate
+ * reads. The exit code is 0 only when both pass.
  *
  *   TEST_WALK_PASSWORD_FILE=C:\...\test-owner.private \
  *   TEST_WALK_REPORT=C:\Users\scott\Desktop\Goals\TownReporter-WALK-SCRIPTED-....md \
@@ -33,6 +42,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { checkedUrl } from "./browser-guard.mjs";
 import { confirmSectionAndWaitForPublishable } from "./confirm-section-step.mjs";
+import { checkBatchDialog } from "./start-walk-checks.mjs";
 
 const base = checkedUrl(process.env.TEST_WALK_BASE_URL || "http://127.0.0.1:3400").replace(/\/$/, "");
 const port = Number(new URL(base).port || 80);
@@ -81,7 +91,7 @@ function testCommit() {
   }
 }
 
-function writeReport(pass) {
+function writeReport(publishPass, startPass) {
   const seconds = Math.round((Date.now() - started) / 1000);
   const lines = [
     `# TownReporter scripted release walk`,
@@ -99,11 +109,35 @@ function writeReport(pass) {
       `| ${i + 1} | ${s.name} | ${s.ok ? "PASS" : "FAIL"} | ${s.detail.replace(/\|/g, "/").replace(/\s+/g, " ").slice(0, 300)} | ${(s.ms / 1000).toFixed(1)} s |`,
     ),
     ``,
-    `PUBLISH-WALK: ${pass ? "PASS" : "FAIL"}`,
+    `PUBLISH-WALK: ${publishPass ? "PASS" : "FAIL"}`,
+    `START-WALK: ${startPass ? "PASS" : "FAIL"}`,
     ``,
   ];
   writeFileSync(reportPath, lines.join("\n"));
   return seconds;
+}
+
+/** Read the Drafts "All" pill: its number is the count of draft rows. */
+async function readDraftsCount(page) {
+  const filters = page.getByRole("group", { name: "Filter drafts" });
+  const allPill = filters.getByRole("button", { name: /^All · \d+$/ });
+  await allPill.waitFor({ timeout: 30_000 });
+  const text = (await allPill.innerText()).trim();
+  const m = text.match(/(\d+)\s*$/);
+  if (!m) throw new Error(`could not read the Drafts count from "${text}"`);
+  return { count: Number(m[1]), text };
+}
+
+/** Headlines of the draft rows currently listed, from their tick boxes. */
+async function listedDraftHeadlines(page) {
+  const labels = await page
+    .locator("main")
+    .getByRole("checkbox")
+    .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") || ""));
+  return labels
+    .filter((l) => l.startsWith("Select ") && l !== "Select all drafts shown")
+    .map((l) => l.replace(/^Select /, "").trim())
+    .filter(Boolean);
 }
 
 async function main() {
@@ -122,8 +156,14 @@ async function main() {
   const page = await context.newPage();
   page.setDefaultTimeout(45_000);
   page.on("pageerror", (e) => pageErrors.push(e.message.slice(0, 200)));
-  let pass = false;
+  let publishPass = false;
+  let startPass = false;
+  let signedIn = false;
   let articleUrl = "";
+  let draftsBaseline = 0;
+  let pickedHeadlines = [];
+  let existingDraftHeadlines = [];
+  let runningHeadlines = [];
   try {
     await step("Sign in as the Test editor", async () => {
       const password = readFileSync(passwordFile, "utf8").trim();
@@ -137,6 +177,7 @@ async function main() {
       const status = (await resp).status();
       if (status !== 200) throw new Error(`sign-in returned HTTP ${status}`);
       await page.waitForURL(/\/desk/, { timeout: 60_000 });
+      signedIn = true;
       return `HTTP ${status}, now on ${new URL(page.url()).pathname}`;
     });
 
@@ -218,15 +259,194 @@ async function main() {
       return "listed";
     });
 
-    pass = true;
+    publishPass = true;
   } catch {
-    pass = false;
-  } finally {
-    await browser.close();
+    publishPass = false;
   }
-  const seconds = writeReport(pass);
-  console.log(JSON.stringify({ ok: pass, seconds, report: reportPath, steps: steps.map((s) => `${s.ok ? "ok  " : "FAIL"} ${s.name}`) }, null, 2));
-  process.exit(pass ? 0 : 1);
+
+  /*
+    The Start walk, separate from the Publish result above: a Start failure
+    must not change PUBLISH-WALK, and a Publish failure does not by itself
+    decide the Start run. START-WALK stays FAIL when sign-in never succeeded
+    or when any Start step fails.
+  */
+  if (signedIn) {
+    try {
+      await step("Drafts page: record the count", async () => {
+        await page.goto(`${base}/desk/drafts`, { waitUntil: "domcontentloaded" });
+        await page.waitForLoadState("networkidle").catch(() => {});
+        const { count, text } = await readDraftsCount(page);
+        draftsBaseline = count;
+        existingDraftHeadlines = await listedDraftHeadlines(page);
+        // Read-only look at the Running filter, so the Queue step can skip
+        // leads that already have a queued or running draft job.
+        const filters = page.getByRole("group", { name: "Filter drafts" });
+        const runningPill = filters.getByRole("button", { name: /^Running · \d+$/ });
+        const runningText = (await runningPill.innerText()).trim();
+        const runningCount = Number((runningText.match(/(\d+)\s*$/) || [0, 0])[1]);
+        if (runningCount > 0) {
+          await runningPill.click();
+          await page.waitForLoadState("networkidle").catch(() => {});
+          await page.waitForTimeout(500);
+          runningHeadlines = await listedDraftHeadlines(page);
+          await filters.getByRole("button", { name: /^All · \d+$/ }).click();
+          await page.waitForLoadState("networkidle").catch(() => {});
+        }
+        return `${text}${runningCount > 0 ? `, running ${runningCount}` : ""}`;
+      });
+
+      await step("Queue: tick 3 draftable leads", async () => {
+        await page.goto(`${base}/desk/queue`, { waitUntil: "domcontentloaded" });
+        await page.waitForLoadState("networkidle").catch(() => {});
+        // The default "Open" tab lists leads that are not killed, published
+        // or held, which is the server's own "can be drafted" set. Skip any
+        // lead already on the Drafts list or already drafting, so this batch
+        // always adds 3 new draft rows.
+        const skip = new Set([...existingDraftHeadlines, ...runningHeadlines].map((h) => h.trim()));
+        const boxes = page.getByRole("checkbox", { name: /^Select .+ for deletion$/ });
+        await boxes.first().waitFor({ timeout: 30_000 });
+        const total = await boxes.count();
+        const chosen = [];
+        for (let i = 0; i < total && chosen.length < 3; i += 1) {
+          const box = boxes.nth(i);
+          const label = (await box.getAttribute("aria-label")) || "";
+          const m = label.match(/^Select (.+) for deletion$/);
+          if (!m) continue;
+          const title = m[1].trim();
+          if (skip.has(title)) continue;
+          await box.check();
+          chosen.push(title);
+        }
+        if (chosen.length < 3) throw new Error(`only ${chosen.length} draftable leads found on the queue`);
+        pickedHeadlines = chosen;
+        const strip = page.getByRole("region", { name: "Bulk actions for the leads shown" });
+        await strip.getByText("3 selected", { exact: true }).waitFor({ timeout: 15_000 });
+        return chosen.join(" | ");
+      });
+
+      await step("Press the strip's Start 3 stories", async () => {
+        const strip = page.getByRole("region", { name: "Bulk actions for the leads shown" });
+        const start = strip.getByRole("button", { name: /^Start 3 stories( from the selected leads)?$/ });
+        await start.waitFor({ timeout: 15_000 });
+        const words = (await start.innerText()).trim();
+        if (words !== "Start 3 stories") throw new Error(`the strip button reads "${words}"`);
+        if (await start.isDisabled()) throw new Error("the strip's Start 3 stories button is disabled");
+        await start.click();
+        return `strip button "${words}"`;
+      });
+
+      let dialogButtonWords = "";
+      await step("Dialog lists the 3 leads and reads Start 3 stories", async () => {
+        const dialog = page.getByRole("dialog", { name: "Draft the selected leads" });
+        await dialog.waitFor({ timeout: 30_000 });
+        // The leads pool loads after the dialog opens: the list appears only
+        // once "Loading the leads you selected..." is gone.
+        const list = dialog.getByRole("list", { name: "Leads in this batch" });
+        await list.waitFor({ timeout: 30_000 });
+        await dialog.getByText(/Loading the leads you selected/).waitFor({ state: "hidden" }).catch(() => {});
+        const items = (await list.getByRole("listitem").allInnerTexts()).map((t) => t.trim());
+        for (const h of pickedHeadlines) {
+          if (!items.includes(h)) {
+            throw new Error(`the dialog list is missing "${h}" (it lists: ${items.join(" | ")})`);
+          }
+        }
+        const confirm = dialog.getByRole("button", { name: /^Start \d+ stories?$/ });
+        await confirm.waitFor({ timeout: 15_000 });
+        dialogButtonWords = (await confirm.innerText()).trim();
+        const dialogText = await dialog.innerText();
+        const problems = checkBatchDialog({
+          text: dialogText,
+          headlines: pickedHeadlines,
+          confirmWords: dialogButtonWords,
+          expectedCount: 3,
+        });
+        if (problems.length) throw new Error(problems.join("; "));
+        return `dialog lists 3 leads, confirm button "${dialogButtonWords}"`;
+      });
+
+      await step("Press the dialog's Start 3 stories", async () => {
+        const dialog = page.getByRole("dialog", { name: "Draft the selected leads" });
+        const confirm = dialog.getByRole("button", { name: /^Start 3 stories$/ });
+        await confirm.click();
+        // A started batch turns the primary button into "Batch started" and
+        // shows a status notice; a refusal shows a Notice kind="err", which
+        // is role="alert".
+        let outcome = "";
+        const deadline = Date.now() + 60_000;
+        while (Date.now() < deadline) {
+          if ((await dialog.getByRole("alert").count()) > 0) {
+            outcome = "alert";
+            break;
+          }
+          if ((await dialog.getByRole("button", { name: /^Batch started$/ }).count()) > 0) {
+            outcome = "started";
+            break;
+          }
+          await page.waitForTimeout(200);
+        }
+        const alerts = await dialog.getByRole("alert").allInnerTexts().catch(() => []);
+        if (outcome === "alert" || alerts.length > 0) {
+          throw new Error(`the dialog showed an error: ${alerts.join(" / ").slice(0, 250)}`);
+        }
+        if (outcome !== "started") throw new Error("no Batch started answer within 60 s");
+        const statuses = await dialog.getByRole("status").allInnerTexts().catch(() => []);
+        const started = statuses.map((t) => t.trim()).filter((t) => /Draft batch started/i.test(t));
+        return started[0] ?? 'dialog button now reads "Batch started"';
+      });
+
+      await step("Drafts shows the 3 new drafts and no error", async () => {
+        await page.goto(`${base}/desk/drafts`, { waitUntil: "domcontentloaded" });
+        await page.waitForLoadState("networkidle").catch(() => {});
+        const expected = draftsBaseline + 3;
+        let count = -1;
+        let text = "";
+        const deadline = Date.now() + 20_000;
+        while (Date.now() < deadline) {
+          ({ count, text } = await readDraftsCount(page));
+          if (count === expected) break;
+          await page.waitForTimeout(500);
+        }
+        if (count !== expected) {
+          throw new Error(`the Drafts pill reads "${text}", expected ${expected} (was ${draftsBaseline})`);
+        }
+        for (const h of pickedHeadlines) {
+          await page
+            .locator("main")
+            .getByRole("heading", { name: h, exact: true })
+            .first()
+            .waitFor({ timeout: 30_000 });
+        }
+        const alerts = await page.locator("main").getByRole("alert").allInnerTexts().catch(() => []);
+        if (alerts.length > 0) {
+          throw new Error(`error box on Drafts: ${alerts.join(" / ").slice(0, 250)}`);
+        }
+        return `count ${draftsBaseline} -> ${count}, 3 headlines listed, no error box`;
+      });
+
+      startPass = true;
+    } catch {
+      startPass = false;
+    }
+  }
+
+  await browser.close();
+  const seconds = writeReport(publishPass, startPass);
+  const allPass = publishPass && startPass;
+  console.log(
+    JSON.stringify(
+      {
+        ok: allPass,
+        publishPass,
+        startPass,
+        seconds,
+        report: reportPath,
+        steps: steps.map((s) => `${s.ok ? "ok  " : "FAIL"} ${s.name}`),
+      },
+      null,
+      2,
+    ),
+  );
+  process.exit(allPass ? 0 : 1);
 }
 
 main();

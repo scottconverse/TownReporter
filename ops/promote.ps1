@@ -976,7 +976,7 @@ if (Skip-Step 'preflight') {
     When the install's .env sets PROMOTE_GATE_DIR, that folder has to hold a
     complete release gate file for the commit being rolled out: the Dev run and
     the Test walk done for THIS commit, with a walk report carrying
-    `PUBLISH-WALK: PASS`. No complete gate file means this stops in preflight,
+    `PUBLISH-WALK: PASS` and `START-WALK: PASS`. No complete gate file means this stops in preflight,
     with the paper still serving. An install without PROMOTE_GATE_DIR has no
     gate at all (one log line says so).
 
