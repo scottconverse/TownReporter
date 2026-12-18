@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import type { Sql } from "../db.ts";
 import { resolveMeetingStorageRoot } from "./meeting-transcript-artifacts.ts";
@@ -36,8 +36,13 @@ export type MeetingArtifactReconciliation = {
   quarantined: number;
 };
 
-function hashBytes(path: string): string {
-  return createHash("sha256").update(readFileSync(path)).digest("hex");
+// Exported for direct hash and event-loop tests.
+export async function hashFile(path: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(path, { highWaterMark: 1048576 })) {
+    hash.update(chunk);
+  }
+  return hash.digest("hex");
 }
 
 function findingKey(parts: unknown[]): string {
@@ -153,7 +158,7 @@ export async function reconcileMeetingArtifactStorage(
       status = "missing";
       detail = "Recorded transcript file is absent.";
       totals.missing += 1;
-    } else if (hashBytes(artifact.storage_path) !== artifact.sha256) {
+    } else if ((await hashFile(artifact.storage_path)) !== artifact.sha256) {
       status = "hash-mismatch";
       detail = "Recorded transcript hash does not match the stored bytes.";
       totals.mismatched += 1;
@@ -165,7 +170,7 @@ export async function reconcileMeetingArtifactStorage(
       status = "sidecar-missing";
       detail = "Recorded information sidecar is absent.";
       totals.missing += 1;
-    } else if (artifact.info_path && artifact.info_sha256 && hashBytes(artifact.info_path) !== artifact.info_sha256) {
+    } else if (artifact.info_path && artifact.info_sha256 && (await hashFile(artifact.info_path)) !== artifact.info_sha256) {
       status = "sidecar-hash-mismatch";
       detail = "Recorded information sidecar hash does not match the stored bytes.";
       totals.mismatched += 1;

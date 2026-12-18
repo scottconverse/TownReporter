@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, mkdirSync, openSync, readFileSync, rmSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { performance } from "node:perf_hooks";
 import { join } from "node:path";
 import type { Sql } from "../db.ts";
 
@@ -122,6 +123,143 @@ test("a recorded hash mismatch is not re-hashed or rewritten until the file chan
     const third = await reconcileMeetingArtifactStorage(sql, 7, { orphanGraceMs: 0 });
     assert.equal(third.mismatched, 1);
     assert.deepEqual(updates, [{ id: 51, checked: true }], "a file touched after the check is checked again");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("hashFile matches the old whole-file SHA-256 for empty, tiny, boundary, and large files", async () => {
+  const { hashFile } = await import("./meeting-artifact-reconciliation.ts");
+  const root = mkdtempSync(join(tmpdir(), "townreporter-meeting-hash-"));
+  try {
+    const oneMiB = Buffer.allocUnsafe(1024 * 1024);
+    for (let offset = 0; offset < oneMiB.length; offset += 1) {
+      oneMiB[offset] = (offset * 31 + 17) & 0xff;
+    }
+    const fixtures = [
+      { name: "empty", bytes: Buffer.alloc(0) },
+      { name: "one-byte", bytes: Buffer.from([0xa5]) },
+      { name: "one-mib-plus-one", bytes: Buffer.concat([oneMiB, Buffer.from([0x7e])]) },
+      { name: "sixty-four-mib", bytes: Buffer.concat(Array.from({ length: 64 }, () => oneMiB)) },
+    ];
+    for (const fixture of fixtures) {
+      const path = join(root, `${fixture.name}.bin`);
+      writeFileSync(path, fixture.bytes);
+      const oldHash = createHash("sha256").update(readFileSync(path)).digest("hex");
+      const streamedHash = await hashFile(path);
+      assert.equal(streamedHash, oldHash, `${fixture.name} (${fixture.bytes.length} bytes) must hash identically`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the startup wrapper still reports missing files as missing and catches an unreadable file per newsroom", async () => {
+  const { hashFile, reconcileConfiguredMeetingArtifactStorage } = await import("./meeting-artifact-reconciliation.ts");
+  const root = mkdtempSync(join(tmpdir(), "townreporter-meeting-reconcile-errors-"));
+  try {
+    const unreadablePath = join(root, "newsroom-7", "unreadable.vtt");
+    mkdirSync(unreadablePath, { recursive: true });
+    const validDir = join(root, "newsroom-8");
+    mkdirSync(validDir, { recursive: true });
+    const validPath = join(validDir, "transcript-valid.vtt");
+    const infoPath = join(validDir, "info-valid.json");
+    writeFileSync(validPath, "valid transcript");
+    writeFileSync(infoPath, '{"ok":true}');
+    const missingPath = join(root, "newsroom-9", "transcript-missing.vtt");
+    const rowsByRoom = new Map<number, Record<string, unknown>>([
+      [7, { id: 71, artifact_type: "transcript", is_legacy: false, newsroom_id: 7, storage_path: unreadablePath, sha256: hash("unreadable"), info_path: null, info_sha256: null, info_missing_reason: null, integrity_status: null, integrity_detail: null, integrity_checked_at: null }],
+      [8, { id: 82, artifact_type: "transcript", is_legacy: false, newsroom_id: 8, storage_path: validPath, sha256: hash("valid transcript"), info_path: infoPath, info_sha256: hash('{"ok":true}'), info_missing_reason: null, integrity_status: null, integrity_detail: null, integrity_checked_at: null }],
+      [9, { id: 91, artifact_type: "transcript", is_legacy: false, newsroom_id: 9, storage_path: missingPath, sha256: hash("missing"), info_path: null, info_sha256: null, info_missing_reason: null, integrity_status: null, integrity_detail: null, integrity_checked_at: null }],
+    ]);
+    const updates: Array<{ id: number; status: string }> = [];
+    const findingKinds: string[] = [];
+    const sql = (async () => [] as never[]) as unknown as Sql;
+    sql.query = async <T = Record<string, unknown>>(text: string, params: unknown[] = []) => {
+      if (/select newsroom_id from meeting_capture_settings/i.test(text)) {
+        return [7, 8, 9].map((newsroom_id) => ({ newsroom_id })) as T[];
+      }
+      if (/select storage_root from meeting_capture_settings/i.test(text)) return [{ storage_root: root }] as T[];
+      if (/from meeting_transcript_artifacts/i.test(text) && /^\s*select/i.test(text)) {
+        return [rowsByRoom.get(Number(params[0]))] as T[];
+      }
+      if (/update meeting_transcript_artifacts/i.test(text)) {
+        updates.push({ id: Number(params[0]), status: String(params[1]) });
+        return [] as T[];
+      }
+      if (/insert into meeting_artifact_storage_findings/i.test(text)) {
+        findingKinds.push(String(params[2]));
+        return [] as T[];
+      }
+      throw new Error(`unexpected query: ${text}`);
+    };
+
+    const result = await reconcileConfiguredMeetingArtifactStorage(sql);
+    assert.equal(result.checked, 3);
+    assert.equal(result.failed.length, 1);
+    assert.equal(result.failed[0]!.newsroomId, 7);
+    assert.match(result.failed[0]!.reason, /EISDIR|EPERM|EACCES|directory/i);
+    assert.deepEqual(updates, [
+      { id: 82, status: "valid" },
+      { id: 91, status: "missing" },
+    ], "the unreadable file stops only its newsroom; missing files still become missing status and later rows still run");
+    assert.deepEqual(findingKinds, ["missing"]);
+    await assert.rejects(hashFile(missingPath), (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("hashFile's streamed read keeps the event loop responsive for a large meeting file", async () => {
+  const { hashFile } = await import("./meeting-artifact-reconciliation.ts");
+  const root = mkdtempSync(join(tmpdir(), "townreporter-meeting-hash-event-loop-"));
+  try {
+    const MiB = 1024 * 1024;
+    // 512 MiB is above the 128 MiB minimum and makes the old whole-file hash's
+    // best-of-3 stall exceed the 250 ms threshold on the measurement host.
+    const fileMiB = 512;
+    const path = join(root, "artifact-512MiB.bin");
+    const block = Buffer.allocUnsafe(MiB);
+    for (let offset = 0; offset < block.length; offset += 1) block[offset] = (offset * 31 + 17) & 0xff;
+    const expectedHasher = createHash("sha256");
+    const fd = openSync(path, "w");
+    try {
+      for (let i = 0; i < fileMiB; i += 1) {
+        writeSync(fd, block);
+        expectedHasher.update(block);
+      }
+    } finally {
+      closeSync(fd);
+    }
+    const expected = expectedHasher.digest("hex");
+
+    const measureRound = async () => {
+      let lastTick: number | null = null;
+      let longestGapMs = 0;
+      let ticks = 0;
+      const timer = setInterval(() => {
+        const now = performance.now();
+        if (lastTick !== null) longestGapMs = Math.max(longestGapMs, now - lastTick);
+        lastTick = now;
+        ticks += 1;
+      }, 5);
+      try {
+        await new Promise<void>((resolve) => setTimeout(resolve, 20));
+        const digest = await hashFile(path);
+        await new Promise<void>((resolve) => setTimeout(resolve, 20));
+        return { digest, longestGapMs, ticks };
+      } finally {
+        clearInterval(timer);
+      }
+    };
+
+    const rounds = [];
+    for (let round = 0; round < 3; round += 1) rounds.push(await measureRound());
+    const bestGapMs = Math.min(...rounds.map((round) => round.longestGapMs));
+    const gaps = rounds.map((round) => `${round.longestGapMs.toFixed(1)}ms`).join(", ");
+    for (const round of rounds) assert.equal(round.digest, expected);
+    assert.ok(rounds.every((round) => round.ticks >= 2), `5 ms timer must record a gap during every round; ticks=${rounds.map((round) => round.ticks).join(", ")}`);
+    assert.ok(bestGapMs < 250, `streamed hash must keep event-loop gaps under 250 ms; best of 3 gaps: ${gaps}`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
