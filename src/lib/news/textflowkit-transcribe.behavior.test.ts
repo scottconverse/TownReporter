@@ -53,6 +53,20 @@ function cliEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
 }
 
 /**
+ * The path variable a child was handed, under whatever name this host uses.
+ *
+ * Windows names it `Path`, and Node resolves `process.env.PATH` there
+ * case-insensitively -- but a dump is parsed into a plain object, where
+ * `env.PATH` misses it. Finding the key without regard to case checks the same
+ * thing on every host: the child was handed a path variable to resolve
+ * commands with.
+ */
+function childPath(env: Record<string, string>): string | undefined {
+  const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH");
+  return key === undefined ? undefined : env[key];
+}
+
+/**
  * Queue the worker under test in place of the real dispatch, then drain for
  * real. This is the same seam jobs.test.ts uses for a long editorial: the
  * claim, the heartbeat, the lane and the terminal write are all production
@@ -482,7 +496,7 @@ test("the transcription child sees the allow-list and no secrets", async () => {
   assert.equal("BETTER_AUTH_SECRET" in childEnv, false, "an auth secret must not reach the child");
   assert.equal("ANTHROPIC_API_KEY" in childEnv, false, "a provider key must not reach the child");
   assert.equal("DATABASE_URL" in childEnv, false, "the paper's database credentials must not reach the child");
-  assert.equal(typeof childEnv.PATH, "string", "the allow-list still hands over what a process needs to start");
+  assert.ok(childPath(childEnv), "the allow-list still hands over what a process needs to start");
   assert.equal(childEnv.FAKE_TEXTFLOWKIT_MODE, "ok", "the harness prefix passes, so this proves the allow-list and not an empty environment");
   assert.equal(statSync(join(outputDir, readdirSync(outputDir)[0]!)).size > 0, true, "the fake really ran and wrote its JSON");
 });

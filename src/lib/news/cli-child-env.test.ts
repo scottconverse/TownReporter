@@ -12,6 +12,20 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const FAKE_ENV_CLI = join(ROOT, "scripts", "fakes", "fake-env-cli.mjs");
 
 /**
+ * The path variable a child was handed, under whatever name this host uses.
+ *
+ * Windows names it `Path`, and Node resolves `process.env.PATH` there
+ * case-insensitively -- but a dump is parsed into a plain object, where
+ * `env.PATH` misses it. Finding the key without regard to case checks the same
+ * thing on every host: the child was handed a path variable to resolve
+ * commands with.
+ */
+function childPath(env: Record<string, string>): string | undefined {
+  const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH");
+  return key === undefined ? undefined : env[key];
+}
+
+/**
  * Every name a spawned provider CLI must never see.
  *
  * These are the values a leaked environment would carry in production. They are
@@ -176,7 +190,7 @@ describe("a spawned provider CLI gets an allow-list, not this server's environme
     // child missing them looks signed out no matter what the operator did.
     assert.ok(env.CODEX_HOME, "Codex needs CODEX_HOME to find the sign-in it already has");
     assert.ok(env.USERPROFILE || env.HOME, "Codex needs a home directory to resolve its state");
-    assert.ok(env.PATH, "a child that cannot resolve a command cannot start");
+    assert.ok(childPath(env), "a child that cannot resolve a command cannot start");
     // The hermetic-harness seam: the fakes steer on `FAKE_*`, so those names
     // must survive the allow-list or no fake can be driven through the real
     // spawn path. (`FAKE_ENV_DUMP` itself is how this dump was written.)
@@ -241,7 +255,7 @@ describe("a spawned provider CLI gets an allow-list, not this server's environme
     // the credential of the provider whose CLI this is, and only that one.
     assert.equal(env.ANTHROPIC_API_KEY, "k-test-anthropic-key");
     assertNoSecrets(env, "Claude", CLAUDE_OWN_CREDENTIAL);
-    assert.ok(env.PATH);
+    assert.ok(childPath(env));
   });
 
   it("a Claude draft child is allowed through with its credential and no other secret", async () => {
@@ -276,7 +290,7 @@ describe("a spawned provider CLI gets an allow-list, not this server's environme
         ...Object.keys(SECRETS),
         ...Object.keys(DATABASE_URL_SECRET),
       ]);
-      assert.ok(env.PATH);
+      assert.ok(childPath(env));
       assert.equal(env.TMPDIR, scratch, "a CLI must be handed the scratch space this host names");
     } finally {
       await rm(scratch, { recursive: true, force: true });

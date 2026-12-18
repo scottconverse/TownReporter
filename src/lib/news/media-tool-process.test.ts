@@ -84,6 +84,20 @@ async function withEnv<T>(
 }
 
 /**
+ * The path variable a child was handed, under whatever name this host uses.
+ *
+ * Windows names it `Path`, and Node resolves `process.env.PATH` there
+ * case-insensitively -- but a dump is parsed into a plain object, where
+ * `env.PATH` misses it. Finding the key without regard to case checks the same
+ * thing on every host: the child was handed a path variable to resolve
+ * commands with.
+ */
+function childPath(env: Record<string, string>): string | undefined {
+  const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH");
+  return key === undefined ? undefined : env[key];
+}
+
+/**
  * A directory holding a `python` that is this runtime, for PATH to find.
  *
  * Linked rather than copied where the filesystem allows it: the point is a file
@@ -161,7 +175,7 @@ describe("a spawned media tool gets an allow-list, not this server's environment
     for (const [name, value] of Object.entries(KEPT)) {
       assert.equal(env[name], value, `a media tool must keep ${name}`);
     }
-    assert.ok(env.PATH, "a child that cannot resolve a command cannot start");
+    assert.ok(childPath(env), "a child that cannot resolve a command cannot start");
     assert.ok(
       env.TEMP || env.TMP || env.TMPDIR,
       "yt-dlp writes its fragments and its cache through the temp directory",
