@@ -17,6 +17,9 @@
     3. records what is on the paper now, to compare against afterwards
     3b. refuses if an editor has a desk job running or queued, unless
         -WaitForJobs (poll up to 15 min) or -Force (proceed anyway) is passed
+    3c. refuses if PROMOTE_GATE_DIR is set in .env and that folder has no
+        complete release gate file for the commit being rolled out (before
+        the paper is stopped; <sha>.override.txt bypasses it with a reason)
     4. stops THIS install's server (not the shared Postgres, not other installs)
     4b. waits for every connection to the live database to close, then copies
         it: `townreporter` -> `townreporter_prerollout_<date><time>` (unit PR2)
@@ -966,6 +969,34 @@ if (Skip-Step 'preflight') {
     }
   }
   Say "checkout can fast-forward to $($target.Substring(0,7))"
+
+  <#
+    THE RELEASE GATE, checked before the paper is stopped.
+
+    When the install's .env sets PROMOTE_GATE_DIR, that folder has to hold a
+    complete release gate file for the commit being rolled out: the Dev run and
+    the Test walk done for THIS commit, with a walk report carrying
+    `PUBLISH-WALK: PASS`. No complete gate file means this stops in preflight,
+    with the paper still serving. An install without PROMOTE_GATE_DIR has no
+    gate at all (one log line says so).
+
+    Emergency way out: <commit>.override.txt in the gate folder, holding a
+    reason. The reason is logged and printed; an empty file does not override.
+  #>
+  $gateDir = Read-OpsEnvValue -EnvFile (Join-Path $app ".env") -Name 'PROMOTE_GATE_DIR'
+  if (-not $gateDir) {
+    Write-PromoteLog $log "release gate: PROMOTE_GATE_DIR is not set, so no gate file was checked"
+  } else {
+    $gate = Test-PromoteReleaseGate -GateDir $gateDir -Commit $target
+    if ($gate.Override) {
+      Write-PromoteLog $log "release gate: OVERRIDE for $target. Reason: $($gate.Message)"
+      Say "release gate OVERRIDDEN by the keeper: $($gate.Message)"
+    } elseif (-not $gate.Ok) {
+      Die "Release gate: $($gate.Message)" 'preflight' "Finish the Dev run and the Test walk for $($target.Substring(0,7)), write the gate file, then run this script again. The paper was never stopped."
+    } else {
+      Say "release gate file is complete for $($target.Substring(0,7))"
+    }
+  }
 
   <#
     The database, asked BEFORE the app is stopped.

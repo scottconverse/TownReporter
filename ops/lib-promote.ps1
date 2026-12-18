@@ -2418,3 +2418,46 @@ function Invoke-PromoteDatabaseRollback {
     Failure  = ""
   }
 }
+
+<#
+  Is there a complete release gate file for this commit?
+
+  The rollout is only allowed to stop the paper when the Dev server and the
+  Test server walkthrough have finished for the exact commit being promoted.
+  A gate file is <GateDir>\<full 40-char sha>.json, written after the Test
+  walk, naming the commit, the Dev server run, the Test server commit, the
+  publish walk report, ci and announcedAt.
+
+  The walk report must carry a line `PUBLISH-WALK: PASS` of its own. An
+  operator can bypass the gate for one commit with <sha>.override.txt holding
+  a reason; an empty override file does not override.
+
+  Returns @{ Ok; Override; Message }. Ok=$false names what is missing.
+#>
+function Test-PromoteReleaseGate {
+  param(
+    [Parameter(Mandatory = $true)][string]$GateDir,
+    [Parameter(Mandatory = $true)][string]$Commit
+  )
+  $override = Join-Path $GateDir "$Commit.override.txt"
+  if (Test-Path -LiteralPath $override) {
+    $why = ([IO.File]::ReadAllText($override)).Trim()
+    if ($why) { return [pscustomobject]@{ Ok = $true; Override = $true; Message = $why } }
+  }
+  $no = { param($m) [pscustomobject]@{ Ok = $false; Override = $false; Message = $m } }
+  $file = Join-Path $GateDir "$Commit.json"
+  if (-not (Test-Path -LiteralPath $file)) { return & $no "no gate file for $Commit ($file)." }
+  try { $g = [IO.File]::ReadAllText($file) | ConvertFrom-Json } catch { return & $no "the gate file is not valid JSON ($file)." }
+  if ("$($g.commit)" -ne $Commit) { return & $no "the gate file's commit is not $Commit." }
+  if ("$($g.testServerCommit)" -ne $Commit) { return & $no "the Test server ran a different commit ($($g.testServerCommit))." }
+  if ("$($g.ci)" -ne 'PASS') { return & $no "ci is not PASS in the gate file." }
+  foreach ($k in 'devServerRun', 'announcedAt', 'publishWalkReport') {
+    if (-not "$($g.$k)".Trim()) { return & $no "the gate file has no $k." }
+  }
+  if (-not (Test-Path -LiteralPath $g.publishWalkReport)) { return & $no "the walk report is missing ($($g.publishWalkReport))." }
+  $report = [IO.File]::ReadAllText($g.publishWalkReport)
+  foreach ($line in @('PUBLISH-WALK: PASS')) {
+    if ($report -notmatch "(?m)^\s*$([regex]::Escape($line))\s*$") { return & $no "the walk report has no '$line' line." }
+  }
+  return [pscustomobject]@{ Ok = $true; Override = $false; Message = '' }
+}
