@@ -210,6 +210,12 @@ async function theScreenRenders() {
   step("the previous-scans count reads 0 before any scan has run");
 }
 
+function dailyTimeField(panel) {
+  // Both the daily and midday time fields carry the same timezone hint. The
+  // main field's label starts "Local time"; the midday one starts "Midday".
+  return panel.locator("label").filter({ hasText: /^Local time/ });
+}
+
 function futureDenverTime() {
   return new Intl.DateTimeFormat("en-GB", {
     timeZone: "America/Denver",
@@ -268,7 +274,12 @@ async function dailySettingsJourney(context, observePage) {
   await panel.getByRole("heading", { name: "Daily scan", exact: true }).waitFor();
   const enabled = panel.getByRole("checkbox", { name: /Run once each day/ });
   if (await enabled.isChecked()) throw new Error("daily scan must start disabled");
-  await panel.getByText("Timezone: America/Denver").waitFor();
+  await dailyTimeField(panel).getByText("Timezone: America/Denver").waitFor();
+  await panel
+    .locator("label")
+    .filter({ hasText: /^Midday local time/ })
+    .getByText("Timezone: America/Denver")
+    .waitFor();
   const runtime = panel.getByLabel("Writing model");
   /*
     DHE1-1 (3f5f7f12): while the shared picker's connections query is still in
@@ -350,7 +361,7 @@ async function dailySettingsJourney(context, observePage) {
   step("source count and over-cap validation are visible without silently dropping a source");
 
   await cap.fill("1");
-  const time = freshPanel.getByLabel("Local time");
+  const time = dailyTimeField(freshPanel).locator('input[type="time"]');
   await time.fill("");
   await freshPanel.getByRole("button", { name: "Save daily scan" }).click();
   await freshPanel.getByText("Choose a valid time, runtime, and source limit from 1 to 12, with no more daily sources than the limit.").waitFor();
@@ -365,7 +376,7 @@ async function dailySettingsJourney(context, observePage) {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Daily scan", exact: true }).first().scrollIntoViewIfNeeded();
   const persistedPanel = page.locator("section", { has: page.getByRole("heading", { name: "Daily scan", exact: true }) });
-  if ((await persistedPanel.getByLabel("Local time").inputValue()) !== future) throw new Error("saved local time did not persist");
+  if ((await dailyTimeField(persistedPanel).locator('input[type="time"]').inputValue()) !== future) throw new Error("saved local time did not persist");
   if ((await persistedPanel.getByLabel("Writing model").inputValue()) !== "claude-haiku") throw new Error("saved runtime did not persist");
   if (!(await persistedPanel.getByRole("checkbox", { name: /Daily settings source/ }).isChecked())) throw new Error("saved source selection did not persist");
   step("disabled future schedule saves and survives a real reload");

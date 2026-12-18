@@ -316,7 +316,10 @@ async function openDailyScanPanel() {
 
 /** Item 2: the picker offers Automatic, and says which ladder it means. */
 async function theOwnerSwitchesTheScanToAutomatic(panel) {
-  await panel.getByText("Timezone: America/Denver").waitFor({ timeout: 30_000 });
+  const dailyTimeField = panel
+    .locator("label")
+    .filter({ hasText: /^Local time/ });
+  await dailyTimeField.getByText("Timezone: America/Denver").waitFor({ timeout: 30_000 });
   const runtime = panel.getByLabel("Writing model");
   const automatic = runtime.locator('option[value="auto"]');
   must(
@@ -336,7 +339,7 @@ async function theOwnerSwitchesTheScanToAutomatic(panel) {
   facts.push({ optionText, optionTitle });
 
   await runtime.selectOption("auto");
-  await panel.getByLabel("Local time").fill("00:00");
+  await dailyTimeField.locator('input[type="time"]').fill("00:00");
   await panel.getByRole("checkbox", { name: /Run once each day/ }).check();
   await panel.getByRole("checkbox", { name: new RegExp(SOURCE_NAME) }).check();
   await panel.getByLabel(/^Read every day/).fill("1");
