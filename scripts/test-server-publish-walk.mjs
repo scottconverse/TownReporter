@@ -48,7 +48,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { checkedUrl } from "./browser-guard.mjs";
 import { confirmSectionAndWaitForPublishable } from "./confirm-section-step.mjs";
-import { checkBatchDialog } from "./batch-dialog-checks.mjs";
+import { checkBatchDialog, newAlertsSince } from "./batch-dialog-checks.mjs";
 
 const base = checkedUrl(process.env.TEST_WALK_BASE_URL || "http://127.0.0.1:3400").replace(/\/$/, "");
 const port = Number(new URL(base).port || 80);
@@ -135,16 +135,33 @@ async function readDraftsCount(page) {
   return { count: Number(m[1]), text };
 }
 
-/** Headlines of the draft rows currently listed, from their tick boxes. */
-async function listedDraftHeadlines(page) {
-  const labels = await page
-    .locator("main")
-    .getByRole("checkbox")
-    .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") || ""));
-  return labels
-    .filter((l) => l.startsWith("Select ") && l !== "Select all drafts shown")
-    .map((l) => l.replace(/^Select /, "").trim())
-    .filter(Boolean);
+/** Lead ids of the draft rows currently listed, from their story links. */
+async function listedDraftLeadIds(page) {
+  const hrefs = await page
+    .locator("main .drafts-row a.hl-link")
+    .evaluateAll((els) => els.map((el) => el.getAttribute("href") || ""));
+  return new Set(
+    hrefs
+      .map((href) => href.match(/\/desk\/story\/(\d+)(?:[?#]|$)/))
+      .filter(Boolean)
+      .map((m) => Number(m[1])),
+  );
+}
+
+/** Press the Drafts footer's "Show 25 more" until every matching row is listed. */
+async function loadAllDraftRows(page) {
+  const more = page.locator("main .astra-list-foot button.astra-list-more");
+  while ((await more.count()) > 0) {
+    const before = await page.locator("main .drafts-row a.hl-link").count();
+    await more.click();
+    await page.waitForFunction(
+      ({ before, footer }) =>
+        !document.querySelector(footer) ||
+        document.querySelectorAll("main .drafts-row a.hl-link").length > before,
+      { before, footer: "main .astra-list-foot button.astra-list-more" },
+      { timeout: 30_000 },
+    );
+  }
 }
 
 async function main() {
@@ -169,8 +186,8 @@ async function main() {
   let articleUrl = "";
   let draftsBaseline = 0;
   let pickedHeadlines = [];
-  let existingDraftHeadlines = [];
-  let runningHeadlines = [];
+  let existingDraftLeadIds = new Set();
+  let runningDraftLeadIds = new Set();
   try {
     await step("Sign in as the Test editor", async () => {
       const password = readFileSync(passwordFile, "utf8").trim();
@@ -291,7 +308,8 @@ async function main() {
         await page.waitForLoadState("networkidle").catch(() => {});
         const { count, text } = await readDraftsCount(page);
         draftsBaseline = count;
-        existingDraftHeadlines = await listedDraftHeadlines(page);
+        await loadAllDraftRows(page);
+        existingDraftLeadIds = await listedDraftLeadIds(page);
         // Read-only look at the Running filter, so the Queue step can skip
         // leads that already have a queued or running draft job.
         const filters = page.getByRole("group", { name: "Filter drafts" });
@@ -302,7 +320,8 @@ async function main() {
           await runningPill.click();
           await page.waitForLoadState("networkidle").catch(() => {});
           await page.waitForTimeout(500);
-          runningHeadlines = await listedDraftHeadlines(page);
+          await loadAllDraftRows(page);
+          runningDraftLeadIds = await listedDraftLeadIds(page);
           await filters.getByRole("button", { name: /^All · \d+$/ }).click();
           await page.waitForLoadState("networkidle").catch(() => {});
         }
@@ -316,20 +335,39 @@ async function main() {
         // or held, which is the server's own "can be drafted" set. Skip any
         // lead already on the Drafts list or already drafting, so this batch
         // always adds 3 new draft rows.
-        const skip = new Set([...existingDraftHeadlines, ...runningHeadlines].map((h) => h.trim()));
+        const skip = new Set([...existingDraftLeadIds, ...runningDraftLeadIds]);
         const boxes = page.getByRole("checkbox", { name: /^Select .+ for deletion$/ });
         await boxes.first().waitFor({ timeout: 30_000 });
-        const total = await boxes.count();
         const chosen = [];
-        for (let i = 0; i < total && chosen.length < 3; i += 1) {
-          const box = boxes.nth(i);
-          const label = (await box.getAttribute("aria-label")) || "";
-          const m = label.match(/^Select (.+) for deletion$/);
-          if (!m) continue;
-          const title = m[1].trim();
-          if (skip.has(title)) continue;
-          await box.check();
-          chosen.push(title);
+        const chosenIds = new Set();
+        const more = page.locator("main .astra-list-foot button.astra-list-more");
+        for (;;) {
+          const total = await boxes.count();
+          for (let i = 0; i < total && chosen.length < 3; i += 1) {
+            const box = boxes.nth(i);
+            const label = (await box.getAttribute("aria-label")) || "";
+            const m = label.match(/^Select (.+) for deletion$/);
+            if (!m) continue;
+            const title = m[1].trim();
+            const idText = await box.evaluate(
+              (el) => el.closest("[data-triage-row]")?.getAttribute("data-triage-row") || "",
+            );
+            if (!/^\d+$/.test(idText)) throw new Error(`could not read the lead id for "${title}"`);
+            const leadId = Number(idText);
+            if (skip.has(leadId) || chosenIds.has(leadId)) continue;
+            await box.check();
+            chosenIds.add(leadId);
+            chosen.push(title);
+          }
+          if (chosen.length >= 3 || (await more.count()) === 0) break;
+          const before = await boxes.count();
+          await more.click();
+          await page.waitForFunction(
+            (n) =>
+              document.querySelectorAll('main input.queue-pick[aria-label$=" for deletion"]').length > n,
+            before,
+            { timeout: 30_000 },
+          );
         }
         if (chosen.length < 3) throw new Error(`only ${chosen.length} draftable leads found on the queue`);
         pickedHeadlines = chosen;
@@ -381,14 +419,23 @@ async function main() {
       await step("Press the dialog's Start 3 stories", async () => {
         const dialog = page.getByRole("dialog", { name: "Draft the selected leads" });
         const confirm = dialog.getByRole("button", { name: /^Start 3 stories$/ });
+        const alertsNow = async () =>
+          (await dialog.getByRole("alert").allInnerTexts().catch(() => []))
+            .map((t) => t.trim().replace(/\s+/g, " "))
+            .filter(Boolean);
+        // The dialog also shows the previous batch, whose completed items may
+        // carry a review-needed Notice. Only a NEW alert is this press failing.
+        const beforeAlerts = await alertsNow();
         await confirm.click();
         // A started batch turns the primary button into "Batch started" and
-        // shows a status notice; a refusal shows a Notice kind="err", which
+        // shows a status notice; a refusal shows a new Notice kind="err", which
         // is role="alert".
         let outcome = "";
+        let newAlerts = [];
         const deadline = Date.now() + 60_000;
         while (Date.now() < deadline) {
-          if ((await dialog.getByRole("alert").count()) > 0) {
+          newAlerts = newAlertsSince(beforeAlerts, await alertsNow());
+          if (newAlerts.length > 0) {
             outcome = "alert";
             break;
           }
@@ -398,11 +445,16 @@ async function main() {
           }
           await page.waitForTimeout(200);
         }
-        const alerts = await dialog.getByRole("alert").allInnerTexts().catch(() => []);
-        if (outcome === "alert" || alerts.length > 0) {
-          throw new Error(`the dialog showed an error: ${alerts.join(" / ").slice(0, 250)}`);
+        if (outcome === "alert") {
+          throw new Error(`the dialog showed a new error: ${newAlerts.join(" / ").slice(0, 250)}`);
         }
-        if (outcome !== "started") throw new Error("no Batch started answer within 60 s");
+        if (outcome !== "started") {
+          newAlerts = newAlertsSince(beforeAlerts, await alertsNow());
+          if (newAlerts.length > 0) {
+            throw new Error(`the dialog showed a new error: ${newAlerts.join(" / ").slice(0, 250)}`);
+          }
+          throw new Error("no Batch started answer within 60 s");
+        }
         const statuses = await dialog.getByRole("status").allInnerTexts().catch(() => []);
         const started = statuses.map((t) => t.trim()).filter((t) => /Draft batch started/i.test(t));
         return started[0] ?? 'dialog button now reads "Batch started"';

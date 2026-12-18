@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkBatchDialog } from "./batch-dialog-checks.mjs";
+import { checkBatchDialog, newAlertsSince } from "./batch-dialog-checks.mjs";
 
 const HEADLINES = [
   "Council posts water plant notice",
@@ -81,4 +81,26 @@ test("one headline missing is named in the problems", () => {
     problems.some((p) => p.includes(HEADLINES[2])),
     `expected a problem naming "${HEADLINES[2]}", got: ${problems.join("; ")}`,
   );
+});
+
+test("a new alert (not in the before snapshot) fails", () => {
+  const fresh = "A selected lead is already drafting with this model. (lead #2194)";
+  assert.deepEqual(newAlertsSince([], [fresh]), [fresh]);
+});
+
+test("the same old alert already on the dialog does not fail", () => {
+  const oldNotice =
+    "This draft was saved, but one or more source, evidence, or name checks need review before publication.";
+  assert.deepEqual(newAlertsSince([oldNotice], [oldNotice]), []);
+});
+
+test("an old alert plus a new one fails on the new alert only", () => {
+  const oldNotice =
+    "This draft was saved, but one or more source, evidence, or name checks need review before publication.";
+  const fresh = "A selected lead is already drafting with this model. (lead #2194)";
+  assert.deepEqual(newAlertsSince([oldNotice], [oldNotice, fresh]), [fresh]);
+});
+
+test("no alerts before or after passes", () => {
+  assert.deepEqual(newAlertsSince([], []), []);
 });

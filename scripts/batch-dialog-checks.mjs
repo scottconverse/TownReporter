@@ -39,3 +39,32 @@ export function checkBatchDialog({ text, headlines, confirmWords, expectedCount 
   }
   return problems;
 }
+
+/**
+ * Alert texts on the dialog that were NOT there before the Start press.
+ *
+ * The dialog also shows the previous batch, whose completed review-needed
+ * items carry a role="alert" Notice. That Notice is about the old draft, not
+ * a refusal of this press. Compare the before and after text lists as a
+ * multiset: one copy of each old alert is used up, and only text beyond the
+ * snapshot is new. Whitespace is trimmed and collapsed so DOM formatting
+ * cannot make an old alert look new.
+ *
+ * Returns the new alerts; an empty array means no new alert (no failure).
+ */
+export function newAlertsSince(beforeAlerts, afterAlerts) {
+  const normalize = (list) =>
+    (Array.isArray(list) ? list : [])
+      .map((text) => String(text ?? "").trim().replace(/\s+/g, " "))
+      .filter(Boolean);
+  const remaining = new Map();
+  for (const text of normalize(beforeAlerts)) {
+    remaining.set(text, (remaining.get(text) || 0) + 1);
+  }
+  return normalize(afterAlerts).filter((text) => {
+    const n = remaining.get(text) || 0;
+    if (n === 0) return true;
+    remaining.set(text, n - 1);
+    return false;
+  });
+}
