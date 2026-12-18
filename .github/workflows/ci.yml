@@ -1449,6 +1449,10 @@ jobs:
       # timeout matters, not this step's.
       - name: Prove a promotion survives its own long steps (PR1)
         run: node --test scripts/promote-step-runner.test.mjs
+      # `npm test` skips this file on Linux too (it runs Windows PowerShell),
+      # so this is the only place CI runs the release gate check for real.
+      - name: Prove promote refuses a rollout without a complete release gate file
+        run: node --test scripts/promote-release-gate.test.mjs
       - name: Prove the watchdog waits for a stopped app's port to free (DK-5)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-watchdog-port-release.ps1
