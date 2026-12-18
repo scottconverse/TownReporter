@@ -2,7 +2,7 @@
 
 Repository documentation version: **0.8.7**
 
-Release baseline: **0.8.7**, released 2026-12-17 (tag `v0.8.7`). The live paper runs 0.8.6, deployed 2026-12-05 at about 7:27 PM Mountain; 0.8.7 replaces it and is planned for deployment on 2026-12-17. The changes after 0.8.6 add the Colorado state ground and backfill, the Dec 10 walk fixes, watched-site suggestions and agenda previews, the optional midday scan, the PDF worker restart fix, DeepSeek 1214 with an optional backup model, and the watchdog and CI repairs. There is no migration. The release assets are `TownReporter-0.8.7-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
+Release baseline: **0.8.7**, released 2026-12-17 (tag `v0.8.7`). The live paper runs 0.8.7, deployed 2026-12-17 at about 6:11 PM Mountain; it replaced 0.8.6. The changes after 0.8.6 add the Colorado state ground and backfill, the Dec 10 walk fixes, watched-site suggestions and agenda previews, the optional midday scan, the PDF worker restart fix, DeepSeek 1214 with an optional backup model, and the watchdog and CI repairs. There is no migration. The release assets are `TownReporter-0.8.7-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
 
 **New installations:** use the [Windows installation guide](docs/windows-install.md), not the machine-specific scripts described below.
 
