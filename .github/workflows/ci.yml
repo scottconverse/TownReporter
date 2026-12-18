@@ -380,14 +380,17 @@ jobs:
           TEST_WALK_BASE_URL: http://127.0.0.1:8080
           TEST_WALK_PASSWORD_FILE: /tmp/lifecycle-e2e.private
           TEST_WALK_REPORT: /tmp/test-server-publish-walk-report.md
+          TEST_WALK_SKIP_START: "1"
         run: |
           # The same script the release path runs on the Test server (:3400),
           # signed in as the editor the lifecycle step just created.
+          # TEST_WALK_SKIP_START=1: this fresh CI app has no queue leads or model, so the Start steps are skipped (the release gate does not accept SKIPPED).
           TEST_WALK_EMAIL=$(tail -n 1 /tmp/lifecycle-e2e.json | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0,"utf8")).email)')
           export TEST_WALK_EMAIL
           printf '%s' 'lifecycle-e2e-pass' > /tmp/lifecycle-e2e.private
           node scripts/test-server-publish-walk.mjs
           grep -q '^PUBLISH-WALK: PASS$' /tmp/test-server-publish-walk-report.md
+          grep -q '^START-WALK: SKIPPED$' /tmp/test-server-publish-walk-report.md
 
 
   # The gap that let two Blockers past a green pipeline.

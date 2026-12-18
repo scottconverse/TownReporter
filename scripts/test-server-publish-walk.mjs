@@ -20,8 +20,10 @@
  * on the Desk.
  *
  * It writes a Markdown report that ends with `PUBLISH-WALK: PASS|FAIL` and
- * then `START-WALK: PASS|FAIL`, one per line, the lines the release gate
- * reads. The exit code is 0 only when both pass.
+ * then `START-WALK: PASS|FAIL` (or `START-WALK: SKIPPED` when
+ * TEST_WALK_SKIP_START=1), one per line, the lines the release gate reads.
+ * The exit code is 0 only when both pass (only the Publish result matters
+ * when the Start walk is skipped). The release gate does NOT accept SKIPPED.
  *
  *   TEST_WALK_PASSWORD_FILE=C:\...\test-owner.private \
  *   TEST_WALK_REPORT=C:\Users\scott\Desktop\Goals\TownReporter-WALK-SCRIPTED-....md \
@@ -33,6 +35,10 @@
  *   TEST_WALK_PASSWORD_FILE  file that holds the Test login (read, never printed)
  *   TEST_WALK_APP_DIR        the Test server's code folder; its HEAD goes in the report
  *   TEST_WALK_REPORT         report path (default: ./test-server-publish-walk-report.md)
+ *   TEST_WALK_SKIP_START     exactly "1": skip the Start steps (CI's fresh app has
+ *                            no queue leads or model); the report ends with
+ *                            `START-WALK: SKIPPED`, which the release gate does
+ *                            NOT accept. Anything else runs the Start steps.
  *
  * It refuses the production port (3000) and the Dev port (3100): this walk
  * presses Publish for real, and that belongs on the Test copy only.
@@ -42,7 +48,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { checkedUrl } from "./browser-guard.mjs";
 import { confirmSectionAndWaitForPublishable } from "./confirm-section-step.mjs";
-import { checkBatchDialog } from "./start-walk-checks.mjs";
+import { checkBatchDialog } from "./batch-dialog-checks.mjs";
 
 const base = checkedUrl(process.env.TEST_WALK_BASE_URL || "http://127.0.0.1:3400").replace(/\/$/, "");
 const port = Number(new URL(base).port || 80);
@@ -58,6 +64,7 @@ if (!passwordFile) {
 }
 const reportPath = process.env.TEST_WALK_REPORT || "test-server-publish-walk-report.md";
 const appDir = process.env.TEST_WALK_APP_DIR || "";
+const skipStart = process.env.TEST_WALK_SKIP_START === "1";
 
 const stamp = new Date();
 const tag = stamp.toISOString().replace(/[-:T]/g, "").slice(0, 12);
@@ -106,11 +113,11 @@ function writeReport(publishPass, startPass) {
     `| # | Step | Result | Detail | Time |`,
     `|---|---|---|---|---|`,
     ...steps.map((s, i) =>
-      `| ${i + 1} | ${s.name} | ${s.ok ? "PASS" : "FAIL"} | ${s.detail.replace(/\|/g, "/").replace(/\s+/g, " ").slice(0, 300)} | ${(s.ms / 1000).toFixed(1)} s |`,
+      `| ${i + 1} | ${s.name} | ${s.ok === null ? "SKIP" : s.ok ? "PASS" : "FAIL"} | ${s.detail.replace(/\|/g, "/").replace(/\s+/g, " ").slice(0, 300)} | ${(s.ms / 1000).toFixed(1)} s |`,
     ),
     ``,
     `PUBLISH-WALK: ${publishPass ? "PASS" : "FAIL"}`,
-    `START-WALK: ${startPass ? "PASS" : "FAIL"}`,
+    `START-WALK: ${skipStart ? "SKIPPED" : startPass ? "PASS" : "FAIL"}`,
     ``,
   ];
   writeFileSync(reportPath, lines.join("\n"));
@@ -270,7 +277,14 @@ async function main() {
     decide the Start run. START-WALK stays FAIL when sign-in never succeeded
     or when any Start step fails.
   */
-  if (signedIn) {
+  if (skipStart) {
+    steps.push({
+      name: "Start walk: skipped",
+      ok: null,
+      detail: "TEST_WALK_SKIP_START=1: this app has no queue leads or model (CI)",
+      ms: 0,
+    });
+  } else if (signedIn) {
     try {
       await step("Drafts page: record the count", async () => {
         await page.goto(`${base}/desk/drafts`, { waitUntil: "domcontentloaded" });
@@ -431,16 +445,17 @@ async function main() {
 
   await browser.close();
   const seconds = writeReport(publishPass, startPass);
-  const allPass = publishPass && startPass;
+  const allPass = skipStart ? publishPass : publishPass && startPass;
   console.log(
     JSON.stringify(
       {
         ok: allPass,
         publishPass,
         startPass,
+        startSkipped: skipStart,
         seconds,
         report: reportPath,
-        steps: steps.map((s) => `${s.ok ? "ok  " : "FAIL"} ${s.name}`),
+        steps: steps.map((s) => `${s.ok === null ? "skip" : s.ok ? "ok  " : "FAIL"} ${s.name}`),
       },
       null,
       2,
