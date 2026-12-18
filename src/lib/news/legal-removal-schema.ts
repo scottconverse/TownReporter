@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { getSql, withTransaction, type Sql } from "../db.ts";
+import { createEnsureStateTable, getSql, withTransaction, type Sql } from "../db.ts";
 
 const GUARDED_TABLES = [
   "articles",
@@ -171,9 +171,11 @@ export const LEGAL_SCHEMA = [
 export async function ensureLegalSchema() {
   const fingerprint = createHash("sha256").update(LEGAL_SCHEMA.join("; ")).digest("hex");
   const sql = await getSql();
-  await sql.query(
-    `create table if not exists _schema_ensure_state(name text primary key,fingerprint text not null,ensured_at timestamptz not null default now())`,
-  );
+  // `_schema_ensure_state` is shared by every ensure* path. Reuse the same
+  // concurrent-creator retry ensureSchemaOnce uses rather than issuing a raw
+  // CREATE TABLE IF NOT EXISTS here; once the marker table exists, the row
+  // lock below serializes this all-or-nothing DDL batch across connections.
+  await createEnsureStateTable(sql);
   const [ready] = await sql<{
     fingerprint: string;
   }>`select fingerprint from _schema_ensure_state where name='legal-removal'`;

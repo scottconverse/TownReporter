@@ -390,7 +390,8 @@ export async function withTransaction<T>(fn: (sql: Sql) => Promise<T>): Promise<
  * `create table if not exists` is NOT atomic against a concurrent creator:
  * both sessions pass the existence check, both try to register the row type,
  * and the loser gets `duplicate key value violates unique constraint
- * "pg_type_typname_nsp_index"` (SQLSTATE 23505) instead of a no-op. Two
+ * "pg_type_typname_nsp_index"` (SQLSTATE 23505), or `duplicate_table`
+ * (SQLSTATE 42P07), instead of a no-op. Two
  * schedulers converging on a database that has never been bootstrapped is
  * exactly the shape of `routine-notice-automation.postgres.test.ts`, and a
  * fresh production database gets the same two arrivals on its first requests.
@@ -398,7 +399,7 @@ export async function withTransaction<T>(fn: (sql: Sql) => Promise<T>): Promise<
  * again -- the retry is the fix, not a workaround: nothing else in this file
  * is attempted until the marker table exists.
  */
-async function createEnsureStateTable(sql: Sql, attemptsLeft = 4): Promise<void> {
+export async function createEnsureStateTable(sql: Sql, attemptsLeft = 4): Promise<void> {
   try {
     await sql.query(`
       create table if not exists _schema_ensure_state (
@@ -409,7 +410,7 @@ async function createEnsureStateTable(sql: Sql, attemptsLeft = 4): Promise<void>
     `);
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
-    if (code !== "23505" || attemptsLeft <= 1) throw error;
+    if ((code !== "23505" && code !== "42P07") || attemptsLeft <= 1) throw error;
     await new Promise((resolve) => setTimeout(resolve, 25));
     await createEnsureStateTable(sql, attemptsLeft - 1);
   }
