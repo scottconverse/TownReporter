@@ -374,9 +374,9 @@ trusted automatically.
 No API key. When an editor selects a Claude model, or Opinion's Automatic
 reaches its final Claude Sonnet rung, the desk shells out to the local **Claude
 Code** login, so the subscription powers it. The same Claude Code program also
-runs DeepSeek v4.1 Flash 1017, the paper's default model: it is pointed at a
+runs DeepSeek v4.1 Flash 1214, the paper's default model: it is pointed at a
 loopback relay that talks to Ollama (`docs/D153-deepseek-claude-code.md`).
-Stories, scans and Dark Desk walk DeepSeek v4.1 Flash 1017, then the local model
+Stories, scans and Dark Desk walk DeepSeek v4.1 Flash 1214, then the local model
 this computer has loaded if there is one, then Codex Sol 6.1 (balanced), then
 Claude Sonnet 5.5. Gemini is never on that ladder (removed in PR 331, Oct 27 2026) and
 stays a named pick. Opinion walks DeepSeek, Codex Sol 6.1, then Claude Sonnet

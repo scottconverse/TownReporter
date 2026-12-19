@@ -38,9 +38,9 @@ returned reasoning prose instead of the requested JSON. This is why the
 initial practical choices are DeepSeek for scan/extraction and GLM 5.2 for
 short-form story prose; they remain editorial aids, not autonomous publishers.
 
-Since D160 (Oct 19 2026) the paper pins DeepSeek v4.1 Flash to the exact Ollama
-tag `deepseek-v4.1-flash:1017-cloud` (migration 0152 moves saved picks of the
-floating `:cloud` tag to it). It is the default model of the paper and the first
+Since D160 (Oct 19 2026) the paper pins DeepSeek v4.1 Flash to an exact Ollama
+tag. The pin is now `deepseek-v4.1-flash:1214-cloud`; the 1017 build is retired (Dec 19 2026). Migration 0152 once moved saved picks of the
+floating `:cloud` tag to the 1017 pin; that pin is history. The 1214 tag is the default model of the paper and the first
 rung of Automatic, and the desk runs it inside the Claude Code program. The
 comparison above used the floating tag and is kept as the dated record it was.
 

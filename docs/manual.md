@@ -1909,7 +1909,7 @@ choices. `newsroom_local_model_choices_additional` (migration 0129) keeps a sepa
 model choice for the `follow-up` and `ocr` surfaces, so a Local choice made for
 one screen does not leak to another. Migration 0152 moves saved picks of the
 floating `deepseek-v4.1-flash:cloud` tag to the pinned
-`deepseek-v4.1-flash:1017-cloud` tag (D160).
+`deepseek-v4.1-flash:1017-cloud` tag (D160); the 1017 build is retired and the pin is now `deepseek-v4.1-flash:1214-cloud`.
 
 ## Search by meaning
 
@@ -2905,7 +2905,7 @@ For the shape of the whole database see the
 | 0145      | `daily_scan_policies.source_cap_override`; `newsletter_mailboxes`, `newsletter_messages`, `newsletter_attachments`; `sources.last_read_*` and `newsletter_url` |
 | 0146-0148 | Queued drafts moved to the `draft` lane; `editorial_requests.voice_mode`; editorial research scope                         |
 | 0149-0151 | Lead kill remembers its prior status and reason; clears daily-scan pauses left by the old usage-limit rule (D157)         |
-| 0152      | Move saved DeepSeek picks to the pinned 1017 tag                                                                           |
+| 0152      | Move saved DeepSeek picks to the 1017 tag (retired; pin is now 1214)                                                                         |
 | 0153-0154 | Dynamic sources: `source_yield`, `leads.source_id`, trial and cadence columns on `sources`, `proposed_count`               |
 | 0155      | `drafts.editor_checks`                                                                                                     |
 | 0156-0158 | `evidence_vectors`; trigram indexes on `artifact_chunks` (`pg_trgm`); `story_meaning_vectors`                              |
