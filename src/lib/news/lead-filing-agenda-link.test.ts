@@ -153,7 +153,7 @@ describe("agenda preview linked to the news lead for the same item", () => {
       };
       const dupCheck: DupCheckOutcome = {
         decisions: new Map(),
-        model: "deepseek-v4.1-flash:1017",
+        model: "deepseek-v4.1-flash:1214-cloud",
         failure: null,
         asked: 1,
         skipped: 0,
@@ -225,7 +225,7 @@ describe("agenda preview linked to the news lead for the same item", () => {
             },
           ],
         ]),
-        model: "deepseek-v4.1-flash:1017",
+        model: "deepseek-v4.1-flash:1214-cloud",
         failure: null,
         asked: 1,
         skipped: 0,
