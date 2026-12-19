@@ -38,7 +38,7 @@ import { fileURLToPath } from "node:url";
  * Slice 6 adds three migration-backed scan ensures (daily scan capacity,
  * source preferences, and scan coverage): 33 files, 366 statements. Dark
  * signal dismiss mirrors migrations/0169 (five columns, in investigate.ts and
- * dark.ts): 371 statements.
+ * dark.ts): 370 statements.
  *
  * What counts as a hit: the DDL verbs in `DDL_VERB`, in a non-test `.ts`/
  * `.tsx` file under `src/` or `server/`, on a line that is really code.
@@ -133,7 +133,7 @@ const ALLOWLIST: Record<string, { statements: number; reason: string }> = {
 
   // U18a-9 -- the four that hard-fail on a bare database today (they alter
   // `articles`, which nothing else in this list guarantees exists).
-  "src/lib/news/legal-removal-schema.ts": { statements: 17, reason: "runtime DDL, redundant with migrations; removed in U18a-9" },
+  "src/lib/news/legal-removal-schema.ts": { statements: 16, reason: "runtime DDL, redundant with migrations; removed in U18a-9" },
   "src/lib/news/routine-notice-automation.ts": { statements: 6, reason: "runtime DDL, redundant with migrations; removed in U18a-9" },
   "src/lib/news/routine-notice-checks.server.ts": { statements: 6, reason: "runtime DDL, redundant with migrations; removed in U18a-9" },
   "src/lib/news/routine-notice-policy.ts": { statements: 4, reason: "runtime DDL, redundant with migrations; removed in U18a-9" },
@@ -203,7 +203,7 @@ describe("no runtime DDL outside migrations/", () => {
 
   it("counts the whole surface, so the docstring's numbers are checkable", () => {
     /*
-      The header says "33 files, 371 statements", and this is what makes that
+      The header says "33 files, 370 statements", and this is what makes that
       sentence fail when it stops being true -- the count is the progress meter
       and a stale meter is worse than none.
     */
@@ -211,7 +211,7 @@ describe("no runtime DDL outside migrations/", () => {
     const files = Object.keys(ALLOWLIST).length;
     const statements = Object.values(measured).reduce((sum, n) => sum + n, 0);
     assert.equal(files, 33, "the allowlist header says 33 files");
-    assert.equal(statements, 371, "the allowlist header says 371 statements");
+    assert.equal(statements, 370, "the allowlist header says 370 statements");
   });
 });
 
