@@ -211,7 +211,9 @@ export async function fetchDocumentText(url: string): Promise<string> {
       await handle.close();
     }
     const bytes = new Uint8Array(await readFile(file));
-    return await extractPdfPagesOffThread(bytes, { maxPages: MAX_PAGES });
+    // The old in-thread read had no time limit; a big packet's 80 pages can
+    // take longer than the shared 60 s default, so give it the download budget.
+    return await extractPdfPagesOffThread(bytes, { maxPages: MAX_PAGES, timeoutMs: DOWNLOAD_TIMEOUT_MS });
   } finally {
     clearTimeout(timer);
     await rm(directory, { recursive: true, force: true }).catch(() => {});
