@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Sql } from "../db.ts";
 import { fetchPublicLargeDocument } from "./fetch-url.ts";
+import { extractPdfPagesOffThread } from "./pdf-text.ts";
 import {
   compiledDocumentUrl,
   dateFromTitle,
@@ -210,42 +211,10 @@ export async function fetchDocumentText(url: string): Promise<string> {
       await handle.close();
     }
     const bytes = new Uint8Array(await readFile(file));
-    return await extractPages(bytes, MAX_PAGES);
+    return await extractPdfPagesOffThread(bytes, { maxPages: MAX_PAGES });
   } finally {
     clearTimeout(timer);
     await rm(directory, { recursive: true, force: true }).catch(() => {});
-  }
-}
-
-/**
- * Page text, page by page, for the first `maxPages` -- never the whole file's
- * merged text: the merged form loses the page boundaries this reader records
- * in a provenance locator, and a 190 MB packet has no business being rendered
- * past the minutes.
- */
-async function extractPages(bytes: Uint8Array, maxPages: number): Promise<string> {
-  const { getDocumentProxy } = await import("unpdf");
-  const pdf = await getDocumentProxy(bytes);
-  try {
-    const pages: string[] = [];
-    const last = Math.min(pdf.numPages, maxPages);
-    for (let pageNumber = 1; pageNumber <= last; pageNumber += 1) {
-      const page = await pdf.getPage(pageNumber);
-      const content = await page.getTextContent();
-      const text = (content.items as { str?: string; hasEOL?: boolean }[])
-        .filter((item) => item.str != null)
-        .map((item) => item.str! + (item.hasEOL ? "\n" : ""))
-        .join("");
-      pages.push(text);
-    }
-    // The form feed is what `minutesSectionFor` counts to report a page number.
-    return pages.join("\n\f\n");
-  } finally {
-    try {
-      await (pdf as unknown as { loadingTask?: { destroy?: () => Promise<void> } }).loadingTask?.destroy?.();
-    } catch {
-      // The text is already in hand; a document that will not close is not fatal.
-    }
   }
 }
 

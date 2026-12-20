@@ -82,9 +82,9 @@ async function readVoteDocument(
     if (!response.ok) return [];
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (!bytes.length || bytes.byteLength > 4_000_000) return [];
-    const { extractText } = await import("unpdf");
-    const extracted = await extractText(bytes, { mergePages: true });
-    const body = String((extracted as { text?: unknown }).text ?? "");
+    const { extractPdfTextOffThread } = await import("./pdf-text.ts");
+    const extracted = await extractPdfTextOffThread(bytes, { mergePages: true });
+    const body = typeof extracted === "string" ? extracted : "";
     return parsePrimeGovVoteRecords(body, source, locator);
   } catch {
     return [];

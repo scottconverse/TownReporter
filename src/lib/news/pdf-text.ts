@@ -1,17 +1,20 @@
 /**
  * Shared off-thread PDF text extraction.
  *
- * All three `unpdf` call sites (`ingest.ts` extractPdfBetter, `meeting-agenda-
- * items.ts` extractPdfText, `libreoffice.server.ts` pdfPages) go through here.
- * Parsing big PDFs on the main thread blocked the Node event loop, and at the
- * Dec 10 2026 restart a reattached scan's burst of PDF parses left pages
- * unanswered for ~80 s. The parse now runs in `pdf-text-worker.mjs`; the main
- * thread only waits on a message.
+ * Text callers (`ingest.ts`, `meeting-agenda-items.ts`, `libreoffice.server.ts`,
+ * `primegov-vote-documents.ts`) and the page-by-page minutes reader
+ * (`meeting-minutes.server.ts`) go through here. Parsing big PDFs on the main
+ * thread blocked the Node event loop, and at the Dec 10 2026 restart a
+ * reattached scan's burst of PDF parses left pages unanswered for ~80 s. The
+ * parse now runs in `pdf-text-worker.mjs`; the main thread only waits on a
+ * message.
  *
  * Contract kept from the in-thread days: same `extractText` call and options,
  * the same `text` value (string or string[] per `mergePages`) is returned, and
- * errors still throw so each caller's own fallback is unchanged. A worker that
- * cannot start at all falls back to the old in-thread path and logs once.
+ * errors still throw so each caller's own fallback is unchanged. The page mode
+ * keeps the minutes reader's per-page text, cap, line endings and form-feed
+ * joins byte-for-byte. A worker that cannot start at all falls back to the old
+ * in-thread path and logs once.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -31,6 +34,16 @@ export interface PdfTextOptions {
   mergePages?: boolean;
   timeoutMs?: number;
 }
+
+export interface PdfPagesOptions {
+  /** Read at most this many pages, starting at page 1. */
+  maxPages: number;
+  timeoutMs?: number;
+}
+
+type PdfWorkerRequest =
+  | { mode: "text"; mergePages: boolean }
+  | { mode: "pages"; maxPages: number };
 
 let cachedWorkerPath: URL | null | undefined;
 
@@ -95,7 +108,7 @@ type WorkerFailure = Error & { workerStartFailure?: boolean };
 function runInWorker(
   workerPath: URL,
   buf: Uint8Array,
-  mergePages: boolean,
+  request: PdfWorkerRequest,
   timeoutMs: number,
 ): Promise<string | string[]> {
   return new Promise((resolve, reject) => {
@@ -103,7 +116,7 @@ function runInWorker(
     // their original for the regex/OCR fallback and the raw-byte receipt.
     const copy = Uint8Array.from(buf);
     const worker = new Worker(workerPath, {
-      workerData: { bytes: copy.buffer, mergePages },
+      workerData: { bytes: copy.buffer, ...request },
       transferList: [copy.buffer],
     });
     let settled = false;
@@ -154,27 +167,80 @@ async function extractInThread(buf: Uint8Array, mergePages: boolean): Promise<st
   return result.text as string | string[];
 }
 
+async function extractPagesInThread(buf: Uint8Array, maxPages: number): Promise<string> {
+  const { getDocumentProxy } = await import("unpdf");
+  const pdf = await getDocumentProxy(Uint8Array.from(buf));
+  try {
+    const pages: string[] = [];
+    const last = Math.min(pdf.numPages, maxPages);
+    for (let pageNumber = 1; pageNumber <= last; pageNumber += 1) {
+      const page = await pdf.getPage(pageNumber);
+      const content = await page.getTextContent();
+      const text = (content.items as { str?: string; hasEOL?: boolean }[])
+        .filter((item) => item.str != null)
+        .map((item) => item.str! + (item.hasEOL ? "\n" : ""))
+        .join("");
+      pages.push(text);
+    }
+    // The form feed is what `minutesSectionFor` counts to report a page number.
+    return pages.join("\n\f\n");
+  } finally {
+    try {
+      await (pdf as unknown as { loadingTask?: { destroy?: () => Promise<void> } }).loadingTask?.destroy?.();
+    } catch {
+      // The text is already in hand; a document that will not close is not fatal.
+    }
+  }
+}
+
+async function extractOffThread<T extends string | string[]>(
+  buf: Uint8Array,
+  request: PdfWorkerRequest,
+  timeoutMs: number,
+  fallback: () => Promise<T>,
+): Promise<T> {
+  const workerPath = resolveWorkerPath();
+  if (!workerPath) {
+    logFallbackOnce(new Error("worker file not found"));
+    return fallback();
+  }
+  await acquire();
+  try {
+    return (await runInWorker(workerPath, buf, request, timeoutMs)) as T;
+  } catch (error) {
+    if ((error as WorkerFailure)?.workerStartFailure) {
+      logFallbackOnce(error);
+      return fallback();
+    }
+    throw error;
+  } finally {
+    release();
+  }
+}
+
 export async function extractPdfTextOffThread(
   buf: Uint8Array,
   opts: PdfTextOptions = {},
 ): Promise<string | string[]> {
   const mergePages = opts.mergePages === true;
   const timeoutMs = opts.timeoutMs ?? PDF_WORKER_TIMEOUT_MS;
-  const workerPath = resolveWorkerPath();
-  if (!workerPath) {
-    logFallbackOnce(new Error("worker file not found"));
-    return extractInThread(buf, mergePages);
-  }
-  await acquire();
-  try {
-    return await runInWorker(workerPath, buf, mergePages, timeoutMs);
-  } catch (error) {
-    if ((error as WorkerFailure)?.workerStartFailure) {
-      logFallbackOnce(error);
-      return extractInThread(buf, mergePages);
-    }
-    throw error;
-  } finally {
-    release();
-  }
+  return extractOffThread(
+    buf,
+    { mode: "text", mergePages },
+    timeoutMs,
+    () => extractInThread(buf, mergePages),
+  );
+}
+
+export async function extractPdfPagesOffThread(
+  buf: Uint8Array,
+  opts: PdfPagesOptions,
+): Promise<string> {
+  const timeoutMs = opts.timeoutMs ?? PDF_WORKER_TIMEOUT_MS;
+  return extractOffThread(
+    buf,
+    { mode: "pages", maxPages: opts.maxPages },
+    timeoutMs,
+    () => extractPagesInThread(buf, opts.maxPages),
+  );
 }
