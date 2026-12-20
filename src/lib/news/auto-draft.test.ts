@@ -23,12 +23,14 @@ async function fileLead(opts: {
   score: number | null;
   status?: string;
   possibleDuplicateOf?: number;
+  dupAiPrintedSame?: boolean | null;
 }): Promise<number> {
   const sql = await getSql();
   const [row] = await sql<{ id: number }>`
-    insert into leads (user_id, newsroom_id, headline, why, topic, status, newsworthiness, possible_duplicate_of)
+    insert into leads (user_id, newsroom_id, headline, why, topic, status, newsworthiness, possible_duplicate_of, dup_ai_printed_same)
     values ('owner', ${NEWSROOM}, ${opts.headline}, 'the reason it matters', 'council',
-            ${opts.status ?? "new"}, ${opts.score}, ${opts.possibleDuplicateOf ?? null})
+            ${opts.status ?? "new"}, ${opts.score}, ${opts.possibleDuplicateOf ?? null},
+            ${opts.dupAiPrintedSame ?? null})
     returning id
   `;
   return Number(row.id);
@@ -153,6 +155,36 @@ describe("the automatic draft rule (Scott: 14 and up)", () => {
     assert.equal(outcome.considered, 1);
     assert.ok(!asked.includes(repeatOfPrinted));
     assert.ok(!asked.includes(repeatOfKilled));
+  });
+
+  it("skips a lead the AI duplicate check marked already printed, but drafts false and null", async () => {
+    const printed = await fileLead({
+      headline: "AI says already printed",
+      score: 18,
+      dupAiPrintedSame: true,
+    });
+    const notPrinted = await fileLead({
+      headline: "AI says not printed",
+      score: 17,
+      dupAiPrintedSame: false,
+    });
+    const unchecked = await fileLead({
+      headline: "AI did not check",
+      score: 16,
+      dupAiPrintedSame: null,
+    });
+
+    const { asked, commitDraft } = recorder();
+    const outcome = await autoDraftEligibleLeads(
+      await getSql(),
+      { userId: "owner", newsroomId: NEWSROOM },
+      { commitDraft },
+    );
+
+    assert.deepEqual(asked, [notPrinted, unchecked], "true is skipped; false and null still draft");
+    assert.equal(outcome.considered, 2);
+    assert.equal(outcome.queued, 2);
+    assert.ok(!asked.includes(printed));
   });
 
   it("skips a lead that already carries a written draft", async () => {

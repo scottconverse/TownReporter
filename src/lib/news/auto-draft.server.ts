@@ -93,8 +93,10 @@ async function noteDraftRefusal(
  * carries a written draft, when it is at or below the threshold, when a draft
  * job for it is still queued or running, when an editor already STOPPED a
  * draft for it (that job ends 'cancelled', and a draft the editor killed is
- * never drafted again by this rule), or when it is linked as a possible repeat
- * of a lead the paper already published or killed.
+ * never drafted again by this rule), when it is linked as a possible repeat
+ * of a lead the paper already published or killed, or when the scan's AI
+ * duplicate check marked it as a repeat of a story the paper already printed
+ * (`dup_ai_printed_same` is true; null and false still draft).
  *
  * One lead's refusal never stops the sweep: the refusal note is kept the way
  * the Draft button keeps it, and the next lead is tried. This function never
@@ -149,6 +151,8 @@ export async function autoDraftEligibleLeads(
           and p.newsroom_id = l.newsroom_id
           and p.status in ('published', 'killed')
       )
+      /* A repeat of a story the paper already printed, per the AI check. */
+      and l.dup_ai_printed_same is not true
     order by l.newsworthiness desc, l.id asc
   `;
 
