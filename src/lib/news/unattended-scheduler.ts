@@ -38,7 +38,8 @@ import { tickNewsletterMailboxes } from "./newsletter-poll.server.ts";
  *
  * Cadence mirrors the dev Vite plugin exactly (which owns dev --
  * `apply: "serve"` -- so the two can never double-drain): monitors first tick
- * 45s then every 5 minutes; job drain first tick 8s then every 20 seconds.
+ * 45s then every 5 minutes; the job drain first runs when the boot reattach
+ * settles, then every 20 seconds.
  * One clock per process, guarded on globalThis.
  */
 
@@ -89,8 +90,9 @@ export function startUnattendedScheduler(options: UnattendedSchedulerOptions = {
   };
 
   let jobsTicking = false;
+  let bootGraceDone = false;
   const tickJobs = async () => {
-    if (jobsTicking) return;
+    if (!bootGraceDone || jobsTicking) return;
     jobsTicking = true;
     try {
       await drainQueuedJobs();
@@ -200,7 +202,7 @@ export function startUnattendedScheduler(options: UnattendedSchedulerOptions = {
     timed out for ~80 s after the port opened). The ordinary job clock below
     still handles later kicks and stale reclaim; this first sweep is what
     prevents a restarted server from leaving already-durable queued/running
-    work stranded until a human click or the 8-second tick.
+    work stranded until a human click or the first post-grace job tick.
 
     It is idempotent and safe under concurrent starts: reattachment goes
     through the existing claim-token conditional update, so only one process
@@ -209,9 +211,14 @@ export function startUnattendedScheduler(options: UnattendedSchedulerOptions = {
   void reattachAfterBootGrace({
     warmup: options.waitForWarmup ?? (() => Promise.resolve()),
     reattach: reattachDurableJobsOnStartup,
-  }).catch((err) => {
-    console.error("[townreporter] startup job reattachment failed:", err);
-  });
+  })
+    .catch((err) => {
+      console.error("[townreporter] startup job reattachment failed:", err);
+    })
+    .finally(() => {
+      bootGraceDone = true;
+      void tickJobs();
+    });
   void getSql().then((sql) => restoreYoutubeCaptureRetries(sql)).catch((err) => {
     console.error("[townreporter] startup meeting retries failed:", err);
   });
@@ -225,9 +232,6 @@ export function startUnattendedScheduler(options: UnattendedSchedulerOptions = {
   setInterval(() => {
     void tick();
   }, intervalMs).unref?.();
-  setTimeout(() => {
-    void tickJobs();
-  }, 8_000).unref?.();
   setInterval(() => {
     void tickJobs();
   }, 20_000).unref?.();
