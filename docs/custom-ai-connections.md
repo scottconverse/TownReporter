@@ -3,7 +3,7 @@
 TownReporter can use a saved OpenAI-compatible API connection for a specific
 Daily Scan, Scan, Story draft, Opinion, Dark Desk or Queue batch run. The connection is an optional
 operator setting: it does not install or manage a provider, change
-**Automatic** (DeepSeek v4.1 Flash 1017, the loaded Local model, Codex Sol 6.1 balanced, Claude Sonnet 5.5), or change any existing default or fallback behavior. A saved connection appears in the same shared model picker as every other model, and the run record names it as the model that ran.
+**Automatic** (DeepSeek v4.1 Flash 1214, the loaded Local model, Codex Sol 6.1 balanced, Claude Sonnet 5.5), or change any existing default or fallback behavior. A saved connection appears in the same shared model picker as every other model, and the run record names it as the model that ran.
 
 ## Add a connection
 

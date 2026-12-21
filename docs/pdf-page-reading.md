@@ -1,6 +1,20 @@
 # Read retained PDF pages
 
-Introduced in [TownReporter 0.6.44](releases/0.6.44.md) and changed in 0.6.87. This guide describes the controls and their limits; completed processing does not establish reporting accuracy.
+Introduced in [TownReporter 0.6.44](releases/0.6.44.md) and changed in 0.6.87; extracted PDF text moved to the shared worker in [0.8.8](releases/0.8.8.md). This guide describes the controls and their limits; completed processing does not establish reporting accuracy.
+
+## Extracted PDF text and retained-PDF OCR
+
+TownReporter has two separate PDF paths. Extracted PDF text for ingest,
+meeting-agenda items, LibreOffice conversion output, PrimeGov vote documents and
+the meeting-minutes page reader runs in the shared off-thread worker
+(`src/lib/news/pdf-text.ts`, with `pdf-text-worker.mjs`). It allows at most 4
+concurrent parses with a 60-second default timeout; if the worker cannot start,
+the parse falls back in-thread and logs once. The minutes reader caps a read at
+80 pages and gives the worker its 3-minute download budget.
+
+Retained-PDF OCR in Dark Desk, described below, is still the page-rendering and
+vision-transcription path in `ocr.ts` and `dark.ts`; it did not move to the text
+worker. Its 12-page call boundary and resumable checkpoints are unchanged.
 
 ## Use it from Dark Desk
 

@@ -43,7 +43,7 @@ leads, provider and model batches from the receipt.
 
 The proof does not pick a model. The scan uses the saved daily policy's runtime
 and the draft uses whatever the story page preselects. The story page opens on
-Automatic, which resolves to the paper's default, DeepSeek v4.1 Flash 1017
+Automatic, which resolves to the paper's default, DeepSeek v4.1 Flash 1214
 (effort None, run inside the Claude Code program), whenever that rung is ready
 (unverified for the proof's draft step; the artifact records what actually ran). The artifact's `provider` field is the job's
 recorded model choice. `scripts/live-pipeline-proof.mjs` has a small label table

@@ -1,8 +1,8 @@
 # TownReporter — how this is actually running
 
-Repository documentation version: **0.8.7**
+Repository documentation version: **0.8.8**
 
-Release baseline: **0.8.7**, released 2026-12-17 (tag `v0.8.7`). The live paper runs 0.8.7, deployed 2026-12-17 at about 6:11 PM Mountain; it replaced 0.8.6. The changes after 0.8.6 add the Colorado state ground and backfill, the Dec 10 walk fixes, watched-site suggestions and agenda previews, the optional midday scan, the PDF worker restart fix, DeepSeek 1214 with an optional backup model, and the watchdog and CI repairs. There is no migration. The release assets are `TownReporter-0.8.7-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
+Release baseline: **0.8.8**, released 2026-12-20 (tag `v0.8.8`). The live paper will run 0.8.8 after the production deploy on 2026-12-20. The changes after 0.8.7 add the held-lead Release and Dark Desk signal fixes, the auto-draft printed-repeat skip, streamed meeting-file hashing, a boot-grace first job tick, the PrimeGov vote and meeting-minutes PDF readers on the shared worker, legal-schema and test/release-gate repairs, and the DeepSeek 1214 documentation cleanup. There is no migration. The release assets are `TownReporter-0.8.8-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
 
 **New installations:** use the [Windows installation guide](docs/windows-install.md), not the machine-specific scripts described below.
 
@@ -405,10 +405,10 @@ the run.
 
 | Desk work           | Provider rule                                                                                                | Recovery                                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| Scan and Dark Desk  | per-run picker; Automatic uses a configured gateway first or the shared ladder — DeepSeek v4.1 Flash 1017, then the local model (whichever one LM Studio has loaded), then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5; named choices are tried first | technical recovery retries only the unfinished call (Dark Desk can switch mid-round) and records requested/actual model and effort |
+| Scan and Dark Desk  | per-run picker; Automatic uses a configured gateway first or the shared ladder — DeepSeek v4.1 Flash 1214, then the local model (whichever one LM Studio has loaded), then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5; named choices are tried first | technical recovery retries only the unfinished call (Dark Desk can switch mid-round) and records requested/actual model and effort |
 | Daily scan          | one named model, Local model, or saved Custom AI connection is tried first; technical switches are recorded | repair provider credentials when no ready fallback exists and resume the schedule |
 | Story — Automatic   | configured `LLM_*` first when present; otherwise the shared readiness ladder above | recognized technical failures retry only the unfinished call and record requested/actual model and effort; refusals stop |
-| Story — named       | Codex Astra 6, Luna 6, Sol 6.1 (balanced) or Sol 6.1; Claude Fable 5.2, Opus 5.5, Sonnet 5.5 or Haiku 5.5; Gemini 3.8 Flash or 3.1 Pro; DeepSeek v4.1 Flash 1017; Local model; or a saved custom connection is tried first | the job records requested/actual model and effort, any technical switch, and preserved checkpoints |
+| Story — named       | Codex Astra 6, Luna 6, Sol 6.1 (balanced) or Sol 6.1; Claude Fable 5.2, Opus 5.5, Sonnet 5.5 or Haiku 5.5; Gemini 3.8 Flash or 3.1 Pro; DeepSeek v4.1 Flash 1214; Local model; or a saved custom connection is tried first | the job records requested/actual model and effort, any technical switch, and preserved checkpoints |
 | Opinion             | Automatic starts DeepSeek v4.1 Flash → Codex Sol 6.1 → Claude Sonnet 5.5; named choices are tried first; technical retry is per unfinished call | the completed row records the provider that delivered; refusals stop |
 
 The Codex and Gemini programs run the same way as Claude Code: with their full
@@ -709,6 +709,31 @@ serves.
    serving puts the database copy back by itself (see "The database copy taken
    before every promotion" below); one that fails after it does not, and prints
    the command that does.
+
+**Release gate file (0.8.8).** When `PROMOTE_GATE_DIR` is set, promotion
+preflight requires `<full-40-character-commit>.json` in that folder. It must
+match `commit` and `testServerCommit`, carry `ci: "PASS"`, and have nonempty
+`devServerRun`, `announcedAt` and `publishWalkReport`; the report must contain
+the exact whole lines `PUBLISH-WALK: PASS` and `START-WALK: PASS`. CI's
+`START-WALK: SKIPPED` is valid for its fresh app and rejected by production. A
+nonempty `<commit>.override.txt` is the emergency bypass and is logged.
+
+### PDF text workers and the restart grace (0.8.8)
+
+Extracted PDF text for ingest, meeting-agenda items, LibreOffice conversion
+output, PrimeGov vote documents and the meeting-minutes page reader runs in the
+shared off-thread worker (`src/lib/news/pdf-text.ts`). It allows at most 4
+concurrent parses with a 60-second default timeout; if the worker cannot start,
+the parse falls back in-thread and logs once. The minutes reader caps a read at
+80 pages and passes its 3-minute download budget to the worker. Retained-PDF
+OCR in Dark Desk remains the separate `ocr.ts` vision path and was not moved to
+this worker.
+
+At boot, the scheduler waits for the schema warm-up, then a 20-second grace
+period, then durable-job reattachment. The first job drain runs when
+reattachment settles or fails, and later drains remain every 20 seconds. The
+boot-time meeting-file check hashes transcript files and info sidecars in a
+stream so reconciliation does not block the event loop.
 
 ### The database copy taken before every promotion
 

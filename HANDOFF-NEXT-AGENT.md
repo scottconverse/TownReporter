@@ -1,6 +1,25 @@
 # TownReporter — current development handoff
 
-## Current review baseline — 2026-09-30
+## Final release handover — 2026-12-20
+
+**Final release status, 2026-12-20.** TownReporter 0.8.8 is the final planned release. The release path is: release branch + pull request → Dev on port 3100 → Test on port 3400 walk with **Publish** and **Start** → production release-gate file → production. The gate file must match the full commit, the Dev run and the Test commit, carry CI `PASS`, and name a walk report containing `PUBLISH-WALK: PASS` and `START-WALK: PASS`; CI's `START-WALK: SKIPPED` is valid only for its fresh app and is rejected by the production gate.
+
+## Known open items — BACKLOG (none block the paper)
+
+- **TRIM-1:** An error page reading `Cannot read properties of undefined (reading 'trim')` appeared once on the Queue after killing leads in a row (Dec 20 2026). It has not been reproduced; the cause is unknown.
+- **DK-3 / DK-4:** Pages were slow for a few minutes after some restarts. The main causes were fixed in 0.8.7/0.8.8; not seen again since Dec 11 apart from DK-7.
+- **DK-6, DK-7, DK-8:** The host PC's disks (USB backup drive `D:`, drive `C:`, drive `F:`) showed stalls and I/O retries in December 2026. These are a hardware/host matter, not app code.
+- **DK-9:** The elevated deploy helper stops any job after 1 hour; a very slow backup can stop a deploy before its cleanup step.
+- **K-1:** Windows kernel memory on the host grows over weeks; a host restart clears it.
+- **T-3:** One browser test (`two-editors.e2e.test.ts`) timed out once in CI and passed on rerun.
+- **T-7:** `scripts/run-postgres-integration.mjs` exits 1 on the host PC even when all tests pass.
+- The optional "click a day" events calendar from the Oct 29 2026 events plan was not built; "Today in town" and the weekly events box are built.
+
+These items are backlog and do not block the paper.
+
+Everything below this section is preserved historical material from the 2026-09-30 baseline and earlier; it is not the current release state.
+
+## Historical review baseline — 2026-09-30
 
 Reviewed baseline: `main` after PR #148 (`3c0bc37c`), 68 commits after the v0.6.82 release (`7cff3d6c`), which GitHub published on 2026-09-28; the [0.6.82 release guide](docs/releases/0.6.82.md) at `main` now says published. Resolve the current branch tip, package assets and running deployment separately before making later release claims. Publication does not establish fresh packaged-install or provider-run acceptance. [TODO.md](TODO.md) is the current in-repository queue; the 0.6.51 snapshot and dated entries below are historical receipts, not the current implementation queue.
 

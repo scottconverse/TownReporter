@@ -1,14 +1,35 @@
 # Changelog
 
-Current software version: **0.8.7** (released 2026-12-17). Publication state is recorded by GitHub: [release v0.8.7](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.7).
+Current software version: **0.8.8** (released 2026-12-20). Publication state is recorded by GitHub: [release v0.8.8](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.8).
 
-## Unreleased
+## 0.8.8 — 2026-12-20
+
+This final planned release covers the changes on main after 0.8.7, including PRs #479, #484, #485 and #486. The release guide is [docs/releases/0.8.8.md](docs/releases/0.8.8.md). The number after a change is the pull request that made it. There is no migration. TownReporter 0.8.8 is the last planned release; the known open items are in [TODO.md](TODO.md).
 
 ### Desk
 
-- **Release on a held lead now actually returns it, and "Released." waits for the write.** Queue and Today Release go through the restore path: a held lead with a saved draft returns to Drafted (after the ordinary draft warning), one with no draft returns to New, and the success message appears only after that write succeeds (W467-5).
-- **Open the file on a Dark Desk signal opens the dialog with that signal's own question and tip.** The signal cards all shared one generic question, so the dialog could not tell one signal's file from another's. Each signal now asks its own question (W467-1).
-- **Old meeting leads with procedural agenda-item headlines show the meeting name on the desk.** Display only: a stored headline such as "Historic Preservation Commission - December 3, 2026: item 7 Public Hearing (2026-11-30)" renders as "Historic Preservation Commission - December 3, 2026" on Today, Queue, the Story page and other desk headline surfaces, while substantive and ordinary headlines are unchanged and stored data is untouched (W467-3).
+- **Release on a held lead restores it and announces only after the write.** Queue and Today Release use the restore path: a held lead with a saved draft returns to Drafted after the ordinary draft warning, and one without a draft returns to New. "Released." appears only after the write succeeds (W467-5, #479).
+- **Open the file on a Dark Desk signal uses that signal's own question and tip.** Signal cards no longer share one generic question; each opens the dialog with its own question and tip (W467-1, #479).
+- **Old procedural meeting headlines display as the meeting name.** Stored transcript-meeting headlines shaped like "meeting/date: item N ... procedural ..." display as just the meeting name on Today, the Queue, the Story page and other desk headline surfaces. Substantive and ordinary headlines are unchanged, and stored data is untouched (W467-3, #479).
+- **Auto-draft skips a lead the AI duplicate check marked as already printed.** The 14+ rule now requires `dup_ai_printed_same is not true`; a lead marked true is skipped, while `false` or `null` still follows the normal 14+ rule (#485).
+
+### Boot and PDF workers
+
+- **The boot-time meeting-file check hashes files in a stream.** Transcript files and info sidecars are hashed with `createReadStream` instead of read whole during reconciliation, so large checks do not block the event loop; missing and unreadable handling is unchanged (DK-2, #484).
+- **After a restart, the first job tick waits for the boot grace.** The fixed 8-second drain is removed. The first drain runs after the boot schema warm-up, a 20-second grace period and durable-job reattach; a reattach failure still releases it. Later drains remain every 20 seconds (DK-2A, #486).
+- **The remaining PDF text readers run in the shared worker.** The PrimeGov vote reader and meeting-minutes page reader now use the off-thread worker (`src/lib/news/pdf-text.ts`), joining text ingest, meeting-agenda items and LibreOffice conversion PDFs. At most 4 parses run at once with a 60-second default timeout; a worker that cannot start falls back in-thread and logs once. The minutes reader reads at most 80 pages and gives the worker its 3-minute download budget. Retained-PDF OCR in Dark Desk remains the separate `ocr.ts` vision path (DK-2B, #486).
+
+### Database, tests and release checks
+
+- **Legal schema setup no longer races on concurrent first calls.** The legal schema setup reuses `createEnsureStateTable`; the concurrent-create retry handles SQLSTATE `23505`, `42P07` and `42710`, and the runtime-DDL allowlist is lowered to the legal schema's statements (T-4, #484).
+- **Windows test paths and nightly browser walks are steadier.** The Windows test helpers handle `Path` versus `PATH` (T-2), the nightly daily-scan walks target the daily timezone line without matching the midday line (T-5), and the Start walk uses `batch-dialog-checks.mjs`, skips leads by ID, ignores alerts already open, and skips the Start steps on CI's fresh app with `START-WALK: SKIPPED` (T-6, #484).
+- **The production release gate requires a complete walk report.** When `PROMOTE_GATE_DIR` is set, `ops/promote.ps1` requires the full 40-character commit's gate JSON with matching `commit` and `testServerCommit`, `ci: "PASS"`, nonempty `devServerRun`, `announcedAt` and `publishWalkReport`; the report must contain exact whole lines `PUBLISH-WALK: PASS` and `START-WALK: PASS`. The CI-only `START-WALK: SKIPPED` is rejected by production; `<commit>.override.txt` remains the documented emergency bypass when nonempty.
+- **The test-environment guard runs on the main thread only** so inherited preloads in PDF worker threads are not refused in the Postgres test lane.
+
+### Documentation
+
+- **DeepSeek 1017 is retired in current docs and tests.** Current operator surfaces and the duplicate-check test outcome name `deepseek-v4.1-flash:1214-cloud`; historical 1017 records remain as history.
+- Release docs, changelog and version surfaces name 0.8.8, and `TODO.md` and `HANDOFF-NEXT-AGENT.md` record the final release path and known backlog. The 0.8.7 release audit and post-deploy notes remain in the history.
 
 ## 0.8.7 — 2026-12-17
 

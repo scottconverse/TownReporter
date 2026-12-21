@@ -1,8 +1,8 @@
 # TownReporter — the manual
 
-**Version 0.8.7 · publication and deployment are recorded separately**
+**Version 0.8.8 · publication and deployment are recorded separately**
 
-[Latest published download](https://github.com/scottconverse/TownReporter/releases/latest) · [0.8.7 release guide and evidence boundaries](releases/0.8.7.md). Source, package metadata, GitHub publication, and running production deployment are separate facts.
+[Latest published download](https://github.com/scottconverse/TownReporter/releases/latest) · [0.8.8 release guide and evidence boundaries](releases/0.8.8.md). Source, package metadata, GitHub publication, and running production deployment are separate facts.
 
 **Screenshots:** The screenshots in Parts 1 and 2 were taken on November 18, 2026 from a test copy of the app (commit 9d6a5c7e) with made-up data. The town is Testerville, Wyoming and the paper is the Testerville Ledger. Some of them show screens that are new in 0.7.0. The [current desk guide](editor-desk.md) is the short written reference and the [editor’s manual](editor.md) is the long one; if a label ever differs from a picture, the words here and on screen are right.
 
@@ -41,7 +41,7 @@ The public paper is the front of the house: a front page, a searchable archive, 
 
 ## Current capabilities and remaining work
 
-**What TownReporter 0.8.7 does.**
+**What TownReporter 0.8.8 does.**
 
 - **Watches and scans.** A watch list of civic sources is read on demand or once a day. Each page is compared with the last saved copy and what changed, vanished or failed to appear becomes a lead. Sources the site refuses are tried through a real browser and the site’s public feeds. A newsletter mailbox can feed in email newsletters. The scan says how many sources it read, skipped and why.
 - **Files and sorts leads.** The Queue scores leads out of 20 (four parts, 1 to 5 each: immediacy, impact, conflict and novelty, each with a reason), spots repeats (“Came back N times”) and possible duplicates, and compares a lead with stories already in print.
@@ -61,7 +61,7 @@ The public paper is the front of the house: a front page, a searchable archive, 
 - A scan interrupted midway does not resume; run it again.
 - Local readiness is not public access. The Windows package installs no tunnel or watchdog.
 
-The [canonical queue](../TODO.md) records current work. [Release 0.8.7](releases/0.8.7.md) separates what is in the source from what is published and deployed.
+The [canonical queue](../TODO.md) records current work. [Release 0.8.8](releases/0.8.8.md) separates what is in the source from what is published and deployed.
 
 ## Newspaper sections
 
@@ -128,7 +128,7 @@ You are responsible for everything that appears on the paper.
 
 # Part 2 — The desk, screen by screen
 
-This is the tour of every screen an editor can use at 0.8.7, with what to click and the exact words on the buttons. The [editor’s manual](editor.md) arranges the same ground as a working day. The screenshots were taken on November 18, 2026 from a test copy of the app with made-up data. If a label ever differs from a picture, the words here and on screen are right.
+This is the tour of every screen an editor can use at 0.8.8, with what to click and the exact words on the buttons. The [editor’s manual](editor.md) arranges the same ground as a working day. The screenshots were taken on November 18, 2026 from a test copy of the app with made-up data. If a label ever differs from a picture, the words here and on screen are right.
 
 The steps are written for any signed-in editor. Where only the owner can do something, the text says so.
 
@@ -371,7 +371,7 @@ The picker on the scan panel is for that press only. If a scan is already runnin
 
 **The daily scan.** The owner sets it up on **Server → Daily scan** (see [The Server page](#the-server-page)). When it is on, the desk reads the owner’s fixed picks first, then every other accepted source oldest-read first, inside the 90-minute budget, once a day at the chosen local time. If the app was off at that time, the next check that same day runs it once; missed days are not replayed. It files leads, and the 14+ drafting rule below then runs on them.
 
-**The paper drafts high-scoring leads by itself.** When a scan finishes, the desk drafts every lead that scores 14 or more (the hot line) and is New or Held. It uses the same Draft path as **Start story**, with the Automatic model pick. Drafting moves a Held lead to Drafted. A Held lead is still never published until you release it. It skips a lead that already has a draft or a draft job, a lead whose draft you stopped, and a lead the scan linked as a possible repeat of a story that was published or killed. A lead linked to a lead that is still open is drafted. A repeat that the scan did not link is not caught. If the draft is refused (for example, no model is set up), the refusal is kept in the lead's notes and the scan still succeeds. This is in 0.7.0.
+**The paper drafts high-scoring leads by itself.** When a scan finishes, the desk drafts every lead that scores 14 or more (the hot line) and is New or Held. It uses the same Draft path as **Start story**, with the Automatic model pick. Drafting moves a Held lead to Drafted. A Held lead is still never published until you release it. It skips a lead that already has a draft or a draft job, a lead whose draft you stopped, and a lead the scan linked as a possible repeat of a story that was published or killed. A lead linked to a lead that is still open is drafted. A repeat that the scan did not link is not caught. It also skips a lead that the scan's AI duplicate check marked as already printed (`dup_ai_printed_same = true`); a `false` or `null` mark still follows the 14+ rule. The 14+ rule is from 0.7.0; the AI-printed skip is in 0.8.8. If the draft is refused (for example, no model is set up), the refusal is kept in the lead's notes and the scan still succeeds.
 
 ## The queue
 
@@ -417,6 +417,7 @@ The picker on the scan panel is for that press only. If a scan is already runnin
 - **Kill** is one press. The lead moves to Killed, and its row stays in place for about 10 seconds with **Killed.**, the headline and **Undo**. A bulk Kill gives each killed row its own **Undo**. The bottom strip still says **Lead killed.** with **Undo**. It shows no reason chips and does not move when the mouse is on it. On a phone **Undo** is at least 44 px tall, with no sideways scroll at 390 px. Kill is not delete: the lead stays under Killed.
 - **Kill with a reason** (More ▾) and **Kill this lead** on the story page open the full **Kill this lead** dialog with quick fills (**Not news**, **Already printed**, **Outside our area**, **Bad source or unreadable**), your own words and an optional link. **Kill as duplicate** remains in the More ▾ menu.
 - **Hold with a reason** lets you say **Waiting on a record or date**, **Waiting on an AI follow-up** or **Not now, maybe later**, plus a note. A held lead waits under Held until you press **Release**.
+- **Release** restores a held lead to the Queue: a lead with a saved draft returns to Drafted after the ordinary warning, and one without a draft returns to New. “Released.” appears only after that write succeeds.
 - If a lead has a draft or a published story, Kill and Hold warn first with **Kill anyway** or **Hold anyway**. The draft and the story are kept.
 - **Bring back** returns a killed lead to the Queue, and a drafted lead comes back as Drafted. It clears the kill timestamp; the kill reason is kept for the history line.
 - **Delete** (in More ▾) asks once, in the row: “Deletes this lead and any draft on it.” Press **Yes, delete** or **Keep**. A deleted lead is kept for 30 days under **Server → Recently deleted**, and **Undo** appears where you deleted it. A published story stays on the paper.
@@ -674,7 +675,7 @@ Dark Desk searches the city and state saved in Paper setup, plus the county save
 Piles show five files at a time (**Show all N**):
 
 - **Open files** — files you are working. Each row shows a status line such as “Reading · 3 of 12 records”, “Stopped · 12 records”, “Case file ready · 12 records”, “Found an answer”, or “Sent to the queue”.
-- **Signals to review** — things the desk noticed: a missing report, a record that changed, an overdue item, an unverified tip. Pressing a card opens **Start a Dark Desk file** with the card’s text filled in; it does not start digging by itself. Each row also carries **Open the file**, which fills the file’s question, and a quiet **Dismiss** that removes the signal with a ten-second **Undo**. Dismissing deletes nothing: a lead’s status and draft are untouched.
+- **Signals to review** — things the desk noticed: a missing report, a record that changed, an overdue item, an unverified tip. Pressing a card opens **Start a Dark Desk file** with the card’s text filled in; it does not start digging by itself. Each row also carries **Open the file**, which opens the dialog with that signal’s own question and tip, and a quiet **Dismiss** that removes the signal with a ten-second **Undo**. Dismissing deletes nothing: a lead’s status and draft are untouched.
 - **Waiting on an AI follow-up** — files that have a follow-up or a page watch attached.
 - **Set aside** — files you set aside or closed. Nothing is deleted.
 
@@ -1005,10 +1006,10 @@ the machine underneath.
 
 Each release publishes `TownReporter-<version>-windows-x64.zip`, its
 `.zip.json` metadata and its `.zip.sha256` sidecar (built by CI with
-`scripts/package-windows.mjs`). For 0.8.7 that is
-`TownReporter-0.8.7-windows-x64.zip`. `Setup.exe` is built by the separate
+`scripts/package-windows.mjs`). For 0.8.8 that is
+`TownReporter-0.8.8-windows-x64.zip`. `Setup.exe` is built by the separate
 "Windows packaged installation" CI workflow into its `windows-setup` Actions
-artifact; use a release's Setup.exe only if that release lists one. The 0.8.7
+artifact; use a release's Setup.exe only if that release lists one. The 0.8.8
 release lists the ZIP, `.zip.json` and `.zip.sha256`.
 
 ## What you need
@@ -1710,9 +1711,11 @@ reconciles configured meeting audio storage, then:
 | Cadence | First run | Work                                                                                                                                       |
 | ------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | 5 minutes | 45 s after boot | Newsletter mailboxes, YouTube capture retries, due page and source monitors, daily scans (`tickDailyScans`), routine edition runs (`tickRoutineNoticeEditions`), follow-ups |
-| 20 seconds | 8 s after boot | Drain queued jobs into their lanes                                                                                                       |
+| 20 seconds | boot warm-up + 20 s grace + reattach | Drain queued jobs into their lanes; then every 20 seconds                                                                                  |
 | 1 hour  | 60 s after boot | Stats reports, the daily source-yield refresh, trial and dormant source passes, minutes-vote reads                                          |
 | 1 minute | 3 min after boot | Meaning-search fill (unless `TOWNREPORTER_MEANING_SEARCH=off`); an hourly prune beside it                                                  |
+
+The first job drain runs after the boot schema warm-up, a 20-second grace period and durable-job reattachment; if reattachment fails, it still releases the drain. Later drains remain every 20 seconds.
 
 A tick is skipped while the previous one is still running. Each hourly task has
 its own try/catch so one failing task cannot stop the others. `ops/cron-tick.ps1`
@@ -1993,9 +1996,17 @@ Everything before that is advice.
 
 ## Document reading
 
-`ingest.ts` reads PDFs with `unpdf`, falls back to a raw text-object parse, and
-marks image-only pages for OCR (`ocr.ts`). OCR uses `OCR_AUTOMATIC_ORDER` or the
-model the owner assigned to the `ocr` job. Excel (`.xlsx .xls .ods`), PowerPoint
+PDF text extraction for ingest, meeting-agenda items, LibreOffice conversion
+output, PrimeGov vote documents and the meeting-minutes page reader runs through
+the shared off-thread worker (`src/lib/news/pdf-text.ts` and
+`pdf-text-worker.mjs`): at most 4 parses at once, a 60-second default timeout,
+and a once-logged in-thread fallback if the worker cannot start. The minutes
+reader caps a read at 80 pages and gives the worker its 3-minute download
+budget. The ingest path reads PDFs with `unpdf`, falls back to a raw
+text-object parse, and marks image-only pages for OCR (`ocr.ts`); OCR remains
+the separate vision path, including Dark Desk's retained-PDF **Read entire PDF**
+reader, and uses `OCR_AUTOMATIC_ORDER` or the model the owner assigned to the
+`ocr` job. Excel (`.xlsx .xls .ods`), PowerPoint
 (`.pptx .ppt .odp`) and `.odt` files go through headless LibreOffice
 (`libreoffice.server.ts`): one conversion at a time, a 2-minute limit, a fresh
 temporary profile with macros off, the stuck process stopped by PID. Without
@@ -2440,7 +2451,7 @@ automatic attempts over three days, each recorded as a `meeting-auto-draft`
 audit. Killed and held leads are never drafted, and boards and commissions get
 the score and headline only. Meeting leads filed before 0.8.4 whose
 transcript-story score was 0 are re-scored and re-headed once at boot, with no
-model call; the boot log says how many.
+model call; the boot log says how many. Old stored transcript-meeting headlines shaped like "meeting/date: item N procedural..." display as just the meeting name on Today, the Queue, the Story page and other desk headline surfaces. This is display-only: substantive and ordinary headlines and the stored data are unchanged.
 
 ```mermaid
 flowchart TB

@@ -2,7 +2,7 @@
 
 > The public record is only the beginning.
 
-**Current software version: [0.8.7](docs/releases/0.8.7.md)** (2026-12-17). The live paper is [townreporter.org](https://townreporter.org), the Longmont, Colorado edition. [Download the Windows release](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.7) · [Landing page](https://scottconverse.github.io/TownReporter/) · [Manual](docs/manual.md) · [Changelog](CHANGELOG.md)
+**Current software version: [0.8.8](docs/releases/0.8.8.md)** (2026-12-20). The live paper is [townreporter.org](https://townreporter.org), the Longmont, Colorado edition. [Download the Windows release](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.8) · [Landing page](https://scottconverse.github.io/TownReporter/) · [Manual](docs/manual.md) · [Changelog](CHANGELOG.md)
 
 A civic newsroom you run yourself. A public paper on the front, a signed-in editor desk behind it. The working edition watches Longmont, Colorado: meetings, packets, minutes, money, contracts, and the YouTube tapes. Ordinary reporting is reviewed and published by a person. Approved sources can produce automatic roundups of library, recreation, community-event, registration, waste-collection and public-meeting notices through fixed templates.
 
@@ -14,7 +14,16 @@ MIT licensed. Clone it. Point it at your city.
 
 ---
 
-## What is new in 0.8.7
+## What is new in 0.8.8
+
+This final planned release collects the changes on main after 0.8.7, including PRs #479, #484, #485 and #486. The long list is in the [changelog](CHANGELOG.md#088--2026-12-20) and the [release guide](docs/releases/0.8.8.md). Known open items are in [TODO.md](TODO.md).
+
+- **Held leads release cleanly, and Dark Desk signals open with their own question.** Queue and Today **Release** restore a held lead to Drafted (with a saved draft, after the ordinary warning) or New (without one), and say "Released." only after the write succeeds. **Open the file** on a signal now opens the dialog with that signal's own question and tip (#479).
+- **Auto-draft skips printed repeats.** The 14+ rule no longer drafts a lead whose AI duplicate-check field, `dup_ai_printed_same`, is `true`. A `false` or `null` field still follows the normal 14+ rule (#485).
+- **Restarts and PDF reading stay responsive.** Boot meeting-file checks hash in a stream; after a restart the first job tick waits for the schema warm-up, a 20-second grace and durable-job reattach; and the PrimeGov vote reader and meeting-minutes page reader parse PDFs in the shared worker, with a 3-minute minutes budget (#484, #486). Retained-PDF OCR is still a separate vision path.
+- **Desk display and release checks are tighter.** Old procedural meeting headlines display as the meeting name without changing stored data, legal-schema first use no longer races, Windows and walk tests are steadier, and production promotion requires a complete release-gate report with Publish and Start passes (#479, #484).
+
+## What was new in 0.8.7
 
 This release collects the changes on main after 0.8.6, including the Colorado state ground, the Dec 10 walk fixes, scan and model-list repairs, the optional midday scan, the PDF worker restart fix, and the DeepSeek 1214 backup model. The long list is in the [changelog](CHANGELOG.md#087--2026-12-17) and the [release guide](docs/releases/0.8.7.md).
 
@@ -89,7 +98,7 @@ This release collects the changes on main after 0.8.6, including the Colorado st
 21 pull requests since 0.6.92 (#398 to #418): 15 code changes and 6 documentation changes. The long list is in the [changelog](CHANGELOG.md#070--2026-11-19) and the [release guide](docs/releases/0.7.0.md).
 
 - **Community resources, phases 1 to 4.** `/registry` has a **Search** box, **Category** and **Language** filters and 25 services to a page. Each service has its own page at `/registry/<id>`, with a **Something wrong here?** link that opens **Corrections**. A read-only JSON API, version 1, is at `/api/registry/v1`. On `/desk/registry` an editor can **Import a directory file** with a **Preview**, open **All details** for an entry, **Remove** and **Restore** rows, review each waiting change (**Accept and apply**, **Accept without applying**, **Reject**), record a check in **Verification**, see the **Needs checking** list, and press **Download directory file**. Saving or publishing an entry no longer marks it verified; only a recorded check does. Migrations 0165 and 0166. See [docs/navigator/hsds-import.md](docs/navigator/hsds-import.md) and [docs/navigator/registry-api.md](docs/navigator/registry-api.md) (#409 to #412).
-- **Auto-draft at 14+.** After a scan, a lead that scores 14 or more is drafted on its own, whether it is new or held. A lead the scan linked as a possible repeat of a published or killed lead is skipped (#400, #405, #406).
+- **Auto-draft at 14+.** After a scan, a lead that scores 14 or more is drafted on its own, whether it is new or held. A lead the scan linked as a possible repeat of a published or killed lead is skipped, and so is a lead the AI duplicate check marked as already printed; a `false` or `null` mark still follows the 14+ rule (#400, #405, #406, #485).
 - **Queue.** **Start N stories** drafts every ticked lead, including ticked leads that are not on screen, and the batch has no five-lead limit (#407).
 - **Drafts.** Each row has a tick box, with **Select all shown**, **Publish N selected** and **Kill N selected** (one **Undo** puts them all back). **Publish all drafts** now publishes on one press, with no confirm box. The Queue and Drafts counts in the left nav refresh every 15 seconds (5 seconds during a scan) (#401, #402).
 
@@ -376,7 +385,7 @@ The full write-up, with the drawings, is [docs/manual.md](docs/manual.md) Parts 
 | Security policy and how to report a vulnerability          | [SECURITY.md](SECURITY.md)                                                                      |
 | **Architecture diagrams** (rendered SVG + Mermaid source)  | [docs/diagrams/README.md](docs/diagrams/README.md) · [scan architecture](docs/diagrams/scan-architecture.md) |
 | Screenshots and how they were taken                        | [docs/images/README.md](docs/images/README.md)                                                  |
-| Release history and per-version guides                     | [docs/releases/README.md](docs/releases/README.md) · [0.8.7](docs/releases/0.8.7.md)             |
+| Release history and per-version guides                     | [docs/releases/README.md](docs/releases/README.md) · [0.8.8](docs/releases/0.8.8.md)             |
 | Every change, line by line                                 | [CHANGELOG.md](CHANGELOG.md)                                                                    |
 | Third-party licenses                                       | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE)                           |
 | Landing page                                               | [docs/index.html](docs/index.html) · [live page](https://scottconverse.github.io/TownReporter/) |
@@ -390,9 +399,9 @@ GitHub Pages is the landing page, not the newsroom. It is served from `main` / `
 
 ## Install on Windows
 
-The release at [github.com/scottconverse/TownReporter/releases/tag/v0.8.7](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.7) carries three files: `TownReporter-0.8.7-windows-x64.zip`, its `.zip.json` (the exact source commit) and its `.zip.sha256` (the hash). Download the ZIP, not the "Source code" archive, and extract it completely into a folder you intend to keep. Open **Install TownReporter.cmd**. It downloads pinned Node and PostgreSQL, checks their hashes, installs the application, Chromium and a private database, and builds the app on your computer. The default local paper is **http://127.0.0.1:4388**, and the installer prints the one-time setup code for claiming the desk. A first manual workflow takes under an hour on a normal connection; that is a goal, not a measured result for every computer.
+The release at [github.com/scottconverse/TownReporter/releases/tag/v0.8.8](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.8) carries three files: `TownReporter-0.8.8-windows-x64.zip`, its `.zip.json` (the exact source commit) and its `.zip.sha256` (the hash). Download the ZIP, not the "Source code" archive, and extract it completely into a folder you intend to keep. Open **Install TownReporter.cmd**. It downloads pinned Node and PostgreSQL, checks their hashes, installs the application, Chromium and a private database, and builds the app on your computer. The default local paper is **http://127.0.0.1:4388**, and the installer prints the one-time setup code for claiming the desk. A first manual workflow takes under an hour on a normal connection; that is a goal, not a measured result for every computer.
 
-CI also builds a self-contained `TownReporter-<version>-Setup.exe` and its SHA-256 sidecar in the **windows-setup** Actions artifact. It bundles Node, PostgreSQL, Chromium and the compiled application and installs without downloading. It is not a release asset of 0.8.7, and no fresh-machine human acceptance of it is claimed here.
+CI also builds a self-contained `TownReporter-<version>-Setup.exe` and its SHA-256 sidecar in the **windows-setup** Actions artifact. It bundles Node, PostgreSQL, Chromium and the compiled application and installs without downloading. It is not a release asset of 0.8.8, and no fresh-machine human acceptance of it is claimed here.
 
 Follow the [Windows installation guide](docs/windows-install.md) for setup, start and stop, private data and troubleshooting. Public hosting and AI provider setup are separate from local installation.
 
@@ -678,7 +687,8 @@ Seventeen rendered diagrams, each with its Mermaid source beside it. The index i
 
 ## Recent releases
 
-- **[0.8.7](docs/releases/0.8.7.md)** (2026-12-17), the current version. Statewide Colorado stories file under Colorado, scans read watched-site follow-ups and preview upcoming agendas, the optional midday scan works, restarts serve pages first, and the Dec 10 walk, model-list, DeepSeek 1214 and watchdog fixes are included (no migration).
+- **[0.8.8](docs/releases/0.8.8.md)** (2026-12-20), the final planned release. Held-lead Release restores the lead and waits for the write; Dark Desk signals open with their own question and tip; old procedural meeting headlines show as the meeting name; auto-draft skips leads marked already printed by the AI duplicate check; boot hashing streams, the first job tick waits for warm-up, a 20-second grace and durable-job reattach, and the PrimeGov vote and minutes readers parse PDFs off-thread with a 3-minute minutes budget. Legal-schema, Windows test, walk and release-gate repairs are included, and DeepSeek docs name 1214 (no migration).
+- **[0.8.7](docs/releases/0.8.7.md)** (2026-12-17). Statewide Colorado stories file under Colorado, scans read watched-site follow-ups and preview upcoming agendas, the optional midday scan works, restarts serve pages first, and the Dec 10 walk, model-list, DeepSeek 1214 and watchdog fixes are included (no migration).
 - **[0.8.6](docs/releases/0.8.6.md)** (2026-12-05). No desk screen loads every full lead any more, so Today, Sources, Import, the desk search and "Draft the selected leads" work on a desk of thousands of leads. Old meeting leads are re-scored at boot, and the faults from the Dec 5 walk are fixed (no migration).
 - **[0.8.5](docs/releases/0.8.5.md)** (2026-12-05). The automatic City Council draft now resolves its model in the built server, so the hourly clock no longer refuses with "No model is set up yet" when a local model is up. The docs say the live paper runs 0.8.4 (no migration).
 - **[0.8.4](docs/releases/0.8.4.md)** (2026-12-04). A captured City Council meeting gets a real four-part score, a real headline and its own draft, retried hourly up to three times over three days. Dark Desk signals can be dismissed with Undo (migration 0169). The scheduled tasks run at Normal priority and the daily-scan alert uses the scheduler's time zone.
