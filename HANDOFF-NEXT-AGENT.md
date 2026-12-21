@@ -1,5 +1,7 @@
 # TownReporter — current development handoff
 
+> **Start with [HANDOFF.md](HANDOFF.md)** (cold-start handoff, 2026-12-20). This file is older notes and history.
+
 ## Final release handover — 2026-12-20
 
 **Final release status, 2026-12-20.** TownReporter 0.8.8 is the final planned release. The release path is: release branch + pull request → Dev on port 3100 → Test on port 3400 walk with **Publish** and **Start** → production release-gate file → production. The gate file must match the full commit, the Dev run and the Test commit, carry CI `PASS`, and name a walk report containing `PUBLISH-WALK: PASS` and `START-WALK: PASS`; CI's `START-WALK: SKIPPED` is valid only for its fresh app and is rejected by the production gate.
