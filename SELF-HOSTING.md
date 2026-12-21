@@ -2,7 +2,7 @@
 
 Repository documentation version: **0.8.8**
 
-Release baseline: **0.8.8**, released 2026-12-20 (tag `v0.8.8`). The live paper will run 0.8.8 after the production deploy on 2026-12-20. The changes after 0.8.7 add the held-lead Release and Dark Desk signal fixes, the auto-draft printed-repeat skip, streamed meeting-file hashing, a boot-grace first job tick, the PrimeGov vote and meeting-minutes PDF readers on the shared worker, legal-schema and test/release-gate repairs, and the DeepSeek 1214 documentation cleanup. There is no migration. The release assets are `TownReporter-0.8.8-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
+Release baseline: **0.8.8**, released 2026-12-20 (tag `v0.8.8`). The live paper runs 0.8.8, deployed 2026-12-20 at about 7:26 PM Mountain. The changes after 0.8.7 add the held-lead Release and Dark Desk signal fixes, the auto-draft printed-repeat skip, streamed meeting-file hashing, a boot-grace first job tick, the PrimeGov vote and meeting-minutes PDF readers on the shared worker, legal-schema and test/release-gate repairs, and the DeepSeek 1214 documentation cleanup. There is no migration. The release assets are `TownReporter-0.8.8-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
 
 **New installations:** use the [Windows installation guide](docs/windows-install.md), not the machine-specific scripts described below.
 
