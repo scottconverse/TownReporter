@@ -2,6 +2,12 @@
 
 Current software version: **0.8.8** (released 2026-12-20). Publication state is recorded by GitHub: [release v0.8.8](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.8).
 
+## Unreleased
+
+### Operations
+
+- **The 20-second job clock opens when the boot grace ends, not when the reattach drain finishes.** In 0.8.8 the clock stayed shut until the start-up reattach drain returned, and that drain runs resumed jobs to the end, so after a restart in the middle of a long scan the clock could stay shut for the whole scan. Jobs that only the clock starts would then have waited. The first drain still waits for the schema warm-up and the 20-second grace (DK-2A follow-up).
+
 ## 0.8.8 — 2026-12-20
 
 This final planned release covers the changes on main after 0.8.7, including PRs #479, #484, #485 and #486. The release guide is [docs/releases/0.8.8.md](docs/releases/0.8.8.md). The number after a change is the pull request that made it. There is no migration. TownReporter 0.8.8 is the last planned release; the known open items are in [TODO.md](TODO.md).

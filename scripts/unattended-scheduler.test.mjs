@@ -22,6 +22,7 @@ export const restoreYoutubeCaptureRetries = async () => {};
 const jobsUrl = stubUrl(`
 export async function reattachDurableJobsOnStartup() {
   globalThis.__dk2SchedulerEvents.push("reattach");
+  if (globalThis.__dk2ReattachHangs) return new Promise(() => {});
   if (globalThis.__dk2ReattachFails) throw new Error("reattach failed");
 }
 export async function drainQueuedJobs() {
@@ -66,6 +67,7 @@ function prepareEnvironment(t, reattachFails) {
       delete globalThis.__unattendedSchedulerStarted__;
       delete globalThis.__dk2SchedulerEvents;
       delete globalThis.__dk2ReattachFails;
+      delete globalThis.__dk2ReattachHangs;
       if (previousMeaningSearch === undefined) delete process.env.TOWNREPORTER_MEANING_SEARCH;
       else process.env.TOWNREPORTER_MEANING_SEARCH = previousMeaningSearch;
     },
@@ -127,6 +129,26 @@ test("a failed boot reattach still releases the first job tick after the grace",
       "the failure settles the gate and the first tick runs",
     );
     assert.equal(errorLog.mock.callCount(), 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test("a long boot reattach drain does not hold the 20-second job clock shut", async (t) => {
+  const { events, cleanup } = prepareEnvironment(t, false);
+  globalThis.__dk2ReattachHangs = true;
+  try {
+    const { startUnattendedScheduler } = await import(schedulerUrl);
+    startUnattendedScheduler({ waitForWarmup: async () => {} });
+    await flush();
+
+    t.mock.timers.tick(20_000);
+    await flush();
+    assert.deepEqual(events, ["reattach"], "the resumed work is still running");
+
+    t.mock.timers.tick(20_000);
+    await flush();
+    assert.deepEqual(events, ["reattach", "drain"], "the clock ticks while the reattach drain runs");
   } finally {
     cleanup();
   }

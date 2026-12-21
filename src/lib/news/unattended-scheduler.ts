@@ -210,7 +210,13 @@ export function startUnattendedScheduler(options: UnattendedSchedulerOptions = {
   */
   void reattachAfterBootGrace({
     warmup: options.waitForWarmup ?? (() => Promise.resolve()),
-    reattach: reattachDurableJobsOnStartup,
+    // Open the job clock when the grace ends, not when the reattach drain
+    // finishes: that drain runs resumed jobs to the end (a whole scan), and
+    // the 20 s tick must keep serving other lanes and stale rows meanwhile.
+    reattach: () => {
+      bootGraceDone = true;
+      return reattachDurableJobsOnStartup();
+    },
   })
     .catch((err) => {
       console.error("[townreporter] startup job reattachment failed:", err);
