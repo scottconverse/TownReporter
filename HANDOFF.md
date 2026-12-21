@@ -45,9 +45,10 @@ builds) short or run them on CI.
 | `C:\Users\scott\Desktop\Code\tr-dev-app` | Dev server app checkout (git worktree, detached at the commit under test). |
 | `C:\Users\scott\Desktop\Code\townreporter-test` | Test server data and walk scripts (Postgres on 5547, app on 3400). |
 | `C:\Users\scott\Desktop\Code\tr-test-app` | Test server app checkout. |
-| `C:\Users\scott\Desktop\Code\townreporter-deepseek-oversight` | Release tools: `tools\dev-server.ps1`, `tools\test-server.ps1`, `gates\` (deploy gate files), `deploy-kit\`, `briefs\`. |
-| `C:\dev\TownReporter\` | Deploy staging root. The elevated helper only runs scripts under `C:\dev\`. Each deploy gets its own subfolder. |
-| `C:\Users\scott\Desktop\Goals\TownReporter-OPEN-FINDINGS.md` | The findings list (the bug and decision log). A copy is in the tooling repo. |
+| `C:\Users\scott\Desktop\Code\townreporter-deepseek-oversight` | Release tools. It is its own private repo, `scottconverse/townreporter-deepseek-oversight`, shared with other projects. Holds `tools\dev-server.ps1`, `tools\test-server.ps1`, `tools\fast-pg.ps1`, `gates\` (deploy gate files), `deploy-kit\`, `briefs\`. |
+| `C:\Users\scott\Desktop\Code\tr-fasttest-pg` | Fast throwaway Postgres for tests (port 5549), run by `tools\fast-pg.ps1`. |
+| `C:\dev\TownReporter\` | Deploy staging root. The elevated helper only runs scripts under `C:\dev\`. Each deploy gets its own subfolder. Two files in `deploy-dec20-98e2ffb7\` stay until the live app restarts, because the app holds them open. |
+| Findings list | The bug and decision log is `goals/TownReporter-OPEN-FINDINGS.md` in the private repo `scottconverse/townreporter-tooling`. It is no longer on this PC. Keep it up to date there. |
 
 ### Ports and processes
 
@@ -75,7 +76,8 @@ owning script recorded, or with the scripts below.
 | `TownReporter Watchdog` | every 5 min | `ops\watchdog.ps1`: health check, restart if down, nightly backup |
 | `TownReporter Monitors` | every 5 min | `ops\cron-tick.ps1`: calls the app's scheduled jobs (scans, roundups) |
 | `TownReporter Nightly Proof` | disabled | old nightly check |
-| `TownReporter backup to 5070 Ti` | **disabled 2026-12-20** | copied the newest backup from D: to a second PC |
+
+The old tasks `TownReporter backup to 5070 Ti` and `TownReporter PG 128MB Nov21` were deleted on 2026-12-20.
 
 All four live tasks run as user `scott` with logon type S4U (no window).
 
@@ -145,7 +147,7 @@ What is set now:
   Postgres (`townreporter_prerollout_<stamp>`). These make a database undo
   possible: `ops\promote.ps1 -RollbackDatabase <name>`.
 - 8 older dumps are on the second PC `blackwell-5070ti` in
-  `~\TownReporter-backups`. Its copy task is disabled. Nothing reads them.
+  `~\TownReporter-backups`. Its copy task was deleted. Nothing reads them.
 
 ---
 
@@ -229,7 +231,7 @@ changed.
      `.env` and turns the watchdog back on. Results go to
      `deploy-result.json` and `promote-output.txt` in that folder.
    - Then run `post-deploy-render-check.ps1`. It must print `RENDER: PASS`.
-   - Write one line in the findings list: what shipped, when, and the undo line.
+   - Write one line in the findings list (tooling repo): what shipped, when, and the undo line.
 8. **Undo.** Code: deploy the previous commit the same way. Database:
    `ops\promote.ps1 -RollbackDatabase townreporter_prerollout_<stamp>`
    (loses data written after that stamp).
@@ -267,6 +269,7 @@ To ship what is on `main` now (`81c16daf`): do steps 4 to 7 for that commit.
 | `HANDOFF-NEXT-AGENT.md` | Older handover notes and history |
 | `ops/*.ps1` | Every run, backup and deploy script, each with a header comment |
 | Private repo `scottconverse/townreporter-tooling` | Findings list, gate files, release tools, worker briefs and reports, walk reports, the owner's rule files. See its `README.md`. |
+| Private repo `scottconverse/townreporter-deepseek-oversight` | The live copy of the release tools folder on the host (Dev/Test scripts, gates). |
 
 ---
 
@@ -286,8 +289,15 @@ Details for each are in `TODO.md` and the findings list.
 
 ## 10. Cleanup done on 2026-12-20
 
-- Removed old worktrees, scratch folders, old deploy folders and run logs on C:
-  after their content was on GitHub (this repo or `townreporter-tooling`).
-- Deleted the dead one-off task `TownReporter PG 128MB Nov21`.
+- Removed old worktrees, scratch folders, old deploy folders, run logs, old
+  Goals files and an old Dec 11 backup on C:, after their content was on
+  GitHub (this repo, `townreporter-tooling` or `townreporter-deepseek-oversight`).
+- Kept: the live app, live Postgres, `C:\TownReporter-backups`, Dev, Test,
+  `tr-fasttest-pg`, the release tools and the gate files.
+- Not touched: the worktree `C:\Users\scott\Documents\Codex\qr9\reporter`
+  (branch `candidate/quorumrelay-dev11-local`, not on GitHub). It belongs to
+  other work.
+- Deleted the dead tasks `TownReporter PG 128MB Nov21` and
+  `TownReporter backup to 5070 Ti`.
 - D: cleanup: see the owner's note in the tooling repo `README.md`
   (some deletes on D: had to be run by the owner by hand).
