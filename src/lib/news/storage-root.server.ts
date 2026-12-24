@@ -24,9 +24,9 @@ export { normalizeAbsolutePath } from "./absolute-path.ts";
 
 export function storageRootRejectionReason(raw: string | null | undefined): string | null {
   const value = (raw ?? "").trim();
-  if (!value) return "Storage root is required. Enter an absolute folder path, e.g. C:\\TownReporter\\meetings";
+  if (!value) return "Storage root is required. Enter an absolute folder path, e.g. D:\\TownReporter\\meetings";
   if (!isAbsolutePathAnyPlatform(value)) {
-    return `Storage root must be an absolute path (got "${value}"). Enter a full path such as C:\\TownReporter\\meetings or /mnt/data/meetings.`;
+    return `Storage root must be an absolute path (got "${value}"). Enter a full path such as D:\\TownReporter\\meetings or /mnt/data/meetings.`;
   }
   return null;
 }

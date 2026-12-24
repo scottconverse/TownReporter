@@ -522,7 +522,7 @@ Check "and promote's 'the backup is at' points at C:, where it really is" ($run.
 $held4 = Get-TownReporterBackupAlertConditions -App $script:app -EnvFile (Join-Path $script:app ".env") -BackupDir $script:backupDir -StateFile $script:state -OffsiteDir (Join-Path $blocker "D") -MinFreeGb 1 -Now ([datetime]"2026-09-26 03:00")
 $held4Failing = @($held4 | Where-Object { $_.Id -eq 'offsite-failing' })[0]
 Check "the alert is on" ($held4Failing.Active -eq $true) $held4Failing.Detail
-Check "and the alert says plainly that nothing was deleted and where the backups are" ($held4Failing.Detail -match 'Nothing was deleted; the backups stay in the local backup folder until .+ works again') $held4Failing.Detail
+Check "and the alert says plainly that nothing was deleted and where the backups are" ($held4Failing.Detail -match ('Nothing was deleted; the backups stay in the local backup folder until ' + [regex]::Escape((Join-Path $blocker "D")) + ' works again')) $held4Failing.Detail
 $held4Stale = @($held4 | Where-Object { $_.Id -eq 'backup-stale' })[0]
 Check "a fresh backup on C: is not stale just because D: is gone" ($held4Stale.Active -eq $false) $held4Stale.Detail
 

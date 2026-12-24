@@ -4,7 +4,7 @@ Use Setup.exe for the self-contained local newsroom. The older online source-ZIP
 
 ## Self-contained Setup.exe
 
-CI (the **Windows packaged installation** workflow) builds `TownReporter-<version>-Setup.exe` and its `.sha256` sidecar in the **windows-setup** Actions artifact, and installs it on a fresh Windows runner with outbound networking blocked. The 0.8.8 release lists the source ZIP, its `.zip.json` metadata and its `.zip.sha256` sidecar; a Setup.exe is available only from a release that lists one or from that Actions artifact. A fresh-machine human acceptance result is not documented here.
+CI (the **Windows packaged installation** workflow) builds `TownReporter-<version>-Setup.exe` and its `.sha256` sidecar in the **windows-setup** Actions artifact, and installs it on a fresh Windows runner with outbound networking blocked. The 0.8.9 release lists the source ZIP, its `.zip.json` metadata and its `.zip.sha256` sidecar; a Setup.exe is available only from a release that lists one or from that Actions artifact. A fresh-machine human acceptance result is not documented here.
 
 1. On Windows 10/11 x64, obtain the **windows-setup** artifact from a successful **Windows packaged installation** Actions run. For a published release, use its Setup.exe asset only if that release actually provides one.
 2. Double-click Setup.exe and choose a folder. The default is `%LOCALAPPDATA%\Programs\TownReporter`. Node, PostgreSQL, app-local Visual C++ DLLs, Chromium and the compiled app are bundled. Installation needs no internet, npm, local build, preinstalled runtime or administrator rights.

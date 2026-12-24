@@ -526,9 +526,10 @@ steps when no job is running:
 2. Back up the database.
 3. In one transaction, replace the old folder with the new one at the start of
    `meeting_capture_settings.storage_root`, `meeting_audio_captures.storage_path`
-   and `info_path`, `meeting_capture_records.audio_path`, `caption_path` and
-   `partial_path`, `meeting_transcript_artifacts.storage_path` and `info_path`,
-   and `workDir` in `drafts.run_stats`.
+   and `info_path`, `meeting_capture_records.audio_path` and `caption_path`,
+   `meeting_transcript_artifacts.storage_path` and `info_path`,
+   `meeting_artifact_storage_findings.quarantine_path`, and `workDir` in
+   `drafts.run_stats`. Leave `original_path` in the findings: it is history.
 4. Run the copy again for files written in between, then check that every path in
    those columns opens.
 

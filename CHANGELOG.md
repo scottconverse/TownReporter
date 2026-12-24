@@ -12,7 +12,6 @@ A small maintenance release after 0.8.8, including PRs #488 and #489. The releas
 
 - **The 20-second job clock opens when the boot grace ends, not when the reattach drain finishes.** In 0.8.8 the clock stayed shut until the start-up reattach drain returned, and that drain runs resumed jobs to the end, so after a restart in the middle of a long scan the clock could stay shut for the whole scan. Jobs that only the clock starts would then have waited. The first drain still waits for the schema warm-up and the 20-second grace (DK-2A follow-up, #488).
 - **The Control page and the backup alerts name the real backup drive.** The card said "Copy on D:" whatever drive the backup folder was on. It now reads the drive from the folder ("Copy on C:"), and the sentences shown when nothing was deleted name the folder. The two backup alerts say "The second copy of the backups is failing" and "The backup drive is running out of room".
-- **The example folder on the Meeting capture settings is on C:.** Only the example text changed.
 
 ### Tests and documentation
 

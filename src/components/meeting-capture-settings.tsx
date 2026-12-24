@@ -170,11 +170,11 @@ export function MeetingCaptureSettings() {
           </div>
         </Field>
 
-        <Field label="Storage root" hint="Absolute folder for captured artifacts. May be on a different drive (e.g. C:\\TownReporter\\meetings). Verified writable when you save.">
+        <Field label="Storage root" hint="Absolute folder for captured artifacts. May be on a different drive (e.g. D:\\TownReporter\\meetings). Verified writable when you save.">
           <input
             className={inputClass}
             aria-label="Storage root"
-            placeholder="C:\\TownReporter\\meetings"
+            placeholder="D:\\TownReporter\\meetings"
             value={storageRoot ?? ""}
             onChange={(e) => { setStorageRoot(e.target.value); setSaved(false); }}
           />

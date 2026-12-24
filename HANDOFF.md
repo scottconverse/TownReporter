@@ -11,10 +11,8 @@ owner (`scottconverse`) for access.
 ## State in one look
 
 - Live: https://townreporter.org runs **0.8.8** (commit `98e2ffb7`), deployed 2026-12-20.
-- `main` adds one small code fix that is not deployed yet: PR 488, the job
-  clock no longer waits for the boot "reattach" drain (see `CHANGELOG.md`,
-  `## Unreleased`). Later commits are docs only.
-- Backlog: `TODO.md`. Release notes: `docs/releases/0.8.8.md`.
+- `main` is 0.8.9, a small maintenance release (see `CHANGELOG.md`).
+- Backlog: `TODO.md`. Release notes: `docs/releases/0.8.9.md`.
 
 ## How a change ships (short form)
 

@@ -924,7 +924,19 @@ test("the backup copy card names its drive and says plainly when nothing was del
   assert.match(card.detail, /Nothing was deleted; the backups stay in the local backup folder until D:\\TownReporter-backups works again/);
   assert.match(card.detail, /^3 copies on D:\\TownReporter-backups/);
   assert.equal(card.label, "Copy on D:");
-  assert.equal(offsiteCardLabel("C:\\TownReporter-backups"), "Copy on C:");
+  // The same card through the page's own status, with the backups on C:.
+  const onC = await collectStatus({
+    appRoot: ".",
+    now: NOW,
+    timeZone: DENVER,
+    probes: probeSet({
+      offsite: () => ({
+        ok: true, known: true, dir: "C:\\TownReporter-backups", verified: 0, count: 3, freeGb: 900,
+        at: "2026-09-25T20:04:00.000Z", failing: false, reason: null, localCount: 0, pruneBlocked: null, detail: null,
+      }),
+    }),
+  });
+  assert.equal(cardFor(onC, "offsite").label, "Copy on C:");
   assert.equal(offsiteCardLabel("\\\\nas\\backups"), "Copy of the backups");
   assert.equal(offsiteCardLabel(null), "Copy of the backups");
 });
