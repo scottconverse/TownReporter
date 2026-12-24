@@ -10,7 +10,7 @@ owner (`scottconverse`) for access.
 
 ## State in one look
 
-- Live: https://townreporter.org runs **0.8.8** (commit `98e2ffb7`), deployed 2026-12-20.
+- Live: https://townreporter.org runs **0.8.9** (commit `28004080`), deployed 2026-12-23.
 - `main` is 0.8.9, a small maintenance release (see `CHANGELOG.md`).
 - Backlog: `TODO.md`. Release notes: `docs/releases/0.8.9.md`.
 
