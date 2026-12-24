@@ -501,13 +501,13 @@ $conditions = @(
 )
 $r = Invoke-TownReporterAlertCheck -App $script:app -StateFile $alertsFile -EnvFile (Join-Path $script:app ".env") -Conditions $conditions -Now $t -Notify $notify
 Check "an alert fires once" (@($script:events | Where-Object { $_.Event -eq 'started' -and $_.Id -eq 'offsite-failing' }).Count -eq 1)
-Check "it is worded for a person, not for a log" (($script:events[0].Message -eq 'The copy of the backups to drive D: is failing')) ($script:events[0].Message)
+Check "it is worded for a person, not for a log" (($script:events[0].Message -eq 'The second copy of the backups is failing')) ($script:events[0].Message)
 Check "there were no other events" ($script:events.Count -eq 1)
 $r = Invoke-TownReporterAlertCheck -App $script:app -StateFile $alertsFile -EnvFile (Join-Path $script:app ".env") -Conditions $conditions -Now $t.AddMinutes(5) -Notify $notify
 Check "it does not fire again while it stays broken" ($script:events.Count -eq 1)
 
 $onDisk = Get-Content -Raw -LiteralPath $alertsFile | ConvertFrom-Json
-Check "the Control page can read the alert straight out of logs\alerts.json" ($onDisk.firing.'offsite-failing'.message -eq 'The copy of the backups to drive D: is failing')
+Check "the Control page can read the alert straight out of logs\alerts.json" ($onDisk.firing.'offsite-failing'.message -eq 'The second copy of the backups is failing')
 
 # The nightly run itself, with D: still gone: the backup is still taken, it
 # stays on C:, and nothing anywhere is deleted. It warns; it never blocks.
@@ -522,7 +522,7 @@ Check "and promote's 'the backup is at' points at C:, where it really is" ($run.
 $held4 = Get-TownReporterBackupAlertConditions -App $script:app -EnvFile (Join-Path $script:app ".env") -BackupDir $script:backupDir -StateFile $script:state -OffsiteDir (Join-Path $blocker "D") -MinFreeGb 1 -Now ([datetime]"2026-09-26 03:00")
 $held4Failing = @($held4 | Where-Object { $_.Id -eq 'offsite-failing' })[0]
 Check "the alert is on" ($held4Failing.Active -eq $true) $held4Failing.Detail
-Check "and the alert says plainly that nothing was deleted and the backups are on C:" ($held4Failing.Detail -match 'Nothing was deleted; the backups stay on this machine \(C:\) until D: works again') $held4Failing.Detail
+Check "and the alert says plainly that nothing was deleted and where the backups are" ($held4Failing.Detail -match 'Nothing was deleted; the backups stay in the local backup folder until .+ works again') $held4Failing.Detail
 $held4Stale = @($held4 | Where-Object { $_.Id -eq 'backup-stale' })[0]
 Check "a fresh backup on C: is not stale just because D: is gone" ($held4Stale.Active -eq $false) $held4Stale.Detail
 

@@ -117,11 +117,11 @@ function fakeStatus() {
       // so the wording checks below are about the page rather than the fixture.
       {
         id: "offsite",
-        label: "Copy on D:",
+        label: "Copy on C:",
         state: "ok",
         ok: true,
         optional: true,
-        detail: "3 copies on D:\\TownReporter-backups; checked today at 2:04 AM; 4.3 TB free",
+        detail: "3 copies on C:\\TownReporter-backups; checked today at 2:04 AM; 4.3 TB free",
         fix: null,
       },
       // The staged copy after a reboot: everything on disk, nothing answering,
@@ -437,7 +437,7 @@ async function noGreenOverCouldNot() {
  * The two cards the owner asked for, read off the rendered page rather than off
  * the fixture that fed it.
  *
- * "Copy on D:" has to say how many copies are there and how much room is left,
+ * "Copy on C:" has to say how many copies are there and how much room is left,
  * and "Attention" has to say in the plainest words that nothing needs attention
  * and when that was last checked. The time is asserted as a 12-hour clock: the
  * bug this page already fixed once was a backup timestamp printed as UTC on a
@@ -453,14 +453,14 @@ async function theNewCards() {
       text: (element.textContent || "").trim().replace(/\s+/g, " "),
     })),
   );
-  const offsite = cards.find((card) => card.label === "Copy on D:");
+  const offsite = cards.find((card) => card.label === "Copy on C:");
   must(
     offsite,
-    `the page draws no "Copy on D:" card; it draws ${JSON.stringify(cards.map((c) => c.label))}`,
+    `the page draws no "Copy on C:" card; it draws ${JSON.stringify(cards.map((c) => c.label))}`,
   );
-  must(offsite.verdict === "OK:", `the "Copy on D:" card reads "${offsite.verdict}"`);
-  must(/\b\d+ copies? on D:/.test(offsite.text), `the "Copy on D:" card does not say how many copies: ${offsite.text}`);
-  must(/TB free/.test(offsite.text), `the "Copy on D:" card does not say how much room is left: ${offsite.text}`);
+  must(offsite.verdict === "OK:", `the "Copy on C:" card reads "${offsite.verdict}"`);
+  must(/\b\d+ copies? on C:/.test(offsite.text), `the "Copy on C:" card does not say how many copies: ${offsite.text}`);
+  must(/TB free/.test(offsite.text), `the "Copy on C:" card does not say how much room is left: ${offsite.text}`);
 
   const attention = cards.find((card) => card.label === "Attention");
   must(
@@ -478,7 +478,7 @@ async function theNewCards() {
     `the "Attention" card names no 12-hour local time, so the page is printing a raw timestamp: ${attention.text}`,
   );
   facts.push({ offsite: offsite.text, attention: attention.text });
-  step(`the "Copy on D:" and "Attention" cards are on the page: "${attention.text.slice(0, 60)}..."`);
+  step(`the "Copy on C:" and "Attention" cards are on the page: "${attention.text.slice(0, 60)}..."`);
 }
 
 /**

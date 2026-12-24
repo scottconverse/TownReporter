@@ -1,12 +1,12 @@
 # TownReporter — TODO (canonical, in-repo)
 
-**Final release status, 2026-12-20.** TownReporter 0.8.8 is the final planned release. The release path is: release branch + pull request → Dev on port 3100 → Test on port 3400 walk with **Publish** and **Start** → production release-gate file → production. The gate file must match the full commit, the Dev run and the Test commit, carry CI `PASS`, and name a walk report containing `PUBLISH-WALK: PASS` and `START-WALK: PASS`; CI's `START-WALK: SKIPPED` is valid only for its fresh app and is rejected by the production gate.
+**Release status, 2026-12-23.** TownReporter 0.8.9, a small maintenance release, is the current version; 0.8.8 was the last planned feature release. The release path is: release branch + pull request → Dev on port 3100 → Test on port 3400 walk with **Publish** and **Start** → production release-gate file → production. The gate file must match the full commit, the Dev run and the Test commit, carry CI `PASS`, and name a walk report containing `PUBLISH-WALK: PASS` and `START-WALK: PASS`; CI's `START-WALK: SKIPPED` is valid only for its fresh app and is rejected by the production gate.
 
 ## Known open items — BACKLOG (none block the paper)
 
 - **TRIM-1:** An error page reading `Cannot read properties of undefined (reading 'trim')` appeared once on the Queue after killing leads in a row (Dec 20 2026). It has not been reproduced; the cause is unknown.
 - **DK-3 / DK-4:** Pages were slow for a few minutes after some restarts. The main causes were fixed in 0.8.7/0.8.8; not seen again since Dec 11 apart from DK-7.
-- **DK-6, DK-7, DK-8:** The host PC's disks (USB backup drive `D:`, drive `C:`, drive `F:`) showed stalls and I/O retries in December 2026. These are a hardware/host matter, not app code. Backups moved from `D:` to `C:` on Dec 20 2026; live meeting audio is still on `D:`.
+- **DK-6, DK-7, DK-8:** The host PC's disks (USB backup drive `D:`, drive `C:`, drive `F:`) showed stalls and I/O retries in December 2026. These are a hardware/host matter, not app code. Backups moved from `D:` to `C:` on Dec 20 2026; the live meeting files moved to `C:\TownReporter\meetings` on Dec 23 2026.
 - **DK-9:** The elevated deploy helper stops any job after 1 hour; a very slow backup can stop a deploy before its cleanup step.
 - **K-1:** Windows kernel memory on the host grows over weeks; a host restart clears it.
 - **T-3:** One browser test (`two-editors.e2e.test.ts`) timed out once in CI and passed on rerun.

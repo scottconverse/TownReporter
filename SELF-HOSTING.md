@@ -1,8 +1,8 @@
 # TownReporter — how this is actually running
 
-Repository documentation version: **0.8.8**
+Repository documentation version: **0.8.9**
 
-Release baseline: **0.8.8**, released 2026-12-20 (tag `v0.8.8`). The live paper runs 0.8.8, deployed 2026-12-20 at about 7:26 PM Mountain. The changes after 0.8.7 add the held-lead Release and Dark Desk signal fixes, the auto-draft printed-repeat skip, streamed meeting-file hashing, a boot-grace first job tick, the PrimeGov vote and meeting-minutes PDF readers on the shared worker, legal-schema and test/release-gate repairs, and the DeepSeek 1214 documentation cleanup. There is no migration. The release assets are `TownReporter-0.8.8-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
+Release baseline: **0.8.9**, released 2026-12-23 (tag `v0.8.9`). The live paper runs 0.8.8, deployed 2026-12-20 at about 7:26 PM Mountain. The changes after 0.8.8 are small: the 20-second job clock opens when the boot grace ends instead of waiting for resumed jobs to finish, and the Control page and backup alerts name the real backup drive. The 0.8.8 changes add the held-lead Release and Dark Desk signal fixes, the auto-draft printed-repeat skip, streamed meeting-file hashing, a boot-grace first job tick, the PrimeGov vote and meeting-minutes PDF readers on the shared worker, legal-schema and test/release-gate repairs, and the DeepSeek 1214 documentation cleanup. There is no migration. The release assets are `TownReporter-0.8.9-windows-x64.zip`, its `.zip.json` metadata and its `.zip.sha256` sidecar. See the [release guides](docs/releases/README.md) for each release's recorded source and package evidence. Publication does not establish production deployment.
 
 **New installations:** use the [Windows installation guide](docs/windows-install.md), not the machine-specific scripts described below.
 
@@ -505,6 +505,33 @@ nothing — deliberate, so an unconfigured box cannot be poked into working.
 
 ---
 
+## Meeting files
+
+**Storage root** on the Meeting capture settings (Desk > Ops) is the folder for
+meeting audio, transcripts, and the working papers of each AI-written story. The
+live paper uses `C:\TownReporter\meetings` since 2026-12-23; before that it was on
+`D:`. The backups do not include this folder.
+
+The paper needs this folder. It writes there every day, reads the audio to make a
+transcript, and serves the stored transcript file to the editor.
+
+**To move it, do not only change the setting.** The database stores the full path
+of every file. If the paths and the folder disagree, the start-up check marks the
+files as outside the storage root and moves transcripts to `.quarantine`, and the
+run-folder cleanup can delete folders that saved drafts still point to. Do these
+steps when no job is running:
+
+1. Copy the whole folder, with hidden folders and file times
+   (`robocopy <old> <new> /E /COPY:DAT /DCOPY:DAT`).
+2. Back up the database.
+3. In one transaction, replace the old folder with the new one at the start of
+   `meeting_capture_settings.storage_root`, `meeting_audio_captures.storage_path`
+   and `info_path`, `meeting_capture_records.audio_path`, `caption_path` and
+   `partial_path`, `meeting_transcript_artifacts.storage_path` and `info_path`,
+   and `workDir` in `drafts.run_stats`.
+4. Run the copy again for files written in between, then check that every path in
+   those columns opens.
+
 ## Backups
 
 ### Where they live, and how many
@@ -516,8 +543,8 @@ script uses its built-in default, `D:\TownReporter-backups`.
 
 A backup on the same drive as the paper does not survive the loss of that drive.
 The owner accepted that. To keep backups on another drive, set
-`BACKUP_OFFSITE_DIR` to a folder there. The Control page still labels the backup
-folder **Copy on D:**, whatever drive it is on.
+`BACKUP_OFFSITE_DIR` to a folder there. The Control page names
+the drive the backup folder is on: **Copy on C:** for the live paper.
 
 | Where | What is kept | Set by |
 | --- | --- | --- |
@@ -545,7 +572,7 @@ A missing backup folder is created. If its drive is missing, the folder cannot
 be created or written to, the drive has less than 100 GB free, or the folder is
 the working folder under another name, **nothing is deleted anywhere**: the
 backup still runs and stays in the working folder, and the Control page
-(**Copy on D:** and **Attention**) says plainly that nothing was deleted and why. It warns; it
+(the **Copy on** card and **Attention**) says plainly that nothing was deleted and why. It warns; it
 never stops a backup.
 
 ### One-off items: anything else left in the working folder

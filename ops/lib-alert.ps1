@@ -94,12 +94,12 @@ $script:TownReporterAlertConditions = [ordered]@{
   }
   'offsite-failing' = @{
     Title   = 'TownReporter backups'
-    Message = 'The copy of the backups to drive D: is failing'
+    Message = 'The second copy of the backups is failing'
     Grace   = 0
   }
   'offsite-low-space' = @{
     Title   = 'TownReporter backups'
-    Message = 'Drive D: is running out of room for backups'
+    Message = 'The backup drive is running out of room'
     Grace   = 0
   }
 }

@@ -456,6 +456,16 @@ const formatFreeSpace = (gb) => {
 export const DEFAULT_OFFSITE_DIR = "D:\\TownReporter-backups";
 
 /**
+ * The name of the backup copy's card: the drive the copy is really on, taken
+ * from its folder (`BACKUP_OFFSITE_DIR`). A folder with no drive letter, such
+ * as a network share, is "Copy of the backups".
+ */
+export function offsiteCardLabel(dir) {
+  const drive = /^([A-Za-z]):/.exec(String(dir || ""));
+  return drive ? `Copy on ${drive[1].toUpperCase()}:` : "Copy of the backups";
+}
+
+/**
  * What the last backup run knows about the copy on the other drive, out of
  * `logs\backup-state.json`.
  *
@@ -1414,7 +1424,7 @@ export async function collectStatus({
     // Note with the reason, never a fault the page invented.
     card(
       "offsite",
-      "Copy on D:",
+      offsiteCardLabel(offsite.dir),
       offsite.known
         ? offsite.failing
           ? "down"
@@ -1435,10 +1445,10 @@ export async function collectStatus({
             ]
               .filter(Boolean)
               .join("; ")) +
-        // When the last run could delete nothing because of D:, the page says
+        // When the last run could delete nothing because of that folder, the page says
         // so in plain words: the backups are safe, they are on this machine.
         (offsite.known && offsite.pruneBlocked
-          ? `. Nothing was deleted; the backups stay on this machine (C:) until D: works again.`
+          ? `. Nothing was deleted; the backups stay in the local backup folder until ${offsite.dir} works again.`
           : ""),
     ),
     // The staged copy. Not answering is normal -- it is not a scheduled task

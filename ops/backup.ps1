@@ -152,7 +152,7 @@ if ($run.DumpOk -eq $false) {
 }
 if (-not $run.Ok) {
   Write-Host "  The backup is on this machine, but: $($run.Reason)" -ForegroundColor Yellow
-  Write-Host "  Nothing that is not safe on D: was deleted. Fix the above and re-run with -Offsite." -ForegroundColor Yellow
+  Write-Host "  Nothing that is not safe in the backup folder was deleted. Fix the above and re-run with -Offsite." -ForegroundColor Yellow
   Write-Host ""
   exit 1
 }

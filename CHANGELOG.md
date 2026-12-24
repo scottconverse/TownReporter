@@ -1,16 +1,23 @@
 # Changelog
 
-Current software version: **0.8.8** (released 2026-12-20). Publication state is recorded by GitHub: [release v0.8.8](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.8).
+Current software version: **0.8.9** (released 2026-12-23). Publication state is recorded by GitHub: [release v0.8.9](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.9).
 
 ## Unreleased
 
+## 0.8.9 — 2026-12-23
+
+A small maintenance release after 0.8.8, including PRs #488 and #489. The release guide is [docs/releases/0.8.9.md](docs/releases/0.8.9.md). There is no migration.
+
 ### Operations
 
-- **The 20-second job clock opens when the boot grace ends, not when the reattach drain finishes.** In 0.8.8 the clock stayed shut until the start-up reattach drain returned, and that drain runs resumed jobs to the end, so after a restart in the middle of a long scan the clock could stay shut for the whole scan. Jobs that only the clock starts would then have waited. The first drain still waits for the schema warm-up and the 20-second grace (DK-2A follow-up).
+- **The 20-second job clock opens when the boot grace ends, not when the reattach drain finishes.** In 0.8.8 the clock stayed shut until the start-up reattach drain returned, and that drain runs resumed jobs to the end, so after a restart in the middle of a long scan the clock could stay shut for the whole scan. Jobs that only the clock starts would then have waited. The first drain still waits for the schema warm-up and the 20-second grace (DK-2A follow-up, #488).
+- **The Control page and the backup alerts name the real backup drive.** The card said "Copy on D:" whatever drive the backup folder was on. It now reads the drive from the folder ("Copy on C:"), and the sentences shown when nothing was deleted name the folder. The two backup alerts say "The second copy of the backups is failing" and "The backup drive is running out of room".
+- **The example folder on the Meeting capture settings is on C:.** Only the example text changed.
 
 ### Tests and documentation
 
 - **The nightly browser walks for Kill anyway and Release run again.** Two walks found the built database client by a one-letter bundler alias, which had moved; they now find it by its function name. The Release walk expects the current words, "Could not release that lead."
+- **SELF-HOSTING says where meeting files live and how to move them.** The live paper moved them from `D:` to `C:\TownReporter\meetings` on 2026-12-23.
 - **The backup documents name the folder the live paper uses.** The README, SELF-HOSTING, the manual and the staging guide said backups live on `D:`; the live paper has used `C:\TownReporter-backups` since 2026-12-20. The built-in default is unchanged.
 
 ## 0.8.8 — 2026-12-20

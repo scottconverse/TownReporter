@@ -2060,7 +2060,7 @@ function Get-TownReporterBackupAlertConditions {
   # fire for it say so in plain words: the backups are safe, on this machine.
   # No new alert id -- a missing or full D: already raises offsite-failing or
   # offsite-low-space, and one problem should be one message on the phone.
-  $heldBack = if ($state.pruneBlocked) { ' Nothing was deleted; the backups stay on this machine (C:) until D: works again.' } else { '' }
+  $heldBack = if ($state.pruneBlocked) { " Nothing was deleted; the backups stay in the local backup folder until $OffsiteDir works again." } else { '' }
 
   if ($null -ne $state.offsiteOk) {
     [void]$conditions.Add(@{

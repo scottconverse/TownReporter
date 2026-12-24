@@ -12,6 +12,7 @@ import {
   formatLocalTime,
   probeAlerts,
   probeBackup,
+  offsiteCardLabel,
   probeOffsiteCopy,
   probeQwen,
   probeMeetingTools,
@@ -896,7 +897,7 @@ test("the newest backup is the newest of this machine and D:, so an empty C: is 
   }
 });
 
-test("the Copy on D: card says plainly when nothing was deleted", async () => {
+test("the backup copy card names its drive and says plainly when nothing was deleted", async () => {
   const held = await collectStatus({
     appRoot: ".",
     now: NOW,
@@ -920,8 +921,12 @@ test("the Copy on D: card says plainly when nothing was deleted", async () => {
   });
   const card = cardFor(held, "offsite");
   assert.equal(card.state, "note", "held back is a Note, never a green light and never a block");
-  assert.match(card.detail, /Nothing was deleted; the backups stay on this machine \(C:\) until D: works again/);
+  assert.match(card.detail, /Nothing was deleted; the backups stay in the local backup folder until D:\\TownReporter-backups works again/);
   assert.match(card.detail, /^3 copies on D:\\TownReporter-backups/);
+  assert.equal(card.label, "Copy on D:");
+  assert.equal(offsiteCardLabel("C:\\TownReporter-backups"), "Copy on C:");
+  assert.equal(offsiteCardLabel("\\\\nas\\backups"), "Copy of the backups");
+  assert.equal(offsiteCardLabel(null), "Copy of the backups");
 });
 
 test("the real alerts probe reads firing, and calls an unchecked machine unknown", () => {
