@@ -509,53 +509,60 @@ nothing — deliberate, so an unconfigured box cannot be poked into working.
 
 ### Where they live, and how many
 
-The owner's rule (2026-10-25): *"Keep 3 days of backups. No more. Delete the
-rest. and keep them on D: not C:"*.
+Backups go to one folder, the **backup folder**. `BACKUP_OFFSITE_DIR` in `.env`
+sets it. The live paper uses `C:\TownReporter-backups`, on the same drive as the
+paper, by the owner's rule of 2026-12-20. If `BACKUP_OFFSITE_DIR` is not set, the
+script uses its built-in default, `D:\TownReporter-backups`.
+
+A backup on the same drive as the paper does not survive the loss of that drive.
+The owner accepted that. To keep backups on another drive, set
+`BACKUP_OFFSITE_DIR` to a folder there. The Control page still labels the backup
+folder **Copy on D:**, whatever drive it is on.
 
 | Where | What is kept | Set by |
 | --- | --- | --- |
-| `D:\TownReporter-backups` | the newest backup of each of the **3 newest days** that have one | `BACKUP_OFFSITE_DIR` in `.env` |
-| `..\townreporter-backups` — the folder beside this checkout (C:) | **nothing** once a backup is verified on D: — it is only where a new dump is written first | `ops\lib-backup.ps1` |
+| the backup folder (live: `C:\TownReporter-backups`) | the newest backup of each of the **3 newest days** that have one | `BACKUP_OFFSITE_DIR` in `.env` |
+| `..\townreporter-backups` — the working folder beside this checkout | **nothing** once a backup is verified in the backup folder — it is only where a new dump is written first | `ops\lib-backup.ps1` |
 
 Each file is `<database>_YYYY-MM-DD_HHmm.sql` — a plain-SQL `pg_dump` of the
-whole database, about 700 MB for the working edition. The local folder is a
+whole database, about 6.3 GB for the live paper in December 2026. The local folder is a
 sibling of the app directory on purpose: it is outside every build, promotion
 and rollback path, so none of those can take a backup with it.
 
-Each local backup is deleted from C: **only after its own copy on D: has been
-proved identical** — same size, same SHA-256, checked on every run. One that does
-not verify stays on C: and the log names it. An empty C: folder is the normal,
-healthy state; the Control page's **Last backup** card and the nightly
-"is a backup due?" check both look at the newest backup on D: **and** C:, so an
-empty C: never starts an extra dump.
+Each backup is deleted from the working folder **only after its copy in the
+backup folder has been proved identical** — same size, same SHA-256, checked on every run. One that does
+not verify stays in the working folder and the log names it. An empty working
+folder is the normal, healthy state; the Control page's **Last backup** card and the nightly
+"is a backup due?" check both look in the backup folder **and** the working
+folder, so an empty working folder never starts an extra dump.
 
-On D:, every run keeps the newest backup of each of the three newest days that
+In the backup folder, every run keeps the newest backup of each of the three newest days that
 have a backup (the day is read from the file name, so a day with no backup is
 skipped, not counted) and deletes the rest of the dated series there. The
 newest backup is never deleted. `-KeepDays` changes the number of days.
 
-If D: is missing, will not take a write, has less than 100 GB free, or is the
-local folder under another name, **nothing is deleted anywhere**: the backup
-still runs and stays on C:, and the Control page (**Copy on D:** and
+If the backup folder is missing, will not take a write, is on a drive with less
+than 100 GB free, or is the working folder under another name, **nothing is
+deleted anywhere**: the backup still runs and stays in the working folder, and the Control page (**Copy on D:** and
 **Attention**) says plainly that nothing was deleted and why. It warns; it
 never stops a backup.
 
-### One-off items: anything else left in the backups folder
+### One-off items: anything else left in the working folder
 
 The three-day rule above only ever looks at the dated `<database>_YYYY-MM-DD_HHmm.sql`
 series. Anything else sitting in that folder — a hand-named `.sql` export, an
 old pg_dump `.dump`, or a whole folder someone left there before an upgrade
 (a pre-migration snapshot, a recovery copy, and so on) — is a **one-off item**,
-and every run copies those to D: too, verified the same careful way: a file is
+and every run copies those to the backup folder too, verified the same careful way: a file is
 proved by size and SHA-256, a folder by file count, total bytes, and a SHA-256
-of every file inside it. They land in `D:\TownReporter-backups\other-safety-copies\`,
+of every file inside it. They land in its `other-safety-copies\` subfolder,
 never mixed in with the dated series.
 
 One-off items are never touched by the three-day rule. Once a one-off item is
-**verified on D:**, it is removed from the local folder (C:) — there is no
-waiting period. On D:, a one-off item in `other-safety-copies\` is deleted
+**verified in the backup folder**, it is removed from the working folder — there
+is no waiting period. A one-off item in `other-safety-copies\` is deleted
 once it has been there **more than 3 days**. An item that has not verified
-yet stays on C: and the log says which. Something that looks like it might
+yet stays in the working folder and the log says which. Something that looks like it might
 still be being written — a `.incomplete` or `.partial` file, or anything
 touched in the last 10 minutes — is skipped for that run and picked up again
 once it has settled, rather than copied half-finished.
@@ -569,9 +576,9 @@ To take one by hand at any time — safe while the paper is running — use the
 Control page's **Back up now** button, or:
 
 ```powershell
-pwsh -NoProfile -File ops\backup.ps1            # dump, copy to D:, prune, alert
+pwsh -NoProfile -File ops\backup.ps1            # dump, copy to the backup folder, prune, alert
 pwsh -NoProfile -File ops\backup.ps1 -Offsite   # copy what is already here; no dump
-pwsh -NoProfile -File ops\backup.ps1 -KeepDays 5   # keep 5 days on D: instead of 3
+pwsh -NoProfile -File ops\backup.ps1 -KeepDays 5   # keep 5 days instead of 3
 ```
 
 The log is `logs\backup.log`, and the report the Control page reads is
@@ -591,7 +598,7 @@ thing that loses the data you were trying to save:
 $pg = "$env:USERPROFILE\scoop\apps\postgresql\current\bin"
 & "$pg\createdb.exe" -p 5433 -U postgres townreporter_restored
 & "$pg\psql.exe" -p 5433 -U postgres -d townreporter_restored -v ON_ERROR_STOP=1 `
-    -f "D:\TownReporter-backups\townreporter_2026-09-26_0215.sql"
+    -f "C:\TownReporter-backups\townreporter_YYYY-MM-DD_HHmm.sql"
 ```
 
 Point `DATABASE_URL` in `.env` at `townreporter_restored`, start the paper, and

@@ -1519,11 +1519,12 @@ serving its `.output`.
 
 ### Backups
 
-The rule (Oct 25 2026): keep 3 days of backups, on D: not C:. Each backup is a
-plain-SQL `pg_dump` written next to the checkout, copied to
-`BACKUP_OFFSITE_DIR` (default `D:\TownReporter-backups`), verified by size and
-SHA-256, and only then removed from C:. D: keeps the newest backup of each of
-the 3 newest days. If D: is missing, unwritable or has less than 100 GB free,
+Each backup is a plain-SQL `pg_dump` written next to the checkout, copied to the
+backup folder, verified by size and SHA-256, and only then removed from the
+working folder. `BACKUP_OFFSITE_DIR` sets the backup folder. The live paper uses
+`C:\TownReporter-backups` (since Dec 20 2026); the built-in default is
+`D:\TownReporter-backups`. It keeps the newest backup of each of the 3 newest
+days. If it is missing, unwritable or on a drive with less than 100 GB free,
 nothing is deleted anywhere and the Control page says why. Big disk jobs pause
 between batches while the paper is slow (`ops/lib-disk-guard.ps1`). Details,
 restore steps and phone alerts are in [SELF-HOSTING.md](../SELF-HOSTING.md#backups).
@@ -2834,7 +2835,7 @@ desk moves to the next model.
 | `TOWNREPORTER_LEGACY_OPS=1` · `TOWNREPORTER_LEGACY_ROOT` · `TOWNREPORTER_PG_BIN` · `TOWNREPORTER_PG_DATA` | Declare that this checkout owns the legacy `ops/` scripts. Not for a packaged install. `PORT` and a loopback `DATABASE_URL` must match. |
 | `TOWNREPORTER_TUNNEL=1`                                           | Set only in the install that owns the Cloudflare Tunnel; others report "not managed by this install" and refuse the restart            |
 | `PROMOTE_ADMIN_DATABASE_URL`                                      | Admin connection used only by `ops\promote.ps1` for the pre-rollout copy                                                                |
-| `BACKUP_OFFSITE_DIR`                                              | Where verified backups are kept (default `D:\TownReporter-backups`)                                                                    |
+| `BACKUP_OFFSITE_DIR`                                              | Where verified backups are kept (default `D:\TownReporter-backups`; the live paper uses `C:\TownReporter-backups`)                      |
 | `ALERT_NTFY_TOPIC`                                                | Phone alerts through ntfy                                                                                                              |
 | `RUN_LIVE_MODEL_TESTS=1`                                          | Opt in to `npm run test:live-model`                                                                                                    |
 | `TEST_POSTGRES_ADMIN_URL` · `PG_TEST_SERVER_LOGS`                 | Scratch-database admin connection for the Postgres integration tests; stream a test server's output into the test log                  |

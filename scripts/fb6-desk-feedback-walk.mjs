@@ -435,14 +435,14 @@ try {
   };
   await page.route("**/*", abort);
   await heldOnQueue.getByRole("button", { name: "Release" }).click();
-  await page.getByText(/Could not change that lead/).first().waitFor({ timeout: 15_000 });
+  await page.getByText(/Could not release that lead/).first().waitFor({ timeout: 15_000 });
   await page.waitForTimeout(600);
   const rolledBack = await heldOnQueue.getByRole("button", { name: "Release" }).isVisible();
   await page.screenshot({ path: shotPath("03-queue-rollback-error-toast.png") });
   await page.unroute("**/*", abort);
   step(
     rolledBack
-      ? "03 Queue: the failed Release rolled the held row back and drew a red \"Could not change that lead\" bar"
+      ? "03 Queue: the failed Release rolled the held row back and drew a red \"Could not release that lead\" bar"
       : "03 Queue: FAILED -- the row did not come back",
   );
 

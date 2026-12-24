@@ -8,6 +8,11 @@ Current software version: **0.8.8** (released 2026-12-20). Publication state is 
 
 - **The 20-second job clock opens when the boot grace ends, not when the reattach drain finishes.** In 0.8.8 the clock stayed shut until the start-up reattach drain returned, and that drain runs resumed jobs to the end, so after a restart in the middle of a long scan the clock could stay shut for the whole scan. Jobs that only the clock starts would then have waited. The first drain still waits for the schema warm-up and the 20-second grace (DK-2A follow-up).
 
+### Tests and documentation
+
+- **The nightly browser walks for Kill anyway and Release run again.** Two walks found the built database client by a one-letter bundler alias, which had moved; they now find it by its function name. The Release walk expects the current words, "Could not release that lead."
+- **The backup documents name the folder the live paper uses.** The README, SELF-HOSTING, the manual and the staging guide said backups live on `D:`; the live paper has used `C:\TownReporter-backups` since 2026-12-20. The built-in default is unchanged.
+
 ## 0.8.8 — 2026-12-20
 
 This final planned release covers the changes on main after 0.8.7, including PRs #479, #484, #485 and #486. The release guide is [docs/releases/0.8.8.md](docs/releases/0.8.8.md). The number after a change is the pull request that made it. There is no migration. TownReporter 0.8.8 is the last planned release; the known open items are in [TODO.md](TODO.md).

@@ -180,7 +180,7 @@ The 0.6.85 change is kept in the [changelog](CHANGELOG.md#0685--2026-10-28) and 
 - **The app warns; it never blocks.** Every warning has an "anyway" button: **Publish anyway in <section>**, **Kill anyway**, **Hold anyway**, **Draft anyway**. Each override is written to an audit trail.
 - A rebuilt **Dark Desk**, a **Drafts** page that survives a bad row, evidence checks where the AI judges each claim and you review the exceptions, **Undo** (and the **U** key) from every door.
 - Subscribed **newsletters** enter the archive and scan. **Excel, PowerPoint and LibreOffice** files are read. The daily scan reads the whole accepted source pool.
-- The ops backup script keeps three days of backups on D: and nothing on C: once a copy is verified, and the watchdog no longer kills a start that is still starting.
+- The ops backup script keeps three days of backups in one backup folder (`BACKUP_OFFSITE_DIR`) and clears its working folder once a copy is verified, and the watchdog no longer kills a start that is still starting.
 
 ---
 
@@ -261,7 +261,7 @@ Every item here is in the code of this release. The full manual covers each one 
 
 - Windows installer package, or run from source on Windows, macOS or Linux (Node 22+). Postgres for a real newsroom; an embedded database for a quick look.
 - Models: signed-in Codex and Claude sessions, a local model on LM Studio, Ollama or llama.cpp, DeepSeek through Ollama, Gemini, or any OpenAI-compatible endpoint you save as a connection.
-- One owner, invited editors, one-time recovery codes. Stats without naming a reader. Legal removal workflow. The ops backup script keeps three days of backups on D:.
+- One owner, invited editors, one-time recovery codes. Stats without naming a reader. Legal removal workflow. The ops backup script keeps three days of backups in the folder you set.
 
 ---
 

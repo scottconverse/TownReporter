@@ -6,7 +6,7 @@
 
 - **TRIM-1:** An error page reading `Cannot read properties of undefined (reading 'trim')` appeared once on the Queue after killing leads in a row (Dec 20 2026). It has not been reproduced; the cause is unknown.
 - **DK-3 / DK-4:** Pages were slow for a few minutes after some restarts. The main causes were fixed in 0.8.7/0.8.8; not seen again since Dec 11 apart from DK-7.
-- **DK-6, DK-7, DK-8:** The host PC's disks (USB backup drive `D:`, drive `C:`, drive `F:`) showed stalls and I/O retries in December 2026. These are a hardware/host matter, not app code.
+- **DK-6, DK-7, DK-8:** The host PC's disks (USB backup drive `D:`, drive `C:`, drive `F:`) showed stalls and I/O retries in December 2026. These are a hardware/host matter, not app code. Backups moved from `D:` to `C:` on Dec 20 2026; live meeting audio is still on `D:`.
 - **DK-9:** The elevated deploy helper stops any job after 1 hour; a very slow backup can stop a deploy before its cleanup step.
 - **K-1:** Windows kernel memory on the host grows over weeks; a host restart clears it.
 - **T-3:** One browser test (`two-editors.e2e.test.ts`) timed out once in CI and passed on rerun.

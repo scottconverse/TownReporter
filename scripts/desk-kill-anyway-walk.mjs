@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { chromium } from "playwright";
+import { builtSql } from "./lib/built-db.mjs";
 import { completeFirstRunSetup, fillPendingSetupCodeIfPresent } from "./first-run-setup-step.mjs";
 
 async function main() {
@@ -18,8 +19,7 @@ async function main() {
   const base=`http://127.0.0.1:${PORT}`;
   process.env.BETTER_AUTH_URL=base;
   await import(pathToFileURL(join(process.cwd(),".output/server/index.mjs")).href);
-  const {s:getSql}=await import(pathToFileURL(join(process.cwd(),".output/server/_chunks/db.mjs")).href);
-  const sql=await getSql();
+  const sql=await builtSql();
   for(let i=0;i<100;i++){try{if((await fetch(base+"/login")).ok)break;}catch{/* Waiting for this fixture server to listen. */}await new Promise(r=>setTimeout(r,100));}
   const browser=await chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:1920,height:1080}});
