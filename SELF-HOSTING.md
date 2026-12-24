@@ -262,15 +262,15 @@ healthy and puts the menu's actions behind buttons. One large line reads
 **Everything is up** or **N things need attention**; under it each check is one
 card with a plain verdict and, when it is down, the single button that fixes it.
 The rows are the database, the paper, the public site, the Redlib reader,
-Ollama, the last backup, the copy of the backups on D:, the last scan, the
+Ollama, the last backup, the copy in the backup folder, the last scan, the
 **Attention** card and the test copy, and the rows that do not matter — Redlib
 and Ollama — are marked optional and never inflate the count. **Attention** says
 in the owner's words what is currently wrong, or that nothing is.
 
 The buttons carry the menu's own wording: check, restart the paper, restart the
 tunnel, start everything, stop everything, restart the Reddit reader — plus
-**Back up now**, which takes a backup and copies it to D: without waiting for
-the night.
+**Back up now**, which takes a backup and copies it to the backup folder
+without waiting for the night.
 Pressing one streams its output into the page and refreshes the status when it
 finishes. **Stop everything** opens a dialog naming what it will stop and does
 nothing if you cancel. The page also links to the public paper, the desk and the
@@ -525,8 +525,8 @@ folder **Copy on D:**, whatever drive it is on.
 | `..\townreporter-backups` — the working folder beside this checkout | **nothing** once a backup is verified in the backup folder — it is only where a new dump is written first | `ops\lib-backup.ps1` |
 
 Each file is `<database>_YYYY-MM-DD_HHmm.sql` — a plain-SQL `pg_dump` of the
-whole database, about 6.3 GB for the live paper in December 2026. The local folder is a
-sibling of the app directory on purpose: it is outside every build, promotion
+whole database, about 6.3 GB for the live paper in December 2026. The
+working folder is a sibling of the app directory on purpose: it is outside every build, promotion
 and rollback path, so none of those can take a backup with it.
 
 Each backup is deleted from the working folder **only after its copy in the
@@ -541,10 +541,11 @@ have a backup (the day is read from the file name, so a day with no backup is
 skipped, not counted) and deletes the rest of the dated series there. The
 newest backup is never deleted. `-KeepDays` changes the number of days.
 
-If the backup folder is missing, will not take a write, is on a drive with less
-than 100 GB free, or is the working folder under another name, **nothing is
-deleted anywhere**: the backup still runs and stays in the working folder, and the Control page (**Copy on D:** and
-**Attention**) says plainly that nothing was deleted and why. It warns; it
+A missing backup folder is created. If its drive is missing, the folder cannot
+be created or written to, the drive has less than 100 GB free, or the folder is
+the working folder under another name, **nothing is deleted anywhere**: the
+backup still runs and stays in the working folder, and the Control page
+(**Copy on D:** and **Attention**) says plainly that nothing was deleted and why. It warns; it
 never stops a backup.
 
 ### One-off items: anything else left in the working folder

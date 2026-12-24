@@ -1,7 +1,7 @@
 flowchart TB
     GO["promote.ps1"] --> PRE{"Checkout clean?<br/>Nothing mid-run?"}
     PRE -->|no| REF1["Refuse, change nothing"]
-    PRE -->|yes| BK["Back up the database,<br/>copy to D:, verify, prune C:"]
+    PRE -->|yes| BK["Back up the database,<br/>copy, verify, prune old ones"]
     BK --> JOBS{"An editor job<br/>running or queued?"}
     JOBS -->|"yes, no flag"| REF2["Refuse<br/>(-WaitForJobs or -Force)"]
     JOBS -->|no| STOPAPP["Stop this install's server"]

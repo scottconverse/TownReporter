@@ -1482,7 +1482,7 @@ directory holds that installation's scripts:
 | `ops/status.ps1`               | Is it up? Read-only, and it answers when the paper is down and `/desk/ops` cannot. `-Json` is what the Control page renders           |
 | `ops/control.ps1`              | Opens the **Control page** at `http://127.0.0.1:3095` (`ops/control/control-server.mjs`)                                              |
 | `ops/TownReporter Control.cmd` | The same, for someone who does not want a terminal. Double-click, pick a number.                                                      |
-| `ops/backup.ps1`               | Dump, copy to the second drive, prune, alert. Also run nightly by the watchdog                                                       |
+| `ops/backup.ps1`               | Dump, copy to the backup folder, prune, alert. Also run nightly by the watchdog                                                       |
 | `ops/promote.ps1`              | Put `origin/main` onto this install, with a database copy and a rollback                                                              |
 | `ops/stage.ps1`, `ops/start-stage.ps1` | Restore the newest backup into `townreporter_dev`, build, serve on 3100; start the staged copy again after a reboot       |
 | `ops/nightly-proof.ps1`        | Register or run the nightly scan-and-draft proof against the Test server                                                              |
@@ -1524,7 +1524,7 @@ backup folder, verified by size and SHA-256, and only then removed from the
 working folder. `BACKUP_OFFSITE_DIR` sets the backup folder. The live paper uses
 `C:\TownReporter-backups` (since Dec 20 2026); the built-in default is
 `D:\TownReporter-backups`. It keeps the newest backup of each of the 3 newest
-days. If it is missing, unwritable or on a drive with less than 100 GB free,
+days. If its drive is missing, it is unwritable or less than 100 GB is free,
 nothing is deleted anywhere and the Control page says why. Big disk jobs pause
 between batches while the paper is slow (`ops/lib-disk-guard.ps1`). Details,
 restore steps and phone alerts are in [SELF-HOSTING.md](../SELF-HOSTING.md#backups).
@@ -2608,7 +2608,7 @@ updates by running a newer `Setup.exe` over the same folder (data untouched).
 flowchart TB
     GO["promote.ps1"] --> PRE{"Checkout clean?<br/>Nothing mid-run?"}
     PRE -->|no| REF1["Refuse, change nothing"]
-    PRE -->|yes| BK["Back up the database,<br/>copy to D:, verify, prune C:"]
+    PRE -->|yes| BK["Back up the database,<br/>copy, verify, prune old ones"]
     BK --> JOBS{"An editor job<br/>running or queued?"}
     JOBS -->|"yes, no flag"| REF2["Refuse<br/>(-WaitForJobs or -Force)"]
     JOBS -->|no| STOPAPP["Stop this install's server"]
