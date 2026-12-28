@@ -3081,6 +3081,8 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
         label: () => liveLabel,
         run: () => {
           failureReceipt.modelBatchesUsed += 1;
+          // Every batch starts on the job's own model again; `onSwitch` moves it.
+          scanModelChoice = job.model_choice;
           return runScanChatWithFailover({
             job,
             newsroomId: job.newsroom_id,
@@ -5295,7 +5297,26 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
             skillError = "";
             await setModelRuntime(job.id, "deepseek-flash", null);
             job.model_choice = "deepseek-flash";
-            await setFailoverNote(job.id, `${modelChoiceLabel(resolvedStoryChoice)}: ${firstError} -> ${backupLabel}`);
+            const switchNote = `${modelChoiceLabel(resolvedStoryChoice)}: ${firstError} -> ${backupLabel}`;
+            await setFailoverNote(job.id, switchNote);
+            // The rest of an Automatic batch moves too, not one long failed run per story.
+            // The story is written: a failed move must not lose it.
+            if (batchSnapshot) try {
+              const { validateForcedRuntime } = await import("./forced-runtime.server.ts");
+              const old = batchSnapshot as typeof batchSnapshot & { requestedRuntime?: string; requestedEffort?: ModelEffort | null };
+              batchSnapshot = await batchServer.persistDraftBatchRuntimeSwitch(
+                job,
+                await validateForcedRuntime(job.newsroom_id, "deepseek-flash", null, { automaticRung: true }),
+                {
+                  requestedRuntime: old.requestedRuntime ?? old.runtime,
+                  requestedEffort: old.requestedEffort ?? null,
+                  switchReason: "could not finish the story",
+                  switchNote,
+                },
+              );
+            } catch (error) {
+              console.error(`[draft] batch of job ${job.id} stays on its first model`, error);
+            }
           } else {
             skillError = `${firstError}; ${backupLabel}: ${skill.error}`;
           }

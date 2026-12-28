@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { deepSeekRelayRoute } from "./deepseek-relay.server.ts";
 
-type Seen = { model: string; auth: string | undefined };
+type Seen = { model: string; auth: string | undefined; template?: unknown };
 const KEYS = ["BASE_URL", "MODEL", "API_KEY"].map((key) => `TOWNREPORTER_DEEPSEEK_SECOND_${key}`);
 const saved = KEYS.map((key) => process.env[key]);
 let firstStatus = 429;
@@ -18,7 +18,8 @@ async function stub(name: "first" | "second", status: () => number): Promise<str
   const server = createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) raw += chunk;
-    seen[name].push({ model: JSON.parse(raw).model, auth: req.headers.authorization });
+    const { model, chat_template_kwargs: template } = JSON.parse(raw);
+    seen[name].push({ model, auth: req.headers.authorization, ...(template ? { template } : {}) });
     res.writeHead(status(), { "content-type": "application/json" }).end(JSON.stringify({ from: name }));
   });
   servers.push(server);
@@ -78,4 +79,10 @@ it("never answers for another model, and does nothing when it is not set", async
   delete process.env[KEYS[1]!];
   assert.equal((await ask("deepseek-v4.1-flash:1214-cloud")).status, 429);
   assert.equal(seen.second.length, 0);
+});
+it("turns thinking off the way a local Qwen server obeys, and leaves DeepSeek's request alone", async () => {
+  firstStatus = 200;
+  await ask("server/qwen-test");
+  await ask("deepseek-v4.1-flash:1214-cloud");
+  assert.deepEqual(seen.first.map((request) => request.template), [{ enable_thinking: false }, undefined]);
 });
