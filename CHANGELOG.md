@@ -1,8 +1,12 @@
 # Changelog
 
-Current software version: **0.8.9** (released 2026-12-23). Publication state is recorded by GitHub: [release v0.8.9](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.9).
+Current software version: **0.8.10** (released 2026-12-28). Publication state is recorded by GitHub: [release v0.8.10](https://github.com/scottconverse/TownReporter/releases/tag/v0.8.10).
 
 ## Unreleased
+
+## 0.8.10 — 2026-12-28
+
+A maintenance release after 0.8.9: PR #492. The release guide is [docs/releases/0.8.10.md](docs/releases/0.8.10.md). There is no migration.
 
 - **The backup model runs the research writer.** A story on the operator's backup model used the older four-pass writer, which copied long passages from the sources. It now runs the same research writer as DeepSeek and Claude.
 - **Stories can start on the backup model.** `TOWNREPORTER_STORY_FIRST=qwen-local` puts it first for Automatic story drafts, with DeepSeek second. Scans keep their order. Off by default.

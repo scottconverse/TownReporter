@@ -1,8 +1,8 @@
 # TownReporter — the manual
 
-**Version 0.8.9 · publication and deployment are recorded separately**
+**Version 0.8.10 · publication and deployment are recorded separately**
 
-[Latest published download](https://github.com/scottconverse/TownReporter/releases/latest) · [0.8.9 release guide and evidence boundaries](releases/0.8.9.md). Source, package metadata, GitHub publication, and running production deployment are separate facts.
+[Latest published download](https://github.com/scottconverse/TownReporter/releases/latest) · [0.8.10 release guide and evidence boundaries](releases/0.8.10.md). Source, package metadata, GitHub publication, and running production deployment are separate facts.
 
 **Screenshots:** The screenshots in Parts 1 and 2 were taken on November 18, 2026 from a test copy of the app (commit 9d6a5c7e) with made-up data. The town is Testerville, Wyoming and the paper is the Testerville Ledger. Some of them show screens that are new in 0.7.0. The [current desk guide](editor-desk.md) is the short written reference and the [editor’s manual](editor.md) is the long one; if a label ever differs from a picture, the words here and on screen are right.
 
@@ -41,7 +41,7 @@ The public paper is the front of the house: a front page, a searchable archive, 
 
 ## Current capabilities and remaining work
 
-**What TownReporter 0.8.9 does.**
+**What TownReporter 0.8.10 does.**
 
 - **Watches and scans.** A watch list of civic sources is read on demand or once a day. Each page is compared with the last saved copy and what changed, vanished or failed to appear becomes a lead. Sources the site refuses are tried through a real browser and the site’s public feeds. A newsletter mailbox can feed in email newsletters. The scan says how many sources it read, skipped and why.
 - **Files and sorts leads.** The Queue scores leads out of 20 (four parts, 1 to 5 each: immediacy, impact, conflict and novelty, each with a reason), spots repeats (“Came back N times”) and possible duplicates, and compares a lead with stories already in print.
@@ -61,7 +61,7 @@ The public paper is the front of the house: a front page, a searchable archive, 
 - A scan interrupted midway does not resume; run it again.
 - Local readiness is not public access. The Windows package installs no tunnel or watchdog.
 
-The [canonical queue](../TODO.md) records current work. [Release 0.8.9](releases/0.8.9.md) separates what is in the source from what is published and deployed.
+The [canonical queue](../TODO.md) records current work. [Release 0.8.10](releases/0.8.10.md) separates what is in the source from what is published and deployed.
 
 ## Newspaper sections
 
@@ -128,7 +128,7 @@ You are responsible for everything that appears on the paper.
 
 # Part 2 — The desk, screen by screen
 
-This is the tour of every screen an editor can use at 0.8.9, with what to click and the exact words on the buttons. The [editor’s manual](editor.md) arranges the same ground as a working day. The screenshots were taken on November 18, 2026 from a test copy of the app with made-up data. If a label ever differs from a picture, the words here and on screen are right.
+This is the tour of every screen an editor can use at 0.8.10, with what to click and the exact words on the buttons. The [editor’s manual](editor.md) arranges the same ground as a working day. The screenshots were taken on November 18, 2026 from a test copy of the app with made-up data. If a label ever differs from a picture, the words here and on screen are right.
 
 The steps are written for any signed-in editor. Where only the owner can do something, the text says so.
 
@@ -1006,10 +1006,10 @@ the machine underneath.
 
 Each release publishes `TownReporter-<version>-windows-x64.zip`, its
 `.zip.json` metadata and its `.zip.sha256` sidecar (built by CI with
-`scripts/package-windows.mjs`). For 0.8.9 that is
-`TownReporter-0.8.9-windows-x64.zip`. `Setup.exe` is built by the separate
+`scripts/package-windows.mjs`). For 0.8.10 that is
+`TownReporter-0.8.10-windows-x64.zip`. `Setup.exe` is built by the separate
 "Windows packaged installation" CI workflow into its `windows-setup` Actions
-artifact; use a release's Setup.exe only if that release lists one. The 0.8.9
+artifact; use a release's Setup.exe only if that release lists one. The 0.8.10
 release lists the ZIP, `.zip.json` and `.zip.sha256`.
 
 ## What you need
@@ -1331,7 +1331,7 @@ excluded; historical rows are not reassigned or rewritten.
 | Feature                               | What runs                                                                                                                                                                                                                                                                  |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Scan                                  | Automatic: the configured gateway when set, otherwise the ladder. A named pick runs first. A recognised technical failure moves only the unfinished call and reuses sources already fetched.                                                                                |
-| Draft, normal news lead               | **The `report-local-news` skill** (an agent, one run per lead) on **DeepSeek v4.1 Flash 1214** and on the Claude picks (Fable, Opus, Sonnet, Haiku). Every other pick keeps the four-pass writer on that same pick. If the skill cannot finish, the same model writes the story the usual way and the story page says so. |
+| Draft, normal news lead               | **The `report-local-news` skill** (an agent, one run per lead) on **DeepSeek v4.1 Flash 1214** and on the Claude picks (Fable, Opus, Sonnet, Haiku), and on the operator's backup model when one is set ([local models](local-models.md)). Every other pick keeps the four-pass writer on that same pick. If the skill cannot finish, the same model writes the story the usual way and the story page says so. |
 | Draft, meeting lead                   | The whole-meeting skill writer. It runs on DeepSeek v4.1 Flash 1214 or on a Claude pick; any other pick runs on DeepSeek and the run record says what was asked for. A lead whose notes name one agenda item stays on the one-item meeting path.                              |
 | **Write a story** (desk landing page) | Files the lead, then the Draft rules above                                                                                                                                                                                                                                 |
 | Dark Desk synthesis and brief         | The one you pick beside **Keep digging**; Automatic uses the same ladder as Draft (Sonnet 5.5 is its last rung), and a recognised technical failure switches mid-round (`dark.ts`)                                                                                         |
@@ -1881,7 +1881,7 @@ switch mid-round and says so in the stage text. The result is written as
 
 `performDraftWork` in `desk.ts` chooses the writer after the model is resolved:
 
-- A **news lead** on DeepSeek or a Claude pick runs the `report-local-news` skill
+- A **news lead** on DeepSeek, a Claude pick or the operator's backup model runs the `report-local-news` skill
   as an agent (`news-skill-writer.server.ts`, `report-local-news.server.ts`). If
   the skill cannot finish, the same model writes the story the usual way
   (a four-pass writer) and the story page says so. Every other pick uses the
