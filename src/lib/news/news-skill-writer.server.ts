@@ -84,7 +84,7 @@ export async function runNewsSkillWriter(input: {
     notesJson: string | null;
   };
   model: string;
-  deepSeek?: { baseUrl: string; apiKey?: string; contextTokens?: number };
+  deepSeek?: { baseUrl: string; apiKey?: string };
   reasoningEffort?: ModelEffort | null;
   onStage?: (text: string) => void;
   run?: MeetingSkillWriterRunner;

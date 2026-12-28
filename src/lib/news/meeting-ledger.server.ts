@@ -157,7 +157,8 @@ export function parseEditorChecks(raw: unknown): string[] {
 
 /**
  * The check list stored on one draft, scoped to its newsroom, plus which writer
- * put it there. BOTH writers tag their run `writer: "report-local-news"` -- the
+ * put it there. The operator's own model tags its news run "local-news". BOTH
+ * skill writers tag theirs `writer: "report-local-news"` -- the
  * news skill at desk.ts and the meeting skill in the meeting branch -- so that
  * column cannot tell them apart. A draft is "The writer" when the skill wrote it
  * AND its lead is not a meeting story (isMeetingStoryLead); every other draft
@@ -185,7 +186,7 @@ export async function loadDraftEditorChecks(
   return {
     checks: parseEditorChecks(row?.editor_checks),
     fromNewsWriter:
-      row?.writer === "report-local-news" &&
+      (row?.writer === "report-local-news" || row?.writer === "local-news") &&
       !isMeetingStoryLead({
         meeting_video_id: row?.meeting_video_id,
         meeting_artifact_id: row?.meeting_artifact_id,

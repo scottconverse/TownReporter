@@ -901,15 +901,28 @@ const savedCopies = {
   capture: async () => ({ version_id: 1, capture_event_id: 2 }),
 };
 
-test("the operator's own model runs the skill writer on its own server and window", async () => {
+const LOCAL_STORY = {
+  ok: true as const, headline: "Local headline", dek: "Local dek.", body: "Local body.",
+  claims: "CLAIMS AND SOURCES\n1. A fact (https://example.org/a)", editorFile: "EDITOR FILE: NOT FOR PUBLICATION",
+  checks: ["Check this."], skillVersion: "local-1", workDir: "", durationMs: 5, runNotes: "",
+};
+
+test("the operator's own model runs its own writer on its own server and window", async () => {
   await withEnv(OPERATOR_ENV, async () => {
     const { job, readDraft } = await fixture(88930, "qwen-local");
-    const handed: Array<{ prompt: string; model: string; deepSeek?: unknown }> = [];
+    const handed: Array<{ model: string; baseUrl: string; apiKey?: string; contextTokens: number }> = [];
     await performDraftWork(job, {
       readStoryDocuments: async () => "",
-      newsWriterRun: storyWriter(handed),
+      localNewsWriter: async (input) => {
+        handed.push(input);
+        input.onServedModel?.("served-name");
+        return LOCAL_STORY;
+      },
+      newsWriterRun: async () => {
+        throw new Error("the skill writer must not run on the operator's model");
+      },
       reportAndDraft: async () => {
-        throw new Error("the four-pass writer must not run when the skill succeeds");
+        throw new Error("the four-pass writer must not run when the local writer succeeds");
       },
       newsSourceCopy: savedCopies,
       setJobStage: async () => undefined,
@@ -917,11 +930,13 @@ test("the operator's own model runs the skill writer on its own server and windo
     });
     assert.equal(handed.length, 1);
     assert.equal(handed[0]!.model, "server/qwen-test");
-    assert.deepEqual(handed[0]!.deepSeek, {
-      baseUrl: "http://127.0.0.1:8/v1", apiKey: undefined, contextTokens: 131_072,
-    });
+    assert.equal(handed[0]!.baseUrl, "http://127.0.0.1:8/v1");
+    assert.equal(handed[0]!.apiKey, undefined);
+    assert.equal(handed[0]!.contextTokens, 131_072);
     const draft = await readDraft();
-    assert.equal(draft.run_stats?.writer, "report-local-news");
+    assert.equal(draft.headline, "Local headline");
+    assert.match(String(draft.source_urls), /example\.org\/a/);
+    assert.equal(draft.run_stats?.writer, "local-news");
     assert.equal(draft.run_stats?.model, "server/qwen-test");
   });
 });
@@ -938,11 +953,12 @@ for (const first of ["qwen-local", ""]) {
       await performDraftWork(job, {
         readStoryDocuments: async () => "",
         probe: async (choice) => ({ ok: true, label: String(choice), choice: "deepseek-flash" }),
+        localNewsWriter: async (input) => {
+          folders.push(`job-${input.jobId}`);
+          return { ok: false, error: "The writer finished without a story." };
+        },
         newsWriterRun: async (input) => {
           folders.push(input.workDir);
-          if (input.model === "server/qwen-test") {
-            return { ok: true, exitCode: 0, timedOut: false, durationMs: 5, lastText: "" };
-          }
           return storyWriter(handed)(input);
         },
         reportAndDraft: async () => REPORTED,

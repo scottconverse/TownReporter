@@ -434,10 +434,10 @@ function meetingWriterRuntime(choice: string):
 const OPERATOR_MODEL_CONTEXT_TOKENS = 131_072;
 
 /**
- * The news writer on the operator's own server and model. Null when none is
- * named: a model that merely happens to be loaded has not been shown to work
- * the skill, so it keeps the four-pass writer. The window is told to the agent
- * because it would otherwise assume DeepSeek's and overflow a smaller one.
+ * The operator's own server and model, for the local news writer. Null when
+ * none is named: a model that merely happens to be loaded has not been shown to
+ * work, so it keeps the four-pass writer. The writer stops reading pages before
+ * the window is full.
  */
 function operatorNewsWriterRuntime() {
   const named = operatorBackupModel();
@@ -447,13 +447,10 @@ function operatorNewsWriterRuntime() {
   const apiKey = process.env.TOWNREPORTER_QWEN_API_KEY?.trim();
   const window = Number(process.env.TOWNREPORTER_QWEN_CONTEXT_TOKENS);
   return {
-    ok: true as const,
     model: named.id,
-    deepSeek: {
-      baseUrl: named.baseUrl,
-      apiKey: !apiKey || apiKey === "not-needed" ? undefined : apiKey,
-      contextTokens: Number.isInteger(window) && window > 0 ? window : OPERATOR_MODEL_CONTEXT_TOKENS,
-    },
+    baseUrl: named.baseUrl,
+    apiKey: !apiKey || apiKey === "not-needed" ? undefined : apiKey,
+    contextTokens: Number.isInteger(window) && window > 0 ? window : OPERATOR_MODEL_CONTEXT_TOKENS,
   };
 }
 
@@ -5184,9 +5181,9 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
     concrete pick before the job runs and the job row stores that runtime, so
     the resolved pick is what arrives in `job.model_choice`.
 
-    The operator's own model joined them on Dec 28 2026: every story it had
-    written came from the four-pass writer, and most repeated long runs of
-    their sources' text.
+    The operator's own model left the four-pass writer on Dec 28 2026, where
+    most of its stories repeated long runs of their sources' text. It has its
+    own writer (`local-news-writer.server.ts`): the skill is too large for it.
 
     A PICKED model is never moved: a failed skill run falls back to the
     four-pass writer on the SAME pick (below). Only an Automatic draft that
@@ -5278,8 +5275,35 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
             run: reportingServedModel(deps.newsWriterRun),
           });
         };
-        let newsRuntime: ReturnType<typeof meetingWriterRuntime> = operatorWriter ?? writerRuntime;
-        let skill = await runSkill(newsRuntime, job.id);
+        let writerModel = operatorWriter?.model ?? (writerRuntime.ok ? writerRuntime.model : "");
+        let writerName = operatorWriter ? "local-news" : "report-local-news";
+        let skill: import("./meeting-skill-writer.server.ts").MeetingSkillWriterResult;
+        if (operatorWriter) {
+          await setStage(job.id, "Writing the draft");
+          skillServedModel = null;
+          skill = await (deps.localNewsWriter ?? (await import("./local-news-writer.server.ts")).runLocalNewsWriter)({
+            ...operatorWriter,
+            sql,
+            newsroomId: owned(context),
+            jobId: job.id,
+            lead: {
+              id: lead.id,
+              headline: lead.headline,
+              why: lead.why,
+              topic: lead.topic,
+              sourceUrls: parseLeadSourceUrls(lead.source_urls ?? "[]").filter(
+                (url): url is string => typeof url === "string",
+              ),
+              evidence: lead.evidence,
+              notesJson: lead.notes_json ?? null,
+            },
+            researchScope,
+            onStage: (stage) => setStage(job.id, stage),
+            onServedModel: (model) => { skillServedModel = model; },
+          });
+        } else {
+          skill = await runSkill(writerRuntime, job.id);
+        }
         let skillError = skill.ok ? "" : skill.error;
         /*
           DeepSeek is the backup writer when the operator's model goes first. It
@@ -5291,8 +5315,9 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
           const firstError = String(skillError).trim().replace(/[.!?]+$/, "");
           const backupLabel = modelChoiceLabel("deepseek-flash");
           await setStage(job.id, `${modelChoiceLabel(resolvedStoryChoice)} could not finish the story. ${backupLabel} is writing it.`);
-          newsRuntime = writerRuntime;
-          skill = await runSkill(newsRuntime, `${job.id}-backup`);
+          writerModel = writerRuntime.model;
+          writerName = "report-local-news";
+          skill = await runSkill(writerRuntime, `${job.id}-backup`);
           if (skill.ok) {
             skillError = "";
             await setModelRuntime(job.id, "deepseek-flash", null);
@@ -5335,9 +5360,9 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
             modelCalls: 1,
             inputTokens: 0,
             outputTokens: 0,
-            writer: "report-local-news",
+            writer: writerName,
             skillVersion: skill.skillVersion,
-            model: newsRuntime.ok ? newsRuntime.model : "",
+            model: writerModel,
             workDir: skill.workDir,
             ...(skill.toolExecutions ? { toolExecutions: skill.toolExecutions } : {}),
           };

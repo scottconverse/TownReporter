@@ -400,11 +400,21 @@ Reading scanned pages (OCR) and the whole-meeting writer do not use the backup.
 
 **How the backup writes a story**
 
-The backup runs the same research writer as DeepSeek and Claude. It opens the
-sources, takes notes and writes the memo in its own run folder. Its server must
-answer the Anthropic `/v1/messages` format for this. The run assumes a window of
-131,072 tokens for one request; set `TOWNREPORTER_QWEN_CONTEXT_TOKENS` if yours
-is different.
+The backup has its own news writer. The skill that DeepSeek and Claude work
+through is about 118 KB and needs a shell; a 35B model spent its time on the
+tools instead of the story. So the backup gets a one-page task and two tools,
+`web_search` and `fetch_page`, up to 25 calls each, and up to 30 minutes. The
+desk leaves the model's thinking at its own default for this work.
+
+Then the desk compares the story with the pages the model read. Each passage of
+eight or more words that matches a page goes back to the model to be reworded, at
+most twice. Quotations are left out. A rewording that changes a number or a
+quotation is not used. What still matches, and a quotation that is not on any page
+it read, is listed for the editor.
+
+The server must answer the Anthropic `/v1/messages` format, with streaming and
+tools. The writer assumes a window of 131,072 tokens for one request; set
+`TOWNREPORTER_QWEN_CONTEXT_TOKENS` if yours is different.
 
 **Put the backup first for stories**
 

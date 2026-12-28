@@ -80,9 +80,3 @@ it("never answers for another model, and does nothing when it is not set", async
   assert.equal((await ask("deepseek-v4.1-flash:1214-cloud")).status, 429);
   assert.equal(seen.second.length, 0);
 });
-it("turns thinking off the way a local Qwen server obeys, and leaves DeepSeek's request alone", async () => {
-  firstStatus = 200;
-  await ask("server/qwen-test");
-  await ask("deepseek-v4.1-flash:1214-cloud");
-  assert.deepEqual(seen.first.map((request) => request.template), [{ enable_thinking: false }, undefined]);
-});

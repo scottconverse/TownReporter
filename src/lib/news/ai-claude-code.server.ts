@@ -473,7 +473,7 @@ export function buildClaudeCodeArgs(input: {
  */
 function applyDeepSeekRelayEnv(
   env: NodeJS.ProcessEnv,
-  input: { model: string; apiKey?: string; relayBaseUrl: string; contextTokens?: number },
+  input: { model: string; apiKey?: string; relayBaseUrl: string },
 ): NodeJS.ProcessEnv {
   Object.assign(env, {
     ANTHROPIC_BASE_URL: input.relayBaseUrl,
@@ -493,8 +493,7 @@ function applyDeepSeekRelayEnv(
     // the first tool result overflowed the assumed window and the draft died
     // with "Autocompact is thrashing". DeepSeek v4.1 Flash's real window is
     // 1,048,576 (Scott's DSH standard); telling the CLI so ends the thrash.
-    // Another model behind the same relay (the local writer) names its own window.
-    CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(input.contextTokens ?? DEEPSEEK_CONTEXT_WINDOW),
+    CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(DEEPSEEK_CONTEXT_WINDOW),
   });
   return env;
 }
@@ -986,7 +985,7 @@ async function runClaudeCodeAgentRun(opts: {
   prompt: string;
   model: string;
   /** Same relay contract as `claudeCodeChat`: upstream base URL, released after. */
-  deepSeek?: { baseUrl: string; apiKey?: string; effort?: ModelEffort | null; contextTokens?: number };
+  deepSeek?: { baseUrl: string; apiKey?: string; effort?: ModelEffort | null };
   /**
    * The editor's effort. For Claude it is the CLI's `--effort`; for DeepSeek
    * it goes to the relay instead (G25-EF-1: "none" unless picked).
@@ -1050,7 +1049,6 @@ async function runClaudeCodeAgentRun(opts: {
       model: opts.model,
       apiKey: opts.deepSeek.apiKey,
       relayBaseUrl: relay.baseUrl,
-      contextTokens: opts.deepSeek.contextTokens,
     })
     : claudeChildEnv();
 

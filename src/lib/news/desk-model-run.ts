@@ -227,6 +227,8 @@ export type PerformDraftWorkDeps = {
    * network is needed.
    */
   newsWriterRun?: import("./meeting-skill-writer.server.ts").MeetingSkillWriterRunner;
+  /** Test seam for the operator's own model, which has its own news writer. */
+  localNewsWriter?: typeof import("./local-news-writer.server.ts").runLocalNewsWriter;
   /**
    * Test seam for D234 point 4, the saved copies of a news skill draft's
    * sources. Production reads each page through `pickSourceCopyIngest` below

@@ -102,11 +102,6 @@ async function startListener(): Promise<string> {
             effort: route.effort,
           };
         }
-        // A local Qwen server ignores `thinking: disabled` on this format and thought
-        // through every step of a story run. This is the switch it does obey.
-        if (payload.thinking.type === "disabled" && !isDeepSeekFlashModel(String(payload.model))) {
-          payload.chat_template_kwargs = { ...payload.chat_template_kwargs, enable_thinking: false };
-        }
         if (!(typeof payload.max_tokens === "number" && payload.max_tokens >= DEEPSEEK_OUTPUT_TOKENS)) {
           payload.max_tokens = DEEPSEEK_OUTPUT_TOKENS;
         }
@@ -115,7 +110,7 @@ async function startListener(): Promise<string> {
             ? message.content.filter(block => block?.type === "tool_result").length : 0), 0)
           : 0;
         body = Buffer.from(JSON.stringify(payload));
-        // The operator's own model shares this relay; only DeepSeek has a second home.
+        // Only the DeepSeek desk model has a second home.
         second = isDeepSeekFlashModel(String(payload.model)) ? deepSeekSecondEndpoint() : null;
         if (second) secondBody = Buffer.from(JSON.stringify({ ...payload, model: second.model }));
         evidence = {
