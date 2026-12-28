@@ -878,3 +878,90 @@ test("G25-LO-4: a supplied-only job tells the skill writer to use LEAD.md's sour
     delete process.env.TOWNREPORTER_DEEPSEEK_BASE_URL;
   }
 });
+
+const OPERATOR_ENV = {
+  TOWNREPORTER_DEEPSEEK_BASE_URL: "http://127.0.0.1:9/v1",
+  TOWNREPORTER_QWEN_BASE_URL: "http://127.0.0.1:8/v1",
+  TOWNREPORTER_QWEN_MODEL: "server/qwen-test",
+};
+async function withEnv(values: Record<string, string>, run: () => Promise<void>) {
+  const before = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, values);
+  try {
+    await run();
+  } finally {
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+const savedCopies = {
+  ingest: async (url: string) => ({ url, title: "", text: "text", extras: [] }),
+  capture: async () => ({ version_id: 1, capture_event_id: 2 }),
+};
+
+test("the operator's own model runs the skill writer on its own server and window", async () => {
+  await withEnv(OPERATOR_ENV, async () => {
+    const { job, readDraft } = await fixture(88930, "qwen-local");
+    const handed: Array<{ prompt: string; model: string; deepSeek?: unknown }> = [];
+    await performDraftWork(job, {
+      readStoryDocuments: async () => "",
+      newsWriterRun: storyWriter(handed),
+      reportAndDraft: async () => {
+        throw new Error("the four-pass writer must not run when the skill succeeds");
+      },
+      newsSourceCopy: savedCopies,
+      setJobStage: async () => undefined,
+      setJobFailoverNote: async () => undefined,
+    });
+    assert.equal(handed.length, 1);
+    assert.equal(handed[0]!.model, "server/qwen-test");
+    assert.deepEqual(handed[0]!.deepSeek, {
+      baseUrl: "http://127.0.0.1:8/v1", apiKey: undefined, contextTokens: 131_072,
+    });
+    const draft = await readDraft();
+    assert.equal(draft.run_stats?.writer, "report-local-news");
+    assert.equal(draft.run_stats?.model, "server/qwen-test");
+  });
+});
+
+for (const first of ["qwen-local", ""]) {
+  test(`an Automatic draft whose first model fails ${first ? "is written by DeepSeek, and says so" : "stays put when no story order is set"}`, async () => {
+    await withEnv({ ...OPERATOR_ENV, TOWNREPORTER_STORY_FIRST: first }, async () => {
+      const { job, readDraft } = await fixture(first ? 88931 : 88932, "qwen-local");
+      job.model_choice_source = "auto";
+      const handed: Array<{ prompt: string; model: string; deepSeek?: unknown }> = [];
+      const folders: string[] = [];
+      const notes: string[] = [];
+      const moved: string[] = [];
+      await performDraftWork(job, {
+        readStoryDocuments: async () => "",
+        probe: async (choice) => ({ ok: true, label: String(choice), choice: "deepseek-flash" }),
+        newsWriterRun: async (input) => {
+          folders.push(input.workDir);
+          if (input.model === "server/qwen-test") {
+            return { ok: true, exitCode: 0, timedOut: false, durationMs: 5, lastText: "" };
+          }
+          return storyWriter(handed)(input);
+        },
+        reportAndDraft: async () => REPORTED,
+        newsSourceCopy: savedCopies,
+        setJobStage: async () => undefined,
+        setJobFailoverNote: async (_id, note) => { notes.push(note); },
+        setJobModelRuntime: async (_id, choice) => { moved.push(String(choice)); },
+      });
+      const draft = await readDraft();
+      if (first) {
+        assert.equal(handed[0]?.model, "deepseek-v4.1-flash:1214-cloud");
+        assert.notEqual(folders[0], folders[1], "the backup never reads the first run's folder");
+        assert.deepEqual(moved, ["deepseek-flash"]);
+        assert.ok(notes.some((note) => /finished without a story -> DeepSeek/.test(note)), notes.join(" | "));
+        assert.equal(draft.run_stats?.model, "deepseek-v4.1-flash:1214-cloud");
+      } else {
+        assert.equal(folders.length, 1);
+        assert.equal(draft.headline, "Standard writer headline");
+      }
+    });
+  });
+}

@@ -398,6 +398,32 @@ Set `TOWNREPORTER_QWEN=0` to switch the backup off without removing the lines.
 
 Reading scanned pages (OCR) and the whole-meeting writer do not use the backup.
 
+**How the backup writes a story**
+
+The backup runs the same research writer as DeepSeek and Claude. It opens the
+sources, takes notes and writes the memo in its own run folder. Its server must
+answer the Anthropic `/v1/messages` format for this. The run assumes a window of
+131,072 tokens for one request; set `TOWNREPORTER_QWEN_CONTEXT_TOKENS` if yours
+is different.
+
+**Put the backup first for stories**
+
+Set `TOWNREPORTER_STORY_FIRST=qwen-local` with both lines above. An Automatic
+story draft then starts on that model. If its run fails, DeepSeek writes the
+story in a new folder, and the draft says so. Scans, Opinion and meeting stories
+keep their order. Remove the line to go back.
+
+### A second home for DeepSeek
+
+DeepSeek can be served from two places. Set
+`TOWNREPORTER_DEEPSEEK_SECOND_BASE_URL` and `TOWNREPORTER_DEEPSEEK_SECOND_MODEL`
+(and `TOWNREPORTER_DEEPSEEK_SECOND_API_KEY` if that server needs a key). When the
+first server has no credit, refuses the sign-in, returns a server error or cannot
+be reached, the same request goes to the second one. The first server is asked
+first every time. The first server's key is never sent to the second. This covers
+the DeepSeek calls that run through the Claude Code program; without that program
+only the first server is used.
+
 ### One measured comparison
 
 On December 15, 2026, DeepSeek v4.1 Flash 1214 and a Qwen 4 35B model each

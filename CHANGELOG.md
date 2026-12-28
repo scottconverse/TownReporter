@@ -4,6 +4,11 @@ Current software version: **0.8.9** (released 2026-12-23). Publication state is 
 
 ## Unreleased
 
+- **The backup model runs the research writer.** A story on the operator's backup model used the older four-pass writer, which copied long passages from the sources. It now runs the same research writer as DeepSeek and Claude.
+- **Stories can start on the backup model.** `TOWNREPORTER_STORY_FIRST=qwen-local` puts it first for Automatic story drafts, with DeepSeek second. Scans keep their order. Off by default.
+- **DeepSeek can have a second server.** When the first has no credit or cannot be reached, the request goes to the one named in `TOWNREPORTER_DEEPSEEK_SECOND_BASE_URL` and `TOWNREPORTER_DEEPSEEK_SECOND_MODEL`. Off by default.
+- **The duplicate check follows a scan that changed models.** It kept asking the model that had failed, so no lead was checked. It now uses the model the scan moved to, and gives a local model up to 10 minutes.
+
 ## 0.8.9 — 2026-12-23
 
 A small maintenance release after 0.8.8, including PRs #488 and #489. The release guide is [docs/releases/0.8.9.md](docs/releases/0.8.9.md). There is no migration.

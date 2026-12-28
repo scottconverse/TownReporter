@@ -49,6 +49,25 @@ const DEEPSEEK_THINKING_BUDGETS: Partial<Record<ModelEffort, number>> = {
 const DEEPSEEK_OUTPUT_TOKENS = 32_768;
 let listener: Promise<string> | undefined;
 
+/**
+ * A second home for the same DeepSeek model, used when the first refuses or
+ * cannot be reached (Scott, Dec 28 2026: Ollama's monthly limit was spent and
+ * every DeepSeek call failed). Both variables or nothing. The key is this
+ * endpoint's own; the first endpoint's credential is never sent to it.
+ */
+function secondEndpoint(): { baseUrl: string; model: string; token: string } | null {
+  const baseUrl = process.env.TOWNREPORTER_DEEPSEEK_SECOND_BASE_URL?.trim();
+  const model = process.env.TOWNREPORTER_DEEPSEEK_SECOND_MODEL?.trim();
+  if (!baseUrl || !model) return null;
+  return {
+    baseUrl: baseUrl.replace(/\/+$/, "").replace(/\/v1$/, ""),
+    model,
+    token: process.env.TOWNREPORTER_DEEPSEEK_SECOND_API_KEY?.trim() || "not-needed",
+  };
+}
+/** The first endpoint's answers that the second one may be able to better. */
+const TRY_SECOND = new Set([401, 402, 403, 404, 429, 500, 502, 503, 504, 529]);
+
 function emit(route: Route, evidence: DeepSeekRelayEvidence) {
   // Instrumentation must never change transport behavior or expose headers/body.
   try { route.onEvidence?.({ ...evidence }); } catch { /* observer only */ }
@@ -75,6 +94,8 @@ async function startListener(): Promise<string> {
       for await (const chunk of req) chunks.push(Buffer.from(chunk));
       let body = Buffer.concat(chunks);
       let evidence: DeepSeekRelayEvidence | undefined;
+      let second: ReturnType<typeof secondEndpoint> = null;
+      let secondBody = body;
       if (suffix === "/v1/messages" && req.method === "POST") {
         const payload = JSON.parse(body.toString("utf8"));
         /*
@@ -105,6 +126,9 @@ async function startListener(): Promise<string> {
             ? message.content.filter(block => block?.type === "tool_result").length : 0), 0)
           : 0;
         body = Buffer.from(JSON.stringify(payload));
+        // The operator's own model shares this relay; only DeepSeek has a second home.
+        second = /deepseek/i.test(String(payload.model)) ? secondEndpoint() : null;
+        if (second) secondBody = Buffer.from(JSON.stringify({ ...payload, model: second.model }));
         evidence = {
           kind: "messages",
           effort: route.effort,
@@ -125,9 +149,15 @@ async function startListener(): Promise<string> {
         if (route.token === "ollama" && headers.authorization === "Bearer ollama") evidence.forwardedAuthorization = "Bearer ollama";
         emit(route, evidence);
       }
-      const upstream = (target.protocol === "https:" ? https : http).request(target, {
-        method: req.method, headers,
+      const send = (to: URL, sendHeaders: IncomingHttpHeaders, content: Buffer, next: (() => void) | null) => {
+      const upstream = (to.protocol === "https:" ? https : http).request(to, {
+        method: req.method, headers: sendHeaders,
       }, response => {
+        if (next && TRY_SECOND.has(response.statusCode ?? 0)) {
+          response.resume();
+          next();
+          return;
+        }
         const responseHeaders = { ...response.headers };
         delete responseHeaders["transfer-encoding"];
         res.writeHead(response.statusCode ?? 502, responseHeaders);
@@ -158,12 +188,22 @@ async function startListener(): Promise<string> {
         response.on("error", () => res.destroy());
         response.pipe(res);
       });
+      let answered = false;
+      upstream.on("response", () => { answered = true; });
       upstream.on("error", () => {
-        if (!res.headersSent) res.writeHead(502).end("DeepSeek relay upstream failed.");
+        if (next && !answered && !res.destroyed) next();
+        else if (!res.headersSent) res.writeHead(502).end("DeepSeek relay upstream failed.");
         else res.destroy();
       });
       res.on("close", () => upstream.destroy());
-      upstream.end(body);
+      upstream.end(content);
+      };
+      const backup = second;
+      send(target, headers, body, backup && (() => send(
+        new URL(`${backup.baseUrl}${suffix}${path.search}`),
+        { ...headers, authorization: `Bearer ${backup.token}`, "content-length": String(secondBody.length) },
+        secondBody, null,
+      )));
     } catch {
       if (!res.headersSent) res.writeHead(502).end("DeepSeek relay request failed.");
       else res.destroy();

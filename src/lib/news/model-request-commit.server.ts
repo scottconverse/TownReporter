@@ -21,7 +21,7 @@ import {
 } from "./model-choice.ts";
 import { parseWriteStoryInput } from "./write-story.ts";
 import { usesWholeMeetingWriter } from "./meeting-whole.ts";
-import { recordedModelEffort, type ModelEffort } from "./provider-registry.ts";
+import { recordedModelEffort, storyLadder, type ModelEffort } from "./provider-registry.ts";
 import { initialModelRuntimeReceipt } from "./model-runtime-receipt.ts";
 import { appendScratch, packNotes, parseNotes } from "./notes.ts";
 import { sectionScanSnapshot, ensureSectionsSchema, getSections, readTopicSections, resolvedSectionKey ,
@@ -159,7 +159,7 @@ async function prepareStoryWriter(
       });
   }
   const requestedLabel = customModelLabel ?? modelChoiceLabel(modelChoice);
-  const scopedProbe: typeof probeProvider = deps.probeProvider ?? ((choice, newsroomId) => probeProvider(choice, newsroomId, undefined, "story"));
+  const scopedProbe: typeof probeProvider = deps.probeProvider ?? ((choice, newsroomId) => probeProvider(choice, newsroomId, undefined, "story", undefined, storyLadder()));
   let preflight = await resolveTechnicalPreflight(modelChoice, context.newsroomId, scopedProbe, false, false, requestedLabel,
   );
   if (!preflight.probe.ok && modelChoice !== "auto") {

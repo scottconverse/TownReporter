@@ -78,6 +78,17 @@ export const DUP_CHECK_MAX_PAIRS = 40;
  */
 export const DUP_CHECK_TIMEOUT_MS = 90_000;
 
+/**
+ * The same ceiling for the model on the operator's own server, which reads the
+ * recent desk and paper far more slowly than a cloud model.
+ */
+export const DUP_CHECK_LOCAL_TIMEOUT_MS = 600_000;
+
+/** The check's time limit on one model: never more than that model's own call. */
+export function dupCheckTimeoutMs(choice: string, callMs: number): number {
+  return Math.min(callMs, choice === "qwen-local" ? DUP_CHECK_LOCAL_TIMEOUT_MS : DUP_CHECK_TIMEOUT_MS);
+}
+
 /** Enough for forty one-sentence verdicts and the JSON around them. */
 export const DUP_CHECK_MAX_TOKENS = 2000;
 

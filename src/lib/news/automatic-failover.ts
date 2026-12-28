@@ -205,7 +205,14 @@ export async function planAutomaticFailover(
   // With the operator's backup set, a run on the first-choice model moves there
   // before any other rung, on every ladder. A "Local model" pick counts: the
   // desk's pick is commonly the first-choice model itself.
-  const backupNext = operatorBackupModel() !== null &&
+  // Not when the run's own ladder already put the operator's model ahead of
+  // this one (a story with that model first): it has had its turn.
+  const alreadyTried = input.source === "auto" && (() => {
+    const ladder = input.ladder ?? AUTOMATIC_LADDER;
+    const at = ladder.indexOf("qwen-local");
+    return at >= 0 && at < ladder.indexOf(input.current);
+  })();
+  const backupNext = operatorBackupModel() !== null && !alreadyTried &&
     (input.current === "deepseek-flash" || input.current === "local-model");
   // An explicit local pick may move to that backup, which the operator named,
   // and nowhere else.

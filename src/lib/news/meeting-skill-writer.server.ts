@@ -85,7 +85,7 @@ export type MeetingSkillWriterRunner = (input: {
   workDir: string;
   prompt: string;
   model: string;
-  deepSeek?: { baseUrl: string; apiKey?: string };
+  deepSeek?: { baseUrl: string; apiKey?: string; contextTokens?: number };
   reasoningEffort?: ModelEffort | null;
   timeoutMs: number;
   onEvent?: (text: string) => void;
@@ -310,7 +310,7 @@ export async function runMeetingSkillWriter(input: {
   title: string;
   meetingDate: string;
   model: string;
-  deepSeek?: { baseUrl: string; apiKey?: string };
+  deepSeek?: { baseUrl: string; apiKey?: string; contextTokens?: number };
   reasoningEffort?: ModelEffort | null;
   onStage?: (text: string) => void;
   run?: MeetingSkillWriterRunner;

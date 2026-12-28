@@ -1272,6 +1272,21 @@ export function operatorBackupModel(): { baseUrl: string; id: string } | null {
   return baseUrl && id ? { baseUrl: trimSlash(baseUrl), id } : null;
 }
 
+/**
+ * The order Automatic tries models in for a STORY DRAFT on this server.
+ *
+ * `TOWNREPORTER_STORY_FIRST=qwen-local` puts the operator's own server first
+ * and the usual ladder behind it, so DeepSeek becomes the backup writer. It
+ * needs `operatorBackupModel()`: without a named server and model there is
+ * nothing to put first. Unset, this is `automaticLadder()`. Scans, Opinion,
+ * Dark Desk and meeting stories never read it. Server-side answer only.
+ */
+export function storyLadder(): readonly ProviderId[] {
+  const ladder = automaticLadder();
+  if (env("TOWNREPORTER_STORY_FIRST") !== "qwen-local" || !operatorBackupModel()) return ladder;
+  return ["qwen-local", ...ladder.filter((id) => id !== "qwen-local")];
+}
+
 /** The model id an entry should actually use, after its env override. */
 export function providerModel(entry: ProviderEntry): string {
   return (entry.envOverrides.model && env(entry.envOverrides.model)) || entry.model;

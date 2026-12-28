@@ -25,7 +25,7 @@ import {
   failoverReasonPhrase,
   planAutomaticFailover,
 } from "./automatic-failover.ts";
-import { FORCED_FAILOVER_LADDER, modelEffort, type ModelEffort } from "./provider-registry.ts";
+import { FORCED_FAILOVER_LADDER, modelEffort, storyLadder, type ModelEffort } from "./provider-registry.ts";
 import { modelChoiceLabel } from "./model-choice.ts";
 import type { ForcedRuntime } from "./forced-runtime.server.ts";
 import type { DraftBatchRuntime } from "./draft-batch.ts";
@@ -71,7 +71,7 @@ modelChoiceExplicit = false,
   effort = assignment.effort;
   const requestedEffort = runtime === "auto" ? (effort ?? null ) : modelEffort(runtime, effort);
   if (runtime === "auto") {
-    const snapshot = await resolveAutomatic(newsroomId, requestedEffort);
+    const snapshot = await resolveAutomatic(newsroomId, requestedEffort, { ladder: storyLadder() });
     return attachDraftBatchRuntimeReceipt(snapshot, {
       requestedRuntime: "auto",
       requestedEffort,

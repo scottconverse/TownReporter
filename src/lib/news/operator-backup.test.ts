@@ -11,7 +11,7 @@ import { grokChat, probeProvider, resolveProvider } from "./ai.ts";
 import { chatWithOperatorBackup, planAutomaticFailover } from "./automatic-failover.ts";
 import { parseForcedRuntimeSnapshot } from "./forced-runtime.server.ts";
 import { opinionModelChoice, opinionRunLadder, OPINION_AUTOMATIC_LADDER } from "./model-choice.ts";
-import { FORCED_FAILOVER_LADDER, operatorBackupModel } from "./provider-registry.ts";
+import { automaticLadder, FORCED_FAILOVER_LADDER, operatorBackupModel, storyLadder } from "./provider-registry.ts";
 import { validateDailyRuntime } from "./daily-scan.server.ts";
 import { runScanChatWithFailover } from "./scan-model-run.ts";
 
@@ -51,7 +51,7 @@ before(async () => {
 after(() => new Promise<void>((done) => server.close(() => done())));
 
 const KEYS = [
-  "TOWNREPORTER_QWEN", "TOWNREPORTER_QWEN_BASE_URL", "TOWNREPORTER_QWEN_MODEL", "TOWNREPORTER_QWEN_API_KEY",
+  "TOWNREPORTER_STORY_FIRST", "TOWNREPORTER_QWEN", "TOWNREPORTER_QWEN_BASE_URL", "TOWNREPORTER_QWEN_MODEL", "TOWNREPORTER_QWEN_API_KEY",
   "TOWNREPORTER_DEEPSEEK", "TOWNREPORTER_DEEPSEEK_BASE_URL", "TOWNREPORTER_DEEPSEEK_MODEL",
   "TOWNREPORTER_CLAUDE_CODE", "LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "LLM_REASONING_EFFORT", "OPENAI_API_KEY",
 ];
@@ -148,6 +148,22 @@ describe("failover order with the backup set", () => {
       probe: async (choice) => (choice === "qwen-local" ? { ok: false, error: "down" } : ready(choice)),
     });
     assert.equal(none, null);
+  });
+
+  it("writes stories with the operator's model first when asked, and then does not come back to it", async () => {
+    backupOn({ TOWNREPORTER_STORY_FIRST: "qwen-local" });
+    assert.deepEqual(storyLadder().slice(0, 2), ["qwen-local", "deepseek-flash"]);
+    assert.equal(automaticLadder()[0], "deepseek-flash", "scans keep their order");
+    assert.equal((await plan("qwen-local", "auto", storyLadder()))?.next, "deepseek-flash");
+    const after = (await plan("deepseek-flash", "auto", storyLadder()))?.next;
+    assert.ok(after && after !== "qwen-local", `went to ${after}`);
+  });
+
+  it("keeps the usual story order without the setting, or without that model", () => {
+    backupOn();
+    assert.deepEqual(storyLadder(), automaticLadder());
+    setEnv({ TOWNREPORTER_STORY_FIRST: "qwen-local" });
+    assert.deepEqual(storyLadder(), automaticLadder());
   });
 
   it("changes nothing when the backup is not set", async () => {

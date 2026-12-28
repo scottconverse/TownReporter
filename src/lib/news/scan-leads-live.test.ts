@@ -415,3 +415,25 @@ it("a reworded copy of a story filed in an earlier batch of the same manual scan
   `;
   assert.deepEqual(open.map((row) => row.headline), [DA_FIRST.headline], "one story, one open lead");
 });
+
+it("the duplicate check runs on the model the scan switched to, not the one that failed", async () => {
+  const room = roomCounter++;
+  const user = `live-queue-${room}`;
+  const { runId, job } = await seedManualScan(user, room);
+  const model = fakeModel(runId);
+  const dupChoices: string[] = [];
+  await scan({ ...job, model_choice: "deepseek-flash", model_choice_source: "auto" }, {
+    ingestUrl: async (url: string) => ({ text: pageText(url), titleHint: "Agenda", extras: [] }),
+    grokChat: async (system, _user, _tokens, options) => {
+      if (system === SAME_STORY_SYSTEM || system === DUP_CHECK_SYSTEM) dupChoices.push(String(options?.choice));
+      else if (options?.choice === "deepseek-flash")
+        return { ok: false as const, error: "Provider says: you have reached your monthly usage limit (429)" };
+      return model.grokChat(system);
+    },
+    probe: async (choice) => ({ ok: true as const, label: String(choice), choice: "qwen-local" as const }),
+    setJobStage: async () => {},
+    setJobModelChoice: async () => {},
+  });
+  assert.ok(dupChoices.length > 0, "the duplicate check ran");
+  assert.ok(!dupChoices.includes("deepseek-flash"), `asked ${dupChoices.join(", ")}`);
+});

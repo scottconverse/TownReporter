@@ -109,7 +109,7 @@ import {
 import { applyReadCadence } from "./source-cadence.ts";
 import { checkRate, recordDeskRun, audit } from "./ops";
 import { auditOverrides, checkOverride, type OverrideWarning } from "./override.ts";
-import { AUTOMATIC_LADDER, scanSystem, grokChat, parseJsonBlock, probeProvider, providerBudget, resolveProvider, type EffectiveProviderChoice, type LocalModelOverride } from "./ai";
+import { scanSystem, grokChat, parseJsonBlock, probeProvider, providerBudget, resolveProvider, type EffectiveProviderChoice, type LocalModelOverride } from "./ai";
 import { unpackStoredDraft } from "./coerce-draft";
 import { stripReporterNotebook } from "./strip-draft";
 import {
@@ -307,7 +307,7 @@ import {
   combineDupCheckOutcomes,
   runDupCheck,
   runSameStoryCheck,
-  DUP_CHECK_TIMEOUT_MS,
+  dupCheckTimeoutMs,
   type DupCheckOutcome,
   type DupCheckPrinted,
 } from "./dup-check.ts";
@@ -362,6 +362,7 @@ import { applyJobLocalModelSnapshot, pinnedLocalModelForJob } from "./job-local-
 import { initialModelRuntimeReceipt } from "./model-runtime-receipt.ts";
 import {
   FORCED_FAILOVER_LADDER,
+  storyLadder,
   isAutomaticRungId,
   modelEffort,
   operatorBackupModel,
@@ -403,7 +404,7 @@ const DEEPSEEK_MEETING_WRITER_MODEL = "deepseek-v4.1-flash:1214-cloud";
  * stats record so the receipt never claims the editor's pick wrote the story.
  */
 function meetingWriterRuntime(choice: string):
-  | { ok: true; model: string; deepSeek?: { baseUrl: string; apiKey?: string }; substitutedFrom?: string }
+  | { ok: true; model: string; deepSeek?: { baseUrl: string; apiKey?: string; contextTokens?: number }; substitutedFrom?: string }
   | { ok: false; error: string } {
   if (CLAUDE_MEETING_WRITER_CHOICES.has(choice)) {
     const entry = providerEntry(choice as Parameters<typeof providerEntry>[0]);
@@ -426,6 +427,33 @@ function meetingWriterRuntime(choice: string):
       apiKey: endpoint.apiKey === "not-needed" ? undefined : endpoint.apiKey,
     },
     ...(choice === "deepseek-flash" ? {} : { substitutedFrom: choice }),
+  };
+}
+
+/** Tokens the operator's server gives one request, when its owner does not say. */
+const OPERATOR_MODEL_CONTEXT_TOKENS = 131_072;
+
+/**
+ * The news writer on the operator's own server and model. Null when none is
+ * named: a model that merely happens to be loaded has not been shown to work
+ * the skill, so it keeps the four-pass writer. The window is told to the agent
+ * because it would otherwise assume DeepSeek's and overflow a smaller one.
+ */
+function operatorNewsWriterRuntime() {
+  const named = operatorBackupModel();
+  if (!named) return null;
+  // This server's own key only. `resolveProvider` falls back to a general
+  // OpenAI key, which is not this server's to receive.
+  const apiKey = process.env.TOWNREPORTER_QWEN_API_KEY?.trim();
+  const window = Number(process.env.TOWNREPORTER_QWEN_CONTEXT_TOKENS);
+  return {
+    ok: true as const,
+    model: named.id,
+    deepSeek: {
+      baseUrl: named.baseUrl,
+      apiKey: !apiKey || apiKey === "not-needed" ? undefined : apiKey,
+      contextTokens: Number.isInteger(window) && window > 0 ? window : OPERATOR_MODEL_CONTEXT_TOKENS,
+    },
   };
 }
 
@@ -2826,6 +2854,10 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
     outcome is empty, `fileScanLeads` falls back to the word rule, and the only
     trace is a log line -- the operator asked for no noise about it.
   */
+    // The model the scan is on NOW. A mid-run switch is written to the job's row
+    // but not to `job`, so the duplicate check kept calling the model that had
+    // just failed (Dec 27 2026: 140 leads filed with no check at all).
+    let scanModelChoice: string = job.model_choice;
     const checkScanDuplicates = async (
       candidates: import("./schema.ts").ParsedScanResult["leads"],
       existing: MatchCandidateLead[],
@@ -2854,9 +2886,9 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
             passing it back to that same runtime is a no-op rather than a
             re-resolution.
           */
-          const dupTimeoutMs = Math.min(batchTimeoutMs(effectiveStoryModelChoice(job.model_choice)), DUP_CHECK_TIMEOUT_MS);
+          const dupTimeoutMs = dupCheckTimeoutMs(scanModelChoice, batchTimeoutMs(effectiveStoryModelChoice(scanModelChoice)));
           const chat = scanDuplicateChat({
-            modelChoice: job.model_choice,
+            modelChoice: scanModelChoice,
             reasoningEffort: effortFromJob(job),
             newsroomId: job.newsroom_id,
             localModel: modelForDuplicates,
@@ -3080,6 +3112,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
             setFailoverNote: setJobFailoverNote,
             onSwitch: async (receipt) => {
             liveLabel = receipt.nextLabel;
+            scanModelChoice = receipt.nextChoice;
             await deps.onModelSwitch?.(receipt);
           },
           });
@@ -4505,7 +4538,9 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
       source: job.model_choice_source ?? "editor",
       // Hand-picked batch jobs use the selectable-model ladder. Automatic
       // batches retain the story ladder that resolved their first rung.
-      ladder: batchSnapshot && !batchWasAutomatic(batchSnapshot) ? FORCED_FAILOVER_LADDER : undefined,
+      ladder: batchSnapshot && !batchWasAutomatic(batchSnapshot)
+        ? FORCED_FAILOVER_LADDER
+        : job.model_choice_source === "auto" ? storyLadder() : undefined,
       localModel: queuedLocalModel ?? undefined,
       probe: (choice) =>
         probe(
@@ -4784,6 +4819,7 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
       const attempted = await runPinnedCallWithFailover({
         snapshot: activeReportSnapshot,
         source: job.model_choice_source ?? "editor",
+        ladder: job.model_choice_source === "auto" ? storyLadder() : undefined,
         exhaustLadder: options?.draftReply === true,
         tried: options?.draftReply ? draftRunTriedRungs : undefined,
         outOfTime: () => Date.now() + MIN_RUNG_MS > draftRunDeadlineAt,
@@ -4848,7 +4884,7 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
           onRetry: () => setStage(job.id, "Retrying the draft once — reply with JSON only"),
         }) : run,
         probe: (choice) => probe(choice, job.newsroom_id),
-        ladder: batchWasAutomatic(activeBatchSnapshot) ? AUTOMATIC_LADDER : FORCED_FAILOVER_LADDER,
+        ladder: batchWasAutomatic(activeBatchSnapshot) ? storyLadder() : FORCED_FAILOVER_LADDER,
         resolve: (choice) => {
           const effort = "modelEffort" in activeBatchSnapshot ? activeBatchSnapshot.modelEffort : null;
           return isAutomaticRungId(choice)
@@ -5133,15 +5169,22 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
     concrete pick before the job runs and the job row stores that runtime, so
     the resolved pick is what arrives in `job.model_choice`.
 
-    A news lead is NEVER moved to another model: unlike a meeting, a failed
-    skill run falls back to the four-pass writer on the SAME pick (below), so
-    the receipt always names the model that actually wrote the story.
+    The operator's own model joined them on Dec 28 2026: every story it had
+    written came from the four-pass writer, and most repeated long runs of
+    their sources' text.
+
+    A PICKED model is never moved: a failed skill run falls back to the
+    four-pass writer on the SAME pick (below). Only an Automatic draft that
+    started on the operator's model tries the skill once more, on DeepSeek, and
+    the job then names DeepSeek -- so the receipt always names the model that
+    actually wrote the story.
   */
   const resolvedStoryChoice = effectiveStoryModelChoice(job.model_choice);
+  const operatorWriter = resolvedStoryChoice === "qwen-local" ? operatorNewsWriterRuntime() : null;
   const newsWriterLead =
     !isMeetingStoryLead(lead) &&
     !wholeMeetingLead &&
-    (resolvedStoryChoice === "deepseek-flash" || CLAUDE_MEETING_WRITER_CHOICES.has(resolvedStoryChoice));
+    (resolvedStoryChoice === "deepseek-flash" || operatorWriter !== null || CLAUDE_MEETING_WRITER_CHOICES.has(resolvedStoryChoice));
   // The skill writer runs inside `waitForModel` so the stall ticker keeps
   // working; what it produced is carried out through this closure and written
   // against the draft row below, after the INSERT gives it a draft id.
@@ -5183,11 +5226,11 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
     label: () => modelChoiceLabel(effectiveStoryModelChoice(job.model_choice)),
     run: async (): Promise<ReportedDraftResult> => {
       if (newsWriterLead) {
-        let skillError = "";
-        let skill: import("./meeting-skill-writer.server.ts").MeetingSkillWriterResult | null = null;
-        if (!writerRuntime.ok) {
-          skillError = writerRuntime.error;
-        } else {
+        const runSkill = async (
+          newsRuntime: ReturnType<typeof meetingWriterRuntime>,
+          runFolder: number | string,
+        ): Promise<import("./meeting-skill-writer.server.ts").MeetingSkillWriterResult> => {
+          if (!newsRuntime.ok) return { ok: false, error: newsRuntime.error };
           /*
             THE NEWS WRITER (D234): the same report-local-news skill, the same
             agent, the same folder discipline as a meeting run -- handed ONE
@@ -5198,10 +5241,10 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
           // D268: the agent opens the sources, looks for records and plans inside its own run, so the chip row moves here.
           await setStage(job.id, "Writing the draft");
           const { runNewsSkillWriter } = await import("./news-skill-writer.server.ts");
-          skill = await runNewsSkillWriter({
+          return runNewsSkillWriter({
             sql,
             newsroomId: owned(context),
-            jobId: job.id,
+            jobId: runFolder,
             lead: {
               id: lead.id,
               headline: lead.headline,
@@ -5211,18 +5254,40 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
               evidence: lead.evidence,
               notesJson: lead.notes_json ?? null,
             },
-            model: writerRuntime.model,
-            deepSeek: writerRuntime.deepSeek,
+            model: newsRuntime.model,
+            deepSeek: newsRuntime.deepSeek,
             researchScope,
-            // G25-EF-1: a DeepSeek writer runs the editor's DeepSeek pick (default
-            // none); a pick made for another model that DeepSeek stands in for is not one.
-            reasoningEffort: writerRuntime.deepSeek && writerRuntime.substitutedFrom ? undefined : effortFromJob(job),
+            // G25-EF-1: a DeepSeek writer runs the editor's DeepSeek pick (default none).
+            reasoningEffort: effortFromJob(job),
             onStage: (stage) => setStage(job.id, stage),
             run: reportingServedModel(deps.newsWriterRun),
           });
-          if (!skill.ok) skillError = skill.error;
+        };
+        let newsRuntime: ReturnType<typeof meetingWriterRuntime> = operatorWriter ?? writerRuntime;
+        let skill = await runSkill(newsRuntime, job.id);
+        let skillError = skill.ok ? "" : skill.error;
+        /*
+          DeepSeek is the backup writer when the operator's model goes first. It
+          gets its own folder: the first run may have left half a story in its.
+        */
+        if (operatorWriter && skillError && job.model_choice_source === "auto" &&
+          storyLadder()[0] === "qwen-local" && writerRuntime.ok && (await probe("deepseek-flash", job.newsroom_id)).ok) {
+          await throwIfJobCancelled(job.id);
+          const firstError = String(skillError).trim().replace(/[.!?]+$/, "");
+          const backupLabel = modelChoiceLabel("deepseek-flash");
+          await setStage(job.id, `${modelChoiceLabel(resolvedStoryChoice)} could not finish the story. ${backupLabel} is writing it.`);
+          newsRuntime = writerRuntime;
+          skill = await runSkill(newsRuntime, `${job.id}-backup`);
+          if (skill.ok) {
+            skillError = "";
+            await setModelRuntime(job.id, "deepseek-flash", null);
+            job.model_choice = "deepseek-flash";
+            await setFailoverNote(job.id, `${modelChoiceLabel(resolvedStoryChoice)}: ${firstError} -> ${backupLabel}`);
+          } else {
+            skillError = `${firstError}; ${backupLabel}: ${skill.error}`;
+          }
         }
-        if (skill && skill.ok) {
+        if (skill.ok) {
           skillDraft = skill;
           if (skillServedModel) servedModelId = skillServedModel;
           /*
@@ -5238,7 +5303,7 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
             outputTokens: 0,
             writer: "report-local-news",
             skillVersion: skill.skillVersion,
-            model: writerRuntime.ok ? writerRuntime.model : "",
+            model: newsRuntime.ok ? newsRuntime.model : "",
             workDir: skill.workDir,
             ...(skill.toolExecutions ? { toolExecutions: skill.toolExecutions } : {}),
           };

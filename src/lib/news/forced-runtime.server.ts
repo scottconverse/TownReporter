@@ -224,14 +224,18 @@ export async function validateForcedRuntime(
 export async function resolveAutomaticForcedRuntime(
   newsroomId: number,
   effort?: ModelEffort | null,
-  deps?: { probe?: (rung: LadderChoice) => Promise<ProviderProbe> },
+  deps?: {
+    probe?: (rung: LadderChoice) => Promise<ProviderProbe>;
+    /** A story draft walks its own order; everything else walks the desk's. */
+    ladder?: readonly ProviderId[];
+  },
 ): Promise<ForcedRuntimeSnapshot & { skippedRungs?: string[] }> {
   const { AUTOMATIC_LADDER, probeProvider } = await import("./ai.ts");
   const probe =
     deps?.probe ?? ((rung: LadderChoice) => probeProvider(rung, newsroomId, undefined, "forced"));
   const failures: string[] = [];
   const skippedRungs: string[] = [];
-  const ladder = AUTOMATIC_LADDER.filter(
+  const ladder = (deps?.ladder ?? AUTOMATIC_LADDER).filter(
     (id): id is LadderChoice => id !== "configured");
   for (const rung of ladder) {
     const ready = await probe(rung);

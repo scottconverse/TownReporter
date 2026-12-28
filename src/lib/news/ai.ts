@@ -26,6 +26,7 @@ import {
 import {
   KIND_BUDGETS,
   automaticLadder,
+  type ProviderId,
   effectiveBudget,
   isAutomaticRungId,
   operatorBackupModel,
@@ -782,6 +783,8 @@ export async function probeProvider(
   >,
   scope?: "story" | "scan" | "follow-up" | "opinion" | "dark" | "ocr" | "forced",
   exactLocalModel?: LocalModelOverride,
+  /** The order "auto" walks, when the caller has its own (a story draft). */
+  autoLadder?: readonly ProviderId[],
 ): Promise<ProviderProbe> {
   // The legacy internal Local rung must honor the writing desk's saved pick.
   // Unconfigured callers keep the existing LM Studio rung behavior.
@@ -858,7 +861,7 @@ export async function probeProvider(
     */
     const failures: string[] = [];
     const skippedRungs: string[] = [];
-    for (const rung of AUTOMATIC_LADDER) {
+    for (const rung of autoLadder ?? AUTOMATIC_LADDER) {
       const result = await probeProvider(rung, newsroomId, adapters, scope);
       if (result.ok) return skippedRungs.length ? { ...result, skippedRungs } : result;
       if (result.skippedRungs?.length) skippedRungs.push(...result.skippedRungs);
