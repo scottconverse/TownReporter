@@ -2904,10 +2904,15 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
           const pairCheck: Promise<DupCheckOutcome | null> = collected.pairs.length > 0
             ? runDupCheck({ pairs: collected.pairs, skipped: collected.skipped, chat })
             : Promise.resolve(null);
-          const [pairOutcome, sameStoryOutcome] = await Promise.all([
-            pairCheck,
-            runSameStoryCheck({ candidates, existing, printed, chat }),
-          ]);
+          // A local model may need minutes: keep the stall ticker and Cancel alive.
+          const [pairOutcome, sameStoryOutcome] = await waitForModel({
+            jobId: job.id,
+            label: modelChoiceLabel(effectiveStoryModelChoice(scanModelChoice)),
+            run: () => Promise.all([
+              pairCheck,
+              runSameStoryCheck({ candidates, existing, printed, chat }),
+            ]),
+          });
           outcome = combineDupCheckOutcomes(pairOutcome, sameStoryOutcome);
         }
       } catch (error) {
@@ -4747,6 +4752,9 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
       checkpointDraftId = Number(saved.id);
     });
   };
+  /* The research writer may use up the four-pass writer's wall clock before
+     handing over; the story then gets that writer's full time, not a refusal. */
+  let restartDraftClock = () => {};
   if (!batchSnapshot) {
     let activeReportSnapshot = {
       modelLabel: (() => { try { return JSON.parse(job.result_json ?? "{}").customModelLabel as string | undefined; } catch { return undefined; } })(),
@@ -4759,9 +4767,14 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
     // The deadline follows the rung in use: a fallback rung gets its own wall
     // clock measured from the run's start, never the dead rung's leftover
     // (desk_jobs 428: Codex's 900 s was held over a 2,400 s local fallback).
-    const draftRunStartedAt = Date.now();
+    let draftRunStartedAt = Date.now();
     let draftRunDeadlineAt =
       draftRunStartedAt + providerBudget(activeReportSnapshot.modelChoice, draftInput.providerOverrides).wallMs;
+    restartDraftClock = () => {
+      draftRunStartedAt = Date.now();
+      draftRunDeadlineAt =
+        draftRunStartedAt + providerBudget(activeReportSnapshot.modelChoice, draftInput.providerOverrides).wallMs;
+    };
     const persistReportSwitch = async (
       nextChoice: EffectiveProviderChoice,
       reason: import("./automatic-failover.ts").AutomaticFailoverReason,
@@ -5396,6 +5409,7 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
         await setStage(job.id, sentence);
         await setFailoverNote(job.id, sentence);
         await throwIfJobCancelled(job.id);
+        restartDraftClock();
         return runReportWithCheckpoint({
           ...draftInput,
           modelChoice: resolvedStoryChoice,

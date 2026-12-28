@@ -642,13 +642,15 @@ export const cancelStoryJob = createServerFn({ method: "POST" })
  * because a button that does nothing visible is worse than one that says why.
  */
 async function planStoryNextModel(row: DeskJob, newsroomId: number) {
-  const [{ planAutomaticFailover }, { probeProvider }] = await Promise.all([
+  const [{ planAutomaticFailover }, { probeProvider }, { storyLadder }] = await Promise.all([
     import("./automatic-failover.ts"),
     import("./ai.ts"),
+    import("./provider-registry.ts"),
   ]);
   return planAutomaticFailover({
     source: row.model_choice_source ?? "editor",
     current: row.model_choice,
+    ladder: row.model_choice_source === "auto" ? storyLadder() : undefined,
     /*
       The failure that stopped this job is the reason to move on. A row with
       no error (a cancel) still gets a plan: the editor pressing "Retry on

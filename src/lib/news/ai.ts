@@ -26,6 +26,7 @@ import {
 import {
   KIND_BUDGETS,
   automaticLadder,
+  deepSeekSecondEndpoint,
   type ProviderId,
   effectiveBudget,
   isAutomaticRungId,
@@ -947,7 +948,13 @@ export async function probeProvider(
       checked the endpoint. `findClaudeCli()` now verifies its memo, so a moved
       program is found (or, if truly absent, the call takes this same road).
     */
-    const result = await probeOpenAi(provider);
+    let result = await probeOpenAi(provider);
+    // DeepSeek's second home counts as ready: the relay sends the call there.
+    const second = !result.ok && isDeepSeekFlashModel(provider.model) ? deepSeekSecondEndpoint() : null;
+    if (second && env("TOWNREPORTER_CLAUDE_CODE") !== "0" && await (await claudeServer()).findClaudeCli()) {
+      const other = await probeOpenAi({ ...provider, baseUrl: `${second.baseUrl}/v1`, model: second.model, apiKey: second.token });
+      if (other.ok) result = other;
+    }
     if (!result.ok) return result;
     return {
       ...result,

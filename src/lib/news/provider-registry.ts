@@ -984,7 +984,7 @@ export function modelEffortLabel(
   return MODEL_EFFORT_LABELS[effort];
 }
 
-function isDeepSeekFlashModel(model: string | undefined | null): boolean {
+export function isDeepSeekFlashModel(model: string | undefined | null): boolean {
   return /^(?:models\/)?deepseek-v4\.1-flash(?::(?:\d{4}-)?cloud)?$/i.test(model?.trim() ?? "");
 }
 
@@ -1285,6 +1285,23 @@ export function storyLadder(): readonly ProviderId[] {
   const ladder = automaticLadder();
   if (env("TOWNREPORTER_STORY_FIRST") !== "qwen-local" || !operatorBackupModel()) return ladder;
   return ["qwen-local", ...ladder.filter((id) => id !== "qwen-local")];
+}
+
+/**
+ * A second home for the same DeepSeek model, used when the first refuses or
+ * cannot be reached (Scott, Dec 28 2026: Ollama's monthly limit was spent and
+ * every DeepSeek call failed). Both variables or nothing. The key is this
+ * endpoint's own; the first endpoint's credential is never sent to it.
+ */
+export function deepSeekSecondEndpoint(): { baseUrl: string; model: string; token: string } | null {
+  const baseUrl = env("TOWNREPORTER_DEEPSEEK_SECOND_BASE_URL");
+  const model = env("TOWNREPORTER_DEEPSEEK_SECOND_MODEL");
+  if (!baseUrl || !model) return null;
+  return {
+    baseUrl: baseUrl.replace(/\/+$/, "").replace(/\/v1$/, ""),
+    model,
+    token: env("TOWNREPORTER_DEEPSEEK_SECOND_API_KEY") || "not-needed",
+  };
 }
 
 /** The model id an entry should actually use, after its env override. */

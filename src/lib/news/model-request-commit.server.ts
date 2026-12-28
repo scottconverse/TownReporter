@@ -21,7 +21,8 @@ import {
 } from "./model-choice.ts";
 import { parseWriteStoryInput } from "./write-story.ts";
 import { usesWholeMeetingWriter } from "./meeting-whole.ts";
-import { recordedModelEffort, storyLadder, type ModelEffort } from "./provider-registry.ts";
+import { isMeetingStoryLead } from "./meeting-lead-kind.ts";
+import { automaticLadder, recordedModelEffort, storyLadder, type ModelEffort } from "./provider-registry.ts";
 import { initialModelRuntimeReceipt } from "./model-runtime-receipt.ts";
 import { appendScratch, packNotes, parseNotes } from "./notes.ts";
 import { sectionScanSnapshot, ensureSectionsSchema, getSections, readTopicSections, resolvedSectionKey ,
@@ -145,6 +146,7 @@ async function prepareStoryWriter(
   sql: Awaited<ReturnType<typeof getSql>>,
   deps: StoryDraftCommitDeps,
   target: { kind: "lead" | "newsroom"; id: number },
+  order = storyLadder(),
 ) {
   // Identity is public metadata; retain it even when the saved key is unreadable.
   let customModelLabel: string | undefined;
@@ -159,7 +161,7 @@ async function prepareStoryWriter(
       });
   }
   const requestedLabel = customModelLabel ?? modelChoiceLabel(modelChoice);
-  const scopedProbe: typeof probeProvider = deps.probeProvider ?? ((choice, newsroomId) => probeProvider(choice, newsroomId, undefined, "story", undefined, storyLadder()));
+  const scopedProbe: typeof probeProvider = deps.probeProvider ?? ((choice, newsroomId) => probeProvider(choice, newsroomId, undefined, "story", undefined, order));
   let preflight = await resolveTechnicalPreflight(modelChoice, context.newsroomId, scopedProbe, false, false, requestedLabel,
   );
   if (!preflight.probe.ok && modelChoice !== "auto") {
@@ -369,7 +371,7 @@ export async function commitStoryDraftForAuthenticatedEditor(
   const researchScope = input.researchScope ?? parseNotes(leads[0].notes_json).researchScope ?? "public";
   const writer = deps.writerPreflight ?? (await prepareStoryWriter(
     input.context, input.modelChoice, input.override, sql, deps, { kind: "lead", id: input.leadId ,
-    }));
+    }, isMeetingStoryLead(leads[0]) ? automaticLadder() : undefined));
   if (!writer.ok) return writer;
   const { preflight, customModelLabel, effectiveChoice } = writer;
   const providerProbe = preflight.probe;

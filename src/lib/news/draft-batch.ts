@@ -190,6 +190,7 @@ export const startDraftBatch = createServerFn({ method: "POST" })
         undefined,
         undefined,
         input.modelChoiceExplicit,
+        input.items.map((item) => item.leadId),
       );
     } catch (error) {
       return server.batchRuntimeFailure(error);

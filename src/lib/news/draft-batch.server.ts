@@ -25,7 +25,7 @@ import {
   failoverReasonPhrase,
   planAutomaticFailover,
 } from "./automatic-failover.ts";
-import { FORCED_FAILOVER_LADDER, modelEffort, storyLadder, type ModelEffort } from "./provider-registry.ts";
+import { automaticLadder, FORCED_FAILOVER_LADDER, modelEffort, storyLadder, type ModelEffort } from "./provider-registry.ts";
 import { modelChoiceLabel } from "./model-choice.ts";
 import type { ForcedRuntime } from "./forced-runtime.server.ts";
 import type { DraftBatchRuntime } from "./draft-batch.ts";
@@ -52,6 +52,17 @@ export function attachDraftBatchRuntimeReceipt(
   };
 }
 
+async function batchHasMeetingLead(newsroomId: number, leadIds: readonly number[]): Promise<boolean> {
+  if (!leadIds.length) return false;
+  const sql = await getSql();
+  const rows = await sql.query(
+    `select 1 from leads where newsroom_id=$1 and id=any($2) and meeting_video_id is not null
+       and meeting_artifact_id is not null and meeting_lead_purpose='transcript-story' limit 1`,
+    [newsroomId, [...leadIds]],
+  );
+  return rows.length > 0;
+}
+
 export async function validateBatchRuntime(
   newsroomId: number,
   runtime: ForcedRuntime | "auto",
@@ -59,6 +70,7 @@ export async function validateBatchRuntime(
   validate: typeof validateForcedRuntime = validateForcedRuntime,
   resolveAutomatic: typeof resolveAutomaticForcedRuntime = resolveAutomaticForcedRuntime,
 modelChoiceExplicit = false,
+  leadIds: readonly number[] = [],
 ): Promise<ForcedRuntimeSnapshot & BatchRuntimeReceipt> {
   const assignment = await resolveRequestedJobModel(
     newsroomId,
@@ -71,7 +83,10 @@ modelChoiceExplicit = false,
   effort = assignment.effort;
   const requestedEffort = runtime === "auto" ? (effort ?? null ) : modelEffort(runtime, effort);
   if (runtime === "auto") {
-    const snapshot = await resolveAutomatic(newsroomId, requestedEffort, { ladder: storyLadder() });
+    // One model writes the whole batch. Meeting stories keep the desk's order,
+    // so a batch that holds one does too.
+    const ladder = await batchHasMeetingLead(newsroomId, leadIds) ? automaticLadder() : storyLadder();
+    const snapshot = await resolveAutomatic(newsroomId, requestedEffort, { ladder });
     return attachDraftBatchRuntimeReceipt(snapshot, {
       requestedRuntime: "auto",
       requestedEffort,

@@ -467,9 +467,19 @@ export function whySaysNotSame(why: string): boolean {
   return /\b(distinct|separate|unrelated)\b|\bnot (the )?same\b|\b(isn't|is not|are not|aren't) the same\b|\bdifferent (event|events|story|stories|item|items|meeting|meetings|development|date|dates|festival|cook-off)\b/i.test(why);
 }
 
+/**
+ * Every API call also carries the shared research guidance ("use tools to find
+ * and check facts"). These two checks compare text the desk already holds; a
+ * local model that took the guidance at its word was still looking things up
+ * when its ten minutes ran out (Dec 28 2026).
+ */
+const DECIDE_FROM_THE_TEXT =
+  "Everything you need is in this message. Decide from that text alone: call no tools and look nothing up, even if a later instruction says to use tools. Answer at once.";
+
 /** The same-story question, using the same bar as `DUP_CHECK_SYSTEM`. */
 export const SAME_STORY_SYSTEM = [
   "You are the copy desk's same-story finder for a local news site.",
+  DECIDE_FROM_THE_TEXT,
   "For each new item, choose the single item it is the SAME news story as, if any.",
   "Same story means a reader who had read one would learn nothing new from the other.",
   "It is NOT enough that they share a topic, a place, a section, a meeting, a body or a month.",
@@ -615,6 +625,7 @@ export function combineDupCheckOutcomes(
  */
 export const DUP_CHECK_SYSTEM = [
   "You are the copy desk's duplicate checker for a local news site.",
+  DECIDE_FROM_THE_TEXT,
   "For each pair of news items, decide whether the two are the SAME news story.",
   "Same story means a reader who had read one would learn nothing new from the other.",
   "It is NOT enough that they share a topic, a place, a section, a meeting or a date:",

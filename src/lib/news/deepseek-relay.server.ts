@@ -2,7 +2,7 @@
  * each unguessable route owns its endpoint, credential and observer. */
 import { randomUUID } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
-import { deepSeekRunEffort, type ModelEffort } from "./provider-registry.ts";
+import { deepSeekRunEffort, deepSeekSecondEndpoint, isDeepSeekFlashModel, type ModelEffort } from "./provider-registry.ts";
 
 export type DeepSeekRelayEvidence = {
   kind: "messages" | "tool-use";
@@ -49,22 +49,6 @@ const DEEPSEEK_THINKING_BUDGETS: Partial<Record<ModelEffort, number>> = {
 const DEEPSEEK_OUTPUT_TOKENS = 32_768;
 let listener: Promise<string> | undefined;
 
-/**
- * A second home for the same DeepSeek model, used when the first refuses or
- * cannot be reached (Scott, Dec 28 2026: Ollama's monthly limit was spent and
- * every DeepSeek call failed). Both variables or nothing. The key is this
- * endpoint's own; the first endpoint's credential is never sent to it.
- */
-function secondEndpoint(): { baseUrl: string; model: string; token: string } | null {
-  const baseUrl = process.env.TOWNREPORTER_DEEPSEEK_SECOND_BASE_URL?.trim();
-  const model = process.env.TOWNREPORTER_DEEPSEEK_SECOND_MODEL?.trim();
-  if (!baseUrl || !model) return null;
-  return {
-    baseUrl: baseUrl.replace(/\/+$/, "").replace(/\/v1$/, ""),
-    model,
-    token: process.env.TOWNREPORTER_DEEPSEEK_SECOND_API_KEY?.trim() || "not-needed",
-  };
-}
 /** The first endpoint's answers that the second one may be able to better. */
 const TRY_SECOND = new Set([401, 402, 403, 404, 429, 500, 502, 503, 504, 529]);
 
@@ -94,7 +78,7 @@ async function startListener(): Promise<string> {
       for await (const chunk of req) chunks.push(Buffer.from(chunk));
       let body = Buffer.concat(chunks);
       let evidence: DeepSeekRelayEvidence | undefined;
-      let second: ReturnType<typeof secondEndpoint> = null;
+      let second: ReturnType<typeof deepSeekSecondEndpoint> = null;
       let secondBody = body;
       if (suffix === "/v1/messages" && req.method === "POST") {
         const payload = JSON.parse(body.toString("utf8"));
@@ -127,7 +111,7 @@ async function startListener(): Promise<string> {
           : 0;
         body = Buffer.from(JSON.stringify(payload));
         // The operator's own model shares this relay; only DeepSeek has a second home.
-        second = /deepseek/i.test(String(payload.model)) ? secondEndpoint() : null;
+        second = isDeepSeekFlashModel(String(payload.model)) ? deepSeekSecondEndpoint() : null;
         if (second) secondBody = Buffer.from(JSON.stringify({ ...payload, model: second.model }));
         evidence = {
           kind: "messages",
@@ -150,10 +134,14 @@ async function startListener(): Promise<string> {
         emit(route, evidence);
       }
       const send = (to: URL, sendHeaders: IncomingHttpHeaders, content: Buffer, next: (() => void) | null) => {
+      // Once the second endpoint has the request, nothing here may touch `res`.
+      let handedOver = false;
       const upstream = (to.protocol === "https:" ? https : http).request(to, {
         method: req.method, headers: sendHeaders,
       }, response => {
         if (next && TRY_SECOND.has(response.statusCode ?? 0)) {
+          handedOver = true;
+          response.on("error", () => {});
           response.resume();
           next();
           return;
@@ -191,6 +179,7 @@ async function startListener(): Promise<string> {
       let answered = false;
       upstream.on("response", () => { answered = true; });
       upstream.on("error", () => {
+        if (handedOver) return;
         if (next && !answered && !res.destroyed) next();
         else if (!res.headersSent) res.writeHead(502).end("DeepSeek relay upstream failed.");
         else res.destroy();

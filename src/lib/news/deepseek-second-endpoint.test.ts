@@ -74,6 +74,7 @@ it("stays on the first endpoint while it answers", async () => {
 });
 it("never answers for another model, and does nothing when it is not set", async () => {
   assert.equal((await ask("server/qwen-test")).status, 429);
+  assert.equal((await ask("server/deepseek-r1")).status, 429);
   delete process.env[KEYS[1]!];
   assert.equal((await ask("deepseek-v4.1-flash:1214-cloud")).status, 429);
   assert.equal(seen.second.length, 0);
