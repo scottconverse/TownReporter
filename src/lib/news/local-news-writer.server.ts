@@ -20,7 +20,8 @@ import type { Sql } from "../db.ts";
 import { meetingRunRoot } from "./meeting-skill-writer.server.ts";
 import type { MeetingSkillWriterResult } from "./meeting-skill-writer.server.ts";
 import { EDITOR_FILE_MARKER, newsLeadFile } from "./meeting-skill-writer.ts";
-import { mergeRewording, quotationsIn, repeatedPassages } from "./source-overlap.ts";
+import { withinDeadline } from "./model-tools.server.ts";
+import { mergeRewording, paragraphsOf, quotationsIn, repeatedPassages } from "./source-overlap.ts";
 
 const LIMIT_MS = 30 * 60_000;
 const PAGE_CHARS = 15_000;
@@ -61,8 +62,7 @@ const deskTools: LocalWriterTools = {
       // An agenda or a packet is a PDF, which that reader refuses. Ingest reads it.
       if (!/^Unsupported content type: .*(?:pdf|octet-stream)/i.test(error instanceof Error ? error.message : "")) throw error;
       const { ingestUrl } = await import("./ingest.ts");
-      const { withinDeadline } = await import("./model-tools.server.ts");
-      return (await withinDeadline(signal, () => ingestUrl(url))).text;
+      return (await ingestUrl(url)).text;
     }
   },
 };
@@ -295,13 +295,13 @@ export async function runLocalNewsWriter(input: {
         if (name === "web_search") {
           if (suppliedOnly) return "The editor chose supplied material only. Do not search.";
           input.onStage?.(`Search: ${String(args.query ?? "").slice(0, 100)}`);
-          return JSON.stringify(await tools.search(String(args.query ?? ""), limit)).slice(0, PAGE_CHARS);
+          return JSON.stringify(await withinDeadline(limit, () => tools.search(String(args.query ?? ""), limit))).slice(0, PAGE_CHARS);
         }
         if (name === "fetch_page") {
           const url = String(args.url ?? "");
           if (suppliedOnly && !input.lead.sourceUrls.some((own) => sameUrl(own) === sameUrl(url))) return "The editor chose supplied material only. Do not open this page.";
           input.onStage?.(`Read ${url.slice(0, 110)}`);
-          const text = (await tools.page(url, limit)).slice(0, PAGE_CHARS);
+          const text = (await withinDeadline(limit, () => tools.page(url, limit))).slice(0, PAGE_CHARS);
           pages.push(text);
           opened.push(url);
           writeFileSync(join(folder, `page-${pages.length}.txt`), `${url}\n\n${text}`, "utf8");
@@ -326,11 +326,13 @@ export async function runLocalNewsWriter(input: {
       const uses = reply.content.filter((block) => block.type === "tool_use");
       if (uses.length) {
         // About three characters to a token; a server that reports no usage is estimated the same way.
-        let used = reply.inputTokens || JSON.stringify(messages).length / 3;
+        let used = reply.inputTokens
+          ? reply.inputTokens + JSON.stringify(reply.content).length / 3
+          : JSON.stringify(messages).length / 3;
         // One at a time: the pages keep the order the model asked for them in.
         const results: Block[] = [];
         for (const use of uses) {
-          const content = used > input.contextTokens * WINDOW_SHARE
+          const content = used + PAGE_CHARS / 3 > input.contextTokens * WINDOW_SHARE
             ? "There is no room for more pages. Write the answer now."
             : await runTool(String(use.name), (use.input ?? {}) as Record<string, unknown>);
           used += content.length / 3;
@@ -351,7 +353,8 @@ export async function runLocalNewsWriter(input: {
     }
     if (!pages.length) return { ok: false, error: "The writer wrote a story without reading a page.", workDir };
 
-    let body = memo.body;
+    let body = paragraphsOf(memo.body).join("\n\n");
+    const written = paragraphsOf(body);
     let copied = repeatedPassages(body, pages);
     for (let pass = 0; pass < 2 && copied.passages.length; pass += 1) {
       input.onStage?.("Rewording passages that match a source");
@@ -373,25 +376,35 @@ export async function runLocalNewsWriter(input: {
     // Only a page the writer opened is called a source: these links become the draft's sources.
     const wasOpened = new Set(opened.map(sameUrl));
     const unopened = memo.facts.filter((item) => !wasOpened.has(sameUrl(item.source_url)));
+    if (unopened.length === memo.facts.length) {
+      return { ok: false, error: "The writer named no page it had opened as a source.", workDir };
+    }
     const checks = [
+      ...(copied.passages.length
+        ? [`These words still match a source page: "${[...copied.passages].sort((a, b) => b.length - a.length)[0]}"`]
+        : []),
       ...(unopened.length
         ? [`${unopened.length === 1 ? "One fact names" : `${unopened.length} facts name`} a page the writer did not open. The first: ${unopened[0]!.fact}`]
         : []),
       ...looseQuotes.slice(0, 2).map((quote) => `This quotation was not found on a page the writer read: "${quote}"`),
-      ...(copied.passages.length
-        ? [`These words still match a source page: "${[...copied.passages].sort((a, b) => b.length - a.length)[0]}"`]
-        : []),
     ].slice(0, 3);
+    // The desk reads every link in the claims block as a source, so only the
+    // opened page's own address may stand there as one.
+    const unlinked = (text: string) => text.replace(/https?:\/\//gi, "");
+    const link = (url: string) => url.replace(/\(/g, "%28").replace(/\)/g, "%29");
+    const reworded = paragraphsOf(body)
+      .flatMap((after, index) => (after === written[index] ? [] : [`Before: ${written[index]}`, `After: ${after}`, ""]));
     const claims = [
       "CLAIMS AND SOURCES",
       ...memo.facts.map((item, index) => [
-        `${index + 1}. ${item.fact} (${unopened.includes(item) ? "the writer did not open the page it named" : item.source_url})`,
-        ...(item.quote ? [`   "${item.quote}"${onPage(item.quote) ? "" : " (these words were not found on a page the writer read)"}`] : []),
+        `${index + 1}. ${unlinked(item.fact)} (${unopened.includes(item) ? "the writer did not open the page it named" : link(item.source_url)})`,
+        ...(item.quote ? [`   "${unlinked(item.quote)}"${onPage(item.quote) ? "" : " (these words were not found on a page the writer read)"}`] : []),
       ].join("\n")),
     ].join("\n");
     const editorFile = [
       EDITOR_FILE_MARKER,
       ...(memo.questions.length ? ["", "OPEN QUESTIONS", ...memo.questions.map((question) => `- ${question}`)] : []),
+      ...(reworded.length ? ["", "PARAGRAPHS THE COPY CHECK CHANGED", ...reworded] : []),
       "", claims,
     ].join("\n");
     writeFileSync(

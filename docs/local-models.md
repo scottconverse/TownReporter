@@ -409,7 +409,8 @@ desk leaves the model's thinking at its own default for this work.
 Then the desk compares the story with the pages the model read. Each passage of
 eight or more words that matches a page goes back to the model to be reworded, at
 most twice. Quotations are left out. Only paragraphs with copied words can change, and a
-rewording that changes a number or a quotation is not used. The editor's check
+rewording that changes a name, a number, a quotation or a "not" is not used. The
+editor file shows each changed paragraph before and after. The editor's check
 list shows up to three things: a fact that names a page the writer did not open, a
 quotation that is not on any page it read, and words that still match a source.
 

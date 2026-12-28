@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseLocalMemo, runLocalNewsWriter } from "./local-news-writer.server.ts";
-import { keepsQuotesAndNumbers, mergeRewording, repeatedPassages } from "./source-overlap.ts";
+import { keepsFacts, mergeRewording, repeatedPassages } from "./source-overlap.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "tr-local-writer-"));
 const before = process.env.TOWNREPORTER_DATA_ROOT;
@@ -133,11 +133,20 @@ test("no story, no page read, a refusing server and the time limit all come back
 });
 
 test("a fact whose page was never opened is not called a source, and an address may differ by a slash", async () => {
-  const other = memo(REWORDED).replace("https://example.org/a", "https://made-up.example/x");
-  await serve([{ tool: "fetch_page", input: { url: "https://example.org/a/" } }, { text: other }], async (baseUrl) => {
+  const parsed = JSON.parse(memo(REWORDED));
+  parsed.facts = [
+    { fact: "Made up.", source_url: "https://made-up.example/x", quote: "" },
+    { fact: "Apply at https://city.example/apply now.", source_url: "https://example.org/a", quote: "" },
+  ];
+  const mixed = JSON.stringify(parsed);
+  parsed.facts.pop();
+  await serve([READ, { text: JSON.stringify(parsed) }], async (baseUrl) => {
+    assert.match((await write(baseUrl) as { error: string }).error, /named no page it had opened/);
+  });
+  await serve([{ tool: "fetch_page", input: { url: "https://example.org/a/" } }, { text: mixed }], async (baseUrl) => {
     const result = await write(baseUrl, { researchScope: "supplied" });
     assert.ok(result.ok, JSON.stringify(result));
-    assert.doesNotMatch(result.claims, /https:/);
+    assert.deepEqual(result.claims.match(/https:[^)\s]*/g), ["https://example.org/a"]);
     assert.match(result.checks[0]!, /One fact names a page the writer did not open/);
   });
 });
@@ -146,10 +155,10 @@ test("the window guard stops the reading when the pages fill it", async () => {
   let reads = 0;
   await serve([READ, READ, { text: memo(REWORDED) }], async (baseUrl, seen) => {
     await write(baseUrl, {
-      contextTokens: 6_000,
+      contextTokens: 12_000,
       tools: { search: async () => ({}), page: async () => { reads += 1; return "x ".repeat(7_000); } },
     });
-    assert.equal(seen[0].body.max_tokens, 2_100);
+    assert.equal(seen[0].body.max_tokens, 4_200);
     assert.equal(reads, 2);
     await write(baseUrl, { contextTokens: 10, tools: { search: async () => ({}), page: async () => { reads += 1; return PAGE; } } });
     assert.equal(reads, 2, "no page is opened once the window is full");
@@ -157,7 +166,7 @@ test("the window guard stops the reading when the pages fill it", async () => {
 });
 
 test("a rewording changes only the copied paragraphs, and never adds a remark", () => {
-  const page = "one two three four five six seven eight nine";
+  const page = "crews will clear old pipe under the street soon";
   const body = `So ${page}.\n\nA clean line stays.`;
   const good = "Fresh words say the very same thing here now.";
   assert.equal(mergeRewording(body, `<story>${good}\n\nChanged.</story>`, [page]), `${good}\n\nA clean line stays.`);
@@ -171,7 +180,14 @@ test("the copy check leaves quotations out, and the guard compares quotations an
   assert.equal(repeatedPassages("one two three four five six seven", ["one two three four five six seven"]).share, 0);
   assert.deepEqual(repeatedPassages("So one two three four five six seven eight ends", ["one two three four five six seven eight"]).passages,
     ["one two three four five six seven eight"]);
-  assert.equal(keepsQuotesAndNumbers('5 "a"', '"a" then 5'), true);
-  assert.equal(keepsQuotesAndNumbers("5", "6"), false);
+  assert.equal(keepsFacts('It is 5 and "a" too', 'Then "a" and 5'), true);
+  for (const [before, after] of [
+    ["It cost 5 dollars", "It cost 6 dollars"], ["It cost $2 million", "It cost $2 billion"],
+    ["He was not charged", "He was charged"], ["He told Lee it passed", "He told Kim it passed"],
+    ["He told Lee it passed", "He told them it passed"],
+  ] as const) assert.equal(keepsFacts(before, after), false, `${before} -> ${after}`);
+  assert.equal(keepsFacts("He didn't tell Lee", "He did not tell Lee"), true);
+  const pipe = 'The 12" main goes. "We are ready to start the work on Main Street now," Lee said.';
+  assert.deepEqual(repeatedPassages(pipe, ["we are ready to start the work on main street now"]).passages, []);
   assert.equal(parseLocalMemo("no json"), null);
 });
