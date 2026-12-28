@@ -5291,9 +5291,12 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
               headline: lead.headline,
               why: lead.why,
               topic: lead.topic,
-              sourceUrls: parseLeadSourceUrls(lead.source_urls ?? "[]").filter(
-                (url): url is string => typeof url === "string",
-              ),
+              // For "supplied material only" these are the editor's own links.
+              sourceUrls: draftSourceInputs(
+                parseLeadSourceUrls(lead.source_urls ?? "[]").filter((url): url is string => typeof url === "string"),
+                parseNotes(lead.notes_json ?? null),
+                researchScope === "supplied" ? "supplied" : "public",
+              ).urls,
               evidence: lead.evidence,
               notesJson: lead.notes_json ?? null,
             },

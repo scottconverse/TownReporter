@@ -20,7 +20,7 @@ import type { Sql } from "../db.ts";
 import { meetingRunRoot } from "./meeting-skill-writer.server.ts";
 import type { MeetingSkillWriterResult } from "./meeting-skill-writer.server.ts";
 import { EDITOR_FILE_MARKER, newsLeadFile } from "./meeting-skill-writer.ts";
-import { keepsQuotesAndNumbers, repeatedPassages } from "./source-overlap.ts";
+import { mergeRewording, quotationsIn, repeatedPassages } from "./source-overlap.ts";
 
 const LIMIT_MS = 30 * 60_000;
 const PAGE_CHARS = 15_000;
@@ -54,8 +54,29 @@ const TOOLS = [
 const deskTools: LocalWriterTools = {
   search: async (query, signal) =>
     (await import("./search-web.ts")).searchWithFallback(query, undefined, undefined, undefined, signal),
-  page: async (url, signal) => (await (await import("./fetch-url.ts")).fetchSourceText(url, signal)).text,
+  page: async (url, signal) => {
+    try {
+      return (await (await import("./fetch-url.ts")).fetchSourceText(url, signal)).text;
+    } catch (error) {
+      // An agenda or a packet is a PDF, which that reader refuses. Ingest reads it.
+      if (!/^Unsupported content type: .*(?:pdf|octet-stream)/i.test(error instanceof Error ? error.message : "")) throw error;
+      const { ingestUrl } = await import("./ingest.ts");
+      const { withinDeadline } = await import("./model-tools.server.ts");
+      return (await withinDeadline(signal, () => ingestUrl(url))).text;
+    }
+  },
 };
+
+/** One spelling for a web address, so a trailing slash is not another page. */
+function sameUrl(raw: string): string {
+  try {
+    const url = new URL(raw);
+    url.hash = "";
+    return url.href.replace(/\/$/, "");
+  } catch {
+    return raw.trim();
+  }
+}
 
 /**
  * One streamed `/v1/messages` call. Streamed because a local model can think for
@@ -63,12 +84,14 @@ const deskTools: LocalWriterTools = {
  * after five. No `thinking` field is sent: the model keeps its own default.
  */
 function ask(input: {
-  baseUrl: string; apiKey?: string; model: string; messages: Message[]; tools?: unknown; signal: AbortSignal;
+  baseUrl: string; apiKey?: string; model: string; messages: Message[]; tools?: unknown;
+  contextTokens: number; signal: AbortSignal;
 }): Promise<Reply> {
   const target = new URL(`${input.baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "")}/v1/messages`);
   const body = JSON.stringify({
     model: input.model,
-    max_tokens: MAX_TOKENS,
+    // The pages and the answer share one window.
+    max_tokens: Math.min(MAX_TOKENS, Math.floor(input.contextTokens * (1 - WINDOW_SHARE))),
     stream: true,
     system: "You are a careful local news researcher.",
     messages: input.messages,
@@ -133,11 +156,12 @@ function ask(input: {
       response.on("end", () => {
         if (response.statusCode !== 200) return reject(new Error(`the model's server answered ${response.statusCode}: ${raw}`));
         if (failure || !ended) return reject(new Error(failure || "the model's server stopped before the answer was finished"));
-        reply.content = reply.content.filter(Boolean);
         reply.content.forEach((block, index) => {
           if (block.type !== "tool_use") return;
           try { block.input = JSON.parse(json[index] || "{}"); } catch { block.input = {}; }
         });
+        // After the inputs are read: a skipped index must not move them.
+        reply.content = reply.content.filter(Boolean);
         resolve(reply);
       });
     });
@@ -200,7 +224,7 @@ ${input.suppliedOnly
 
 \`quote\` must be text that appears on the page at \`source_url\`.
 
-**Story.** Also write the news story for local readers in \`story\`: a plain, factual headline, a one-sentence \`dek\`, and a body of 250 to 450 words in AP style, with a blank line between paragraphs. Use only facts that are in your \`facts\` list, and attribute them. Write every sentence in your own words: do not repeat a sentence or a long phrase from a page unless it is a quotation in quotation marks. If a date has already passed, say what happened, not what was expected. No opinion, no guessing, and do not mention AI, models or this task in the story.`;
+**Story.** Also write the news story for local readers in \`story\`: a plain, factual headline, a one-sentence \`dek\`, and a body of 250 to 450 words in AP style, with a blank line between paragraphs. Use only facts that are in your \`facts\` list, and attribute them. Write every sentence in your own words: do not repeat a sentence or a long phrase from a page unless it is a quotation in quotation marks. If a date has already passed, say what happened, not what was expected. Do not name this newsroom's own earlier stories as the source of a fact; use the original source. No opinion, no guessing, and do not mention AI, models or this task in the story.`;
 }
 
 function rewordPrompt(body: string, passages: string[]): string {
@@ -209,10 +233,11 @@ function rewordPrompt(body: string, passages: string[]): string {
 Passages to reword:
 ${passages.map((passage, index) => `${index + 1}. ${passage}`).join("\n")}
 
-Reply with the full story only.
+Reply with the full story between <story> and </story>, with the same paragraphs in the same order and a blank line between them.
 
-Story:
-${body}`;
+<story>
+${body}
+</story>`;
 }
 
 export async function runLocalNewsWriter(input: {
@@ -274,7 +299,7 @@ export async function runLocalNewsWriter(input: {
         }
         if (name === "fetch_page") {
           const url = String(args.url ?? "");
-          if (suppliedOnly && !input.lead.sourceUrls.includes(url)) return "The editor chose supplied material only. Do not open this page.";
+          if (suppliedOnly && !input.lead.sourceUrls.some((own) => sameUrl(own) === sameUrl(url))) return "The editor chose supplied material only. Do not open this page.";
           input.onStage?.(`Read ${url.slice(0, 110)}`);
           const text = (await tools.page(url, limit)).slice(0, PAGE_CHARS);
           pages.push(text);
@@ -294,20 +319,22 @@ export async function runLocalNewsWriter(input: {
     let askedAgain = false;
     while (!memo) {
       const reply = await call(messages, true);
-      messages.push({ role: "assistant", content: reply.content });
+      messages.push({
+        role: "assistant",
+        content: reply.content.length ? reply.content : [{ type: "text", text: "(no answer)" }],
+      });
       const uses = reply.content.filter((block) => block.type === "tool_use");
       if (uses.length) {
-        const full = reply.inputTokens > input.contextTokens * WINDOW_SHARE;
+        // About three characters to a token; a server that reports no usage is estimated the same way.
+        let used = reply.inputTokens || JSON.stringify(messages).length / 3;
         // One at a time: the pages keep the order the model asked for them in.
         const results: Block[] = [];
         for (const use of uses) {
-          results.push({
-            type: "tool_result",
-            tool_use_id: use.id,
-            content: full
-              ? "There is no room for more pages. Write the answer now."
-              : await runTool(String(use.name), (use.input ?? {}) as Record<string, unknown>),
-          });
+          const content = used > input.contextTokens * WINDOW_SHARE
+            ? "There is no room for more pages. Write the answer now."
+            : await runTool(String(use.name), (use.input ?? {}) as Record<string, unknown>);
+          used += content.length / 3;
+          results.push({ type: "tool_result", tool_use_id: use.id, content });
         }
         messages.push({ role: "user", content: results });
         // A model that keeps asking after both budgets are spent will not stop by itself.
@@ -335,25 +362,32 @@ export async function runLocalNewsWriter(input: {
         console.error(`[local-writer] job ${input.jobId}: the rewording stopped`, error);
         break;
       }
-      const after = repeatedPassages(next, pages);
-      if (next.length < body.length * 0.6 || !keepsQuotesAndNumbers(body, next) || after.share >= copied.share) continue;
-      body = next;
-      copied = after;
+      body = mergeRewording(body, next, pages);
+      copied = repeatedPassages(body, pages);
     }
 
     const flat = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     const read = flat(pages.join("\n"));
-    const looseQuotes = [...body.matchAll(/["“]([^"”]{12,})["”]/g)].map((match) => match[1]!)
-      .filter((quote) => !read.includes(flat(quote)));
+    const onPage = (quote: string) => read.includes(flat(quote));
+    const looseQuotes = quotationsIn(body).filter((quote) => quote.length >= 12 && !onPage(quote));
+    // Only a page the writer opened is called a source: these links become the draft's sources.
+    const wasOpened = new Set(opened.map(sameUrl));
+    const unopened = memo.facts.filter((item) => !wasOpened.has(sameUrl(item.source_url)));
     const checks = [
+      ...(unopened.length
+        ? [`${unopened.length === 1 ? "One fact names" : `${unopened.length} facts name`} a page the writer did not open. The first: ${unopened[0]!.fact}`]
+        : []),
       ...looseQuotes.slice(0, 2).map((quote) => `This quotation was not found on a page the writer read: "${quote}"`),
       ...(copied.passages.length
         ? [`These words still match a source page: "${[...copied.passages].sort((a, b) => b.length - a.length)[0]}"`]
         : []),
-    ];
+    ].slice(0, 3);
     const claims = [
       "CLAIMS AND SOURCES",
-      ...memo.facts.map((item, index) => `${index + 1}. ${item.fact} (${item.source_url})${item.quote ? `\n   "${item.quote}"` : ""}`),
+      ...memo.facts.map((item, index) => [
+        `${index + 1}. ${item.fact} (${unopened.includes(item) ? "the writer did not open the page it named" : item.source_url})`,
+        ...(item.quote ? [`   "${item.quote}"${onPage(item.quote) ? "" : " (these words were not found on a page the writer read)"}`] : []),
+      ].join("\n")),
     ].join("\n");
     const editorFile = [
       EDITOR_FILE_MARKER,

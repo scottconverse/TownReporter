@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseLocalMemo, runLocalNewsWriter } from "./local-news-writer.server.ts";
-import { keepsQuotesAndNumbers, repeatedPassages } from "./source-overlap.ts";
+import { keepsQuotesAndNumbers, mergeRewording, repeatedPassages } from "./source-overlap.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "tr-local-writer-"));
 const before = process.env.TOWNREPORTER_DATA_ROOT;
@@ -67,7 +67,7 @@ const write = (baseUrl: string, extra: object = {}) => runLocalNewsWriter({
 const READ = { tool: "fetch_page", input: { url: "https://example.org/a" } };
 
 test("reads a page, writes the story, and sends the copied words back to be reworded", async () => {
-  await serve([READ, { text: memo(COPIED) }, { text: REWORDED }], async (baseUrl, seen) => {
+  await serve([READ, { text: memo(COPIED) }, { text: `Here it is:\n<story>\n${REWORDED}\n</story>\nDone.` }], async (baseUrl, seen) => {
     const result = await write(baseUrl);
     assert.ok(result.ok, JSON.stringify(result));
     assert.equal(result.body, REWORDED);
@@ -85,7 +85,7 @@ test("reads a page, writes the story, and sends the copied words back to be rewo
 });
 
 test("a rewording that changes a number or a quotation is not used, and the editor is told", async () => {
-  await serve([READ, { text: memo(COPIED) }, { text: REWORDED.replace("$2 million", "$3 million") }], async (baseUrl) => {
+  await serve([READ, { text: memo(COPIED) }, { text: `<story>${REWORDED.replace("$2 million", "$3 million")}</story>` }], async (baseUrl) => {
     const result = await write(baseUrl);
     assert.ok(result.ok);
     assert.equal(result.body, COPIED);
@@ -130,6 +130,40 @@ test("no story, no page read, a refusing server and the time limit all come back
     });
     assert.match((result as { error: string }).error, /timed out/);
   });
+});
+
+test("a fact whose page was never opened is not called a source, and an address may differ by a slash", async () => {
+  const other = memo(REWORDED).replace("https://example.org/a", "https://made-up.example/x");
+  await serve([{ tool: "fetch_page", input: { url: "https://example.org/a/" } }, { text: other }], async (baseUrl) => {
+    const result = await write(baseUrl, { researchScope: "supplied" });
+    assert.ok(result.ok, JSON.stringify(result));
+    assert.doesNotMatch(result.claims, /https:/);
+    assert.match(result.checks[0]!, /One fact names a page the writer did not open/);
+  });
+});
+
+test("the window guard stops the reading when the pages fill it", async () => {
+  let reads = 0;
+  await serve([READ, READ, { text: memo(REWORDED) }], async (baseUrl, seen) => {
+    await write(baseUrl, {
+      contextTokens: 6_000,
+      tools: { search: async () => ({}), page: async () => { reads += 1; return "x ".repeat(7_000); } },
+    });
+    assert.equal(seen[0].body.max_tokens, 2_100);
+    assert.equal(reads, 2);
+    await write(baseUrl, { contextTokens: 10, tools: { search: async () => ({}), page: async () => { reads += 1; return PAGE; } } });
+    assert.equal(reads, 2, "no page is opened once the window is full");
+  });
+});
+
+test("a rewording changes only the copied paragraphs, and never adds a remark", () => {
+  const page = "one two three four five six seven eight nine";
+  const body = `So ${page}.\n\nA clean line stays.`;
+  const good = "Fresh words say the very same thing here now.";
+  assert.equal(mergeRewording(body, `<story>${good}\n\nChanged.</story>`, [page]), `${good}\n\nA clean line stays.`);
+  assert.equal(mergeRewording(body, `${good}\n\nA clean line stays.`, [page]), body, "no tags");
+  assert.equal(mergeRewording(body, `<story>Here is the story:\n\n${good}\n\nA clean line stays.</story>`, [page]), body);
+  assert.equal(repeatedPassages(`"An open quotation\n\nThen ${page} and "more."`, [page]).passages.length, 1);
 });
 
 test("the copy check leaves quotations out, and the guard compares quotations and numbers", () => {
