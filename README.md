@@ -1,5 +1,7 @@
 # TownReporter
 
+[A Fork Commons project](https://forkcommons.org/projects/townreporter.html).
+
 > The public record is only the beginning.
 
 **Current software version: [0.9.0](docs/releases/0.9.0.md)** (2026-12-28). The live paper is [townreporter.org](https://townreporter.org), the Longmont, Colorado edition. [Download the Windows release](https://github.com/scottconverse/TownReporter/releases/tag/v0.9.0) · [Landing page](https://scottconverse.github.io/TownReporter/) · [Manual](docs/manual.md) · [Changelog](CHANGELOG.md)
