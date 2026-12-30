@@ -14,12 +14,11 @@ import {
   resolveClientKey,
   resolveSiteOrigin,
 } from "./agent-policy.ts";
-import { disclosureForReader } from "./news/ai-disclosure.ts";
 import { collapsePrintedDuplicates } from "./news/desk-copy.ts";
 import { isLegallyRemovedSlug } from "./news/legal-gone.ts";
 import { DEFAULT_NEWSROOM_ID } from "./news/membership.ts";
 import { getPublicPaperConfig, isOnboarded } from "./news/paper-settings.ts";
-import { loadPublishedArticle, publicArticleForReaders } from "./news/public.ts";
+import { loadPublishedArticle } from "./news/public.ts";
 import { cleanMissingFactNotes, stripReaderYearNote } from "./news/strip-draft.ts";
 
 let sharedLimiter: SlidingRateLimiter | null = null;
@@ -234,24 +233,25 @@ export async function publicArticlesApiHandler(request: Request): Promise<Respon
     return jsonResponse(404, { error: { code: "not_found", message: "Article not found." } });
   }
 
-  const reader = await publicArticleForReaders(article);
+  // loadPublishedArticle already runs publicArticleForReaders (joining takedown flags)
+  // and disclosureForReader, and attaches public corrections.
   const origin = resolveSiteOrigin(request);
-  const disclosureText = disclosureForReader({ text: reader.disclosure_text });
   return jsonResponse(
     200,
     {
       version: "1",
       article: {
-        slug: reader.slug,
-        headline: reader.headline,
-        dek: reader.dek,
-        body: reader.body,
-        topic: reader.topic ?? null,
-        published_at: reader.published_at,
-        url: `${origin}/articles/${encodeURIComponent(reader.slug)}`,
-        provenance: reader.provenance,
-        findings: reader.findings,
-        ...(disclosureText ? { disclosure_text: disclosureText } : {}),
+        slug: article.slug,
+        headline: article.headline,
+        dek: article.dek,
+        body: article.body,
+        topic: article.topic ?? null,
+        published_at: article.published_at,
+        url: `${origin}/articles/${encodeURIComponent(article.slug)}`,
+        provenance: article.provenance,
+        findings: article.findings,
+        corrections: article.corrections,
+        ...(article.disclosure_text ? { disclosure_text: article.disclosure_text } : {}),
       },
     },
     { "cache-control": "public, max-age=60" },

@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { publicHealthHandler } from "@/lib/agent-ready.server";
 
 export const Route = createFileRoute("/health")({
   server: {
     handlers: {
-      GET: ({ request }) => publicHealthHandler(request),
+      GET: async ({ request }) => {
+        const mod = await import("@/lib/agent-ready.server.ts");
+        return mod.publicHealthHandler(request);
+      },
     },
   },
 });

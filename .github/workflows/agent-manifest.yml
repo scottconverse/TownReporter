@@ -53,6 +53,8 @@ jobs:
           git -C "$RUNNER_TEMP/fc-agent-check" fetch --depth 1 origin 91c88194798c178002aad3373648442476e8cb09
           git -C "$RUNNER_TEMP/fc-agent-check" checkout 91c88194798c178002aad3373648442476e8cb09
           python "$RUNNER_TEMP/fc-agent-check/tools/forkcommons-agent-check/agent_check.py" verify-manifest install-manifest.json
+      - name: Install dependencies for handler tests
+        run: npm ci --no-audit --no-fund
       - name: Run route-truth & pure agent policy tests
         run: |
           node --test scripts/route-truth.test.mjs
