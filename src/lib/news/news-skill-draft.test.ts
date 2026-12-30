@@ -456,6 +456,33 @@ for (const complete of [true, false]) {
   });
 }
 
+test("a finished draft.txt left by an earlier run is never saved under this lead", async () => {
+  const { runNewsSkillWriter } = (await vite.ssrLoadModule(
+    "/src/lib/news/news-skill-writer.server.ts",
+  )) as typeof import("./news-skill-writer.server.ts");
+  await ensureJobsSchema();
+  const sql = await getSql();
+  const room = 88642;
+  await sql.query("insert into newsrooms(id,name) values($1,'Old draft room') on conflict(id) do nothing", [room]);
+  const storageRoot = mkdtempSync(join(tmpdir(), "townreporter-old-draft-"));
+  await sql.query(
+    "insert into meeting_capture_settings(newsroom_id,storage_root) values($1,$2) on conflict(newsroom_id) do update set storage_root=excluded.storage_root",
+    [room, storageRoot],
+  );
+  const workDir = join(storageRoot, "news-runs", `newsroom-${room}`, "job-515151");
+  mkdirSync(workDir, { recursive: true });
+  writeFileSync(join(workDir, "draft.txt"), STORY, "utf8");
+  const result = await runNewsSkillWriter({
+    sql,
+    newsroomId: room,
+    jobId: 515151,
+    lead: { id: 1, headline: "Another lead", why: null, topic: null, sourceUrls: "[]", evidence: null, notesJson: "{}" },
+    model: "deepseek-v4.1-flash:1214-cloud",
+    run: async () => ({ ok: false, exitCode: 1, timedOut: false, durationMs: 1, lastText: "", error: "usage limit reached" }),
+  });
+  assert.equal(result.ok, false);
+});
+
 test("a writer the server refused for its usage limit is not run again", async () => {
   process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = "http://127.0.0.1:9/v1";
   try {

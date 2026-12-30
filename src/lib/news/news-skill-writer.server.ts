@@ -24,7 +24,7 @@
   meeting run: everything the run depends on is placed before the agent starts,
   so a failure is always attributable.
 */
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Sql } from "../db.ts";
 import {
@@ -79,6 +79,20 @@ function keepLastWords(workDir: string, result: { ok: boolean; error?: string; l
     );
   } catch {
     // A note for the operator must never end the draft.
+  }
+}
+
+/** draft.txt, only when this run wrote it: the folder is named by job id, and an id can come back after a restore. */
+function draftOfThisRun(workDir: string, before: number | null): string {
+  return draftStamp(workDir) === before ? "" : readOptional(workDir, "draft.txt");
+}
+
+/** When draft.txt was last written, or null when there is none. */
+function draftStamp(workDir: string): number | null {
+  try {
+    return statSync(join(workDir, "draft.txt")).mtimeMs;
+  } catch {
+    return null;
   }
 }
 
@@ -188,6 +202,7 @@ export async function runNewsSkillWriter(input: {
   });
 
   const run = input.run ?? claudeCodeAgentRun;
+  const draftBefore = draftStamp(workDir);
   const deadline = Date.now() + MEETING_SKILL_WRITER_TIMEOUT_MS;
   const start = (assignment: string) => run({
     workDir,
@@ -248,7 +263,7 @@ export async function runNewsSkillWriter(input: {
       editor is told that the last checks are missing. Without the marker it
       may be a half-written pass, and is still no story.
     */
-    const draftText = readOptional(workDir, "draft.txt");
+    const draftText = draftOfThisRun(workDir, draftBefore);
     if (draftText.split(/\r?\n/).some((line) => line.trim() === EDITOR_FILE_MARKER)) {
       storyText = draftText;
       fromDraft = true;
@@ -279,7 +294,7 @@ export async function runNewsSkillWriter(input: {
     checks: [
       ...(fromDraft ? [UNFINISHED_CHECKS_NOTE] : []),
       ...parseCheckFirst(readOptional(workDir, "CHECK-FIRST.txt")),
-    ],
+    ].slice(0, 3),
     skillVersion,
     workDir,
     durationMs: result.durationMs,
