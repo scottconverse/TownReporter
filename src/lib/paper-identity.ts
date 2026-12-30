@@ -95,7 +95,8 @@ export function editorPaperIdentity(config: PaperConfig & { county: string | nul
     `county: null`, so the Queue and Today asked the "Looks already printed"
     rule about a paper with no county: "Boulder" counted as a name, and a
     restaurant lead was chipped as an already printed data center story
-    (Dec 29 2026).
+    (Dec 29 2026). A paper with no saved county still gets null here, and its
+    geography select keeps the generic word "County".
   */
   return identity;
 }
