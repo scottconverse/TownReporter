@@ -111,6 +111,8 @@ export async function runNewsSkillWriter(input: {
   deepSeek?: { baseUrl: string; apiKey?: string };
   reasoningEffort?: ModelEffort | null;
   onStage?: (text: string) => void;
+  /** True when the job was cancelled; asked before a second run starts. */
+  shouldStop?: () => Promise<boolean>;
   run?: MeetingSkillWriterRunner;
   /** The job's research scope; "supplied" keeps the writer off the web (G25-LO-4). */
   researchScope?: string | null;
@@ -200,9 +202,10 @@ export async function runNewsSkillWriter(input: {
       pages are already in the folder, so the same writer is sent back once to
       finish, inside the same 45 minutes. Its last words stay in the folder.
     */
-    if (!readOptional(workDir, "story.txt").trim() && !result.timedOut && !isClaudeCliUnavailable(result.error)) {
+    if (!readOptional(workDir, "story.txt").trim() && !result.timedOut && (result.lastText || !isClaudeCliUnavailable(result.error))) {
       keepLastWords(workDir, result);
-      if (deadline - Date.now() >= FINISH_RUN_MIN_MS) {
+      // The editor may have cancelled while the first run was working.
+      if (deadline - Date.now() >= FINISH_RUN_MIN_MS && !(await input.shouldStop?.())) {
         input.onStage?.("Finishing the story");
         const first = result;
         result = await start(`${prompt}\n${FINISH_LINES}`);

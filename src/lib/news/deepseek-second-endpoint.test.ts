@@ -4,12 +4,15 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { grokChat } from "./ai.ts";
+import { pendingOllamaCloudCalls } from "./ollama-cloud-readiness.server.ts";
+import { automaticFailoverReason } from "./automatic-failover.ts";
 import { deepSeekRelayRoute } from "./deepseek-relay.server.ts";
 
 type Seen = { model: string; auth: string | undefined; template?: unknown };
 const KEYS = ["BASE_URL", "MODEL", "API_KEY"].map((key) => `TOWNREPORTER_DEEPSEEK_SECOND_${key}`);
 const saved = KEYS.map((key) => process.env[key]);
 let firstStatus = 429;
+let secondStatus = 200;
 const seen: { first: Seen[]; second: Seen[] } = { first: [], second: [] };
 const servers: Server[] = [];
 let firstUrl = "";
@@ -43,10 +46,11 @@ async function ask(model: string, baseUrl = firstUrl) {
 
 before(async () => {
   firstUrl = await stub("first", () => firstStatus);
-  secondUrl = await stub("second", () => 200);
+  secondUrl = await stub("second", () => secondStatus);
 });
 beforeEach(() => {
   firstStatus = 429;
+  secondStatus = 200;
   seen.first = [];
   seen.second = [];
   process.env[KEYS[0]!] = secondUrl;
@@ -91,8 +95,24 @@ it("moves a call that goes to the first endpoint without the Claude Code program
       findClaudeCli: async () => null,
     });
     assert.equal(got.ok && got.text, "answer from second");
+    assert.deepEqual(pendingOllamaCloudCalls(), [], "DeepSeek stays ready on the desk");
     assert.equal(seen.first.length, 1);
     assert.deepEqual(seen.second, [{ model: "other/deepseek", auth: "Bearer not-needed" }]);
+  } finally {
+    if (before === undefined) delete process.env.TOWNREPORTER_DEEPSEEK_BASE_URL;
+    else process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = before;
+  }
+});
+it("still reads as a quota stop when the first is out of credit and the second refuses the request", async () => {
+  const before = process.env.TOWNREPORTER_DEEPSEEK_BASE_URL;
+  process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = firstUrl;
+  secondStatus = 400;
+  try {
+    const got = await grokChat("system", "user", 200, { choice: "deepseek-flash", timeoutMs: 20_000 }, {
+      findClaudeCli: async () => null,
+    });
+    assert.equal(got.ok, false);
+    assert.equal(automaticFailoverReason(got.ok ? "" : got.error), "quota");
   } finally {
     if (before === undefined) delete process.env.TOWNREPORTER_DEEPSEEK_BASE_URL;
     else process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = before;

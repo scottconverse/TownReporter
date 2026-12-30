@@ -328,6 +328,7 @@ import {
   setJobModelChoice,
   setJobModelRuntime,
   setJobStage,
+  jobCancelRequested,
   throwIfJobCancelled,
   JobCancelledError,
   waitForModel,
@@ -5272,6 +5273,7 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
             // G25-EF-1: a DeepSeek writer runs the editor's DeepSeek pick (default none).
             reasoningEffort: effortFromJob(job),
             onStage: (stage) => setStage(job.id, stage),
+            shouldStop: () => jobCancelRequested(job.id),
             run: reportingServedModel(deps.newsWriterRun),
           });
         };

@@ -310,11 +310,12 @@ export function isClaudeCliUnavailable(detail: string | null | undefined): boole
  * second pass searches again and picks up a program that moved between the
  * first look and the spawn. One retry, never a loop.
  */
-async function retryClaudeCliOnce<T extends { ok: boolean; error?: unknown }>(
+async function retryClaudeCliOnce<T extends { ok: boolean; error?: unknown; lastText?: string }>(
   run: () => Promise<T>,
 ): Promise<T> {
   const first = await run();
-  if (first.ok || !isClaudeCliUnavailable(String(first.error ?? ""))) return first;
+  // A run that reported a last message did start; its error is about something else.
+  if (first.ok || first.lastText || !isClaudeCliUnavailable(String(first.error ?? ""))) return first;
   resetClaudeCliCache();
   return run();
 }

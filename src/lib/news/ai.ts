@@ -1340,6 +1340,10 @@ export async function grokChat(
     (Dec 29 2026). One move per call, with the second server's own token.
   */
   let onSecondHome = false;
+  // The token the request really carries, for redaction; and what the first
+  // server said, so its quota stop is still read when the second fails too.
+  let sentKey = llm.apiKey;
+  let firstHomeFailure = "";
   const moveToSecondHome = (): boolean => {
     const second = !onSecondHome && isDeepSeekFlashModel(model) ? deepSeekSecondEndpoint() : null;
     if (!second) return false;
@@ -1347,8 +1351,11 @@ export async function grokChat(
     url = `${second.baseUrl}/v1/chat/completions`;
     payload.model = second.model;
     headers.Authorization = `Bearer ${second.token}`;
+    sentKey = second.token;
     return true;
   };
+  const httpFailure = (status: number, body: Parameters<typeof providerHttpError>[2]): string =>
+    providerHttpError(failureLabel, status, body, sentKey) + firstHomeFailure;
 
   const startedAt = Date.now();
   const signal = AbortSignal.timeout(timeoutMs);
@@ -1406,9 +1413,15 @@ export async function grokChat(
             meta: openAiMeta(undefined, isTimeout(err)),
           };
         }
-        if (DEEPSEEK_TRY_SECOND.has(res.status) && moveToSecondHome()) {
-          await res.body?.cancel().catch(() => undefined);
-          continue;
+        if (DEEPSEEK_TRY_SECOND.has(res.status)) {
+          const refused = res.clone();
+          if (moveToSecondHome()) {
+            const refusal = await refused.text().catch(() => "");
+            firstHomeFailure = `\n\nThe first server said: ${providerHttpError(failureLabel, res.status, refusal, llm.apiKey)}`;
+            // Not recorded as a cloud warning: that would show DeepSeek as not ready while the second answers.
+            await res.body?.cancel().catch(() => undefined);
+            continue;
+          }
         }
         if (!toolsFallback && payload.tools && [400, 404, 422, 501].includes(res.status)) {
           const detail = await res.clone().text();
@@ -1425,7 +1438,7 @@ export async function grokChat(
           } catch (err) {
             return { ok: false, error: transportError(err), meta: openAiMeta(undefined, isTimeout(err)) };
           }
-          retryFailureDetail = providerHttpError(failureLabel, res.status, rejectedBody, llm.apiKey);
+          retryFailureDetail = httpFailure(res.status, rejectedBody);
           if (!onSecondHome) await recordOllamaCloudCall(llm.baseUrl, model, res.status, rejectedBody, llm.apiKey);
           if (timeoutMs < 30_000 || remaining() <= 1_000) {
             return { ok: false, error: retryFailureDetail, meta: openAiMeta() };
@@ -1480,7 +1493,7 @@ export async function grokChat(
             ok: false,
             error: res.ok
               ? `${failureLabel} returned an unreadable response`
-              : providerHttpError(failureLabel, res.status, responseText, llm.apiKey),
+              : httpFailure(res.status, responseText),
             meta: openAiMeta(),
           };
         }
@@ -1507,7 +1520,7 @@ export async function grokChat(
             ok: false,
             error: localContextFailure
               ? "Local model request exceeds its context window. TownReporter will split or compact the meeting record; choose a larger-context local model if this continues."
-              : providerHttpError(failureLabel, res.status, body, llm.apiKey),
+              : httpFailure(res.status, body),
             meta: openAiMeta(body),
           };
         }
