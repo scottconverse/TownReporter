@@ -421,6 +421,30 @@ test("a writer that ends before its story is sent back once, in the same folder,
   }
 });
 
+test("a writer the server refused for its usage limit is not run again", async () => {
+  process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = "http://127.0.0.1:9/v1";
+  try {
+    const { job } = await fixture(88692, "deepseek-flash");
+    let runs = 0;
+    await performDraftWork(job, {
+      readStoryDocuments: async () => "",
+      newsWriterRun: async () => {
+        runs += 1;
+        return {
+          ok: false, exitCode: 0, timedOut: false, durationMs: 5,
+          error: "The writer stopped: Rate limit reached for deepseek on tokens per minute (TPM)", lastText: "Rate limit reached",
+        };
+      },
+      reportAndDraft: async () => REPORTED,
+      setJobStage: async () => undefined,
+      setJobFailoverNote: async () => undefined,
+    });
+    assert.equal(runs, 1);
+  } finally {
+    delete process.env.TOWNREPORTER_DEEPSEEK_BASE_URL;
+  }
+});
+
 test("a cancelled job does not get the second run", async () => {
   process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = "http://127.0.0.1:9/v1";
   try {

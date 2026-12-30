@@ -32,6 +32,7 @@ import {
   resolveReportLocalNewsDir,
   readReportLocalNewsVersion,
 } from "./report-local-news.server.ts";
+import { automaticFailoverReason } from "./automatic-failover.ts";
 import { claudeCodeAgentRun, isClaudeCliUnavailable } from "./ai-claude-code.server.ts";
 import { newsAssignmentPrompt, newsLeadFile, parseCheckFirst, parseSkillStory } from "./meeting-skill-writer.ts";
 import { MEETING_SKILL_WRITER_TIMEOUT_MS, meetingRunRoot } from "./meeting-skill-writer.server.ts";
@@ -204,8 +205,10 @@ export async function runNewsSkillWriter(input: {
     */
     if (!readOptional(workDir, "story.txt").trim() && !result.timedOut && (result.lastText || !isClaudeCliUnavailable(result.error))) {
       keepLastWords(workDir, result);
+      // No second run after a usage limit or a refused sign-in: it would only be refused again.
+      const refused = !result.ok && ["quota", "auth"].includes(automaticFailoverReason(result.error) ?? "");
       // The editor may have cancelled while the first run was working.
-      if (deadline - Date.now() >= FINISH_RUN_MIN_MS && !(await input.shouldStop?.())) {
+      if (!refused && deadline - Date.now() >= FINISH_RUN_MIN_MS && !(await input.shouldStop?.())) {
         input.onStage?.("Finishing the story");
         const first = result;
         result = await start(`${prompt}\n${FINISH_LINES}`);
