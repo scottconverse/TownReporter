@@ -1,0 +1,55 @@
+name: Agent-Ready manifest & route-truth
+
+on:
+  pull_request:
+    paths:
+      - "install-manifest.json"
+      - "docs/llms.txt"
+      - "src/lib/agent-policy.ts"
+      - "src/lib/agent-ready.server.ts"
+      - "src/lib/agent-ready.test.ts"
+      - "src/routes/robots*.ts"
+      - "src/routes/llms*.ts"
+      - "src/routes/api/health.ts"
+      - "src/routes/api/public/**"
+      - "scripts/route-truth.test.mjs"
+      - ".github/workflows/agent-manifest.yml"
+  push:
+    branches: [main]
+    paths:
+      - "install-manifest.json"
+      - "docs/llms.txt"
+      - "src/lib/agent-policy.ts"
+      - "src/lib/agent-ready.server.ts"
+      - "src/routes/robots*.ts"
+      - "src/routes/llms*.ts"
+      - "src/routes/api/health.ts"
+      - "src/routes/api/public/**"
+      - ".github/workflows/agent-manifest.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Verify install-manifest.json against pinned forkcommons/.github
+        run: |
+          rm -rf "$RUNNER_TEMP/fc-agent-check"
+          git clone --no-checkout https://github.com/forkcommons/.github.git "$RUNNER_TEMP/fc-agent-check"
+          git -C "$RUNNER_TEMP/fc-agent-check" fetch --depth 1 origin 91c88194798c178002aad3373648442476e8cb09
+          git -C "$RUNNER_TEMP/fc-agent-check" checkout 91c88194798c178002aad3373648442476e8cb09
+          python "$RUNNER_TEMP/fc-agent-check/tools/forkcommons-agent-check/agent_check.py" verify-manifest install-manifest.json
+      - name: Run route-truth & pure agent policy tests
+        run: |
+          node --test scripts/route-truth.test.mjs
+          node --experimental-strip-types --test src/lib/agent-ready.test.ts

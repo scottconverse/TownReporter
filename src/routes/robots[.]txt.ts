@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { publicAgentsEnabled, renderContentSignal } from "@/lib/agent-policy";
 
 /**
  * robots.txt, addressed to whoever is actually serving.
@@ -37,6 +38,31 @@ export const Route = createFileRoute("/robots.txt")({
     handlers: {
       GET: ({ request }) => {
         const origin = siteOrigin(request);
+        const allowPublic = publicAgentsEnabled();
+        const signal = renderContentSignal();
+        const rules = allowPublic
+          ? [
+              `User-agent: *`,
+              `Content-Signal: ${signal}`,
+              `Allow: /`,
+              `Allow: /api/public/`,
+              `Allow: /api/registry/v1/`,
+              `Allow: /api/health`,
+              ``,
+              `# Editor-only areas.`,
+              `Disallow: /desk`,
+              `Disallow: /desk/`,
+              `Disallow: /login`,
+              ``,
+              `# Internals. Nothing here is a page.`,
+              `Disallow: /api/`,
+              `Disallow: /_serverFn/`,
+              ``,
+              `# Every published story, with its date. The front page lists only the`,
+              `# newest, so without this the archive is reachable only by following links.`,
+              `Sitemap: ${origin}/sitemap.xml`,
+            ]
+          : [`User-agent: *`, `Content-Signal: ${signal}`, `Disallow: /`];
         const body = [
           `# TownReporter`,
           `#`,
@@ -45,21 +71,7 @@ export const Route = createFileRoute("/robots.txt")({
           `# Blocking it here keeps unfinished work out of search results even if a`,
           `# link leaks.`,
           ``,
-          `User-agent: *`,
-          `Allow: /`,
-          ``,
-          `# Editor-only areas.`,
-          `Disallow: /desk`,
-          `Disallow: /desk/`,
-          `Disallow: /login`,
-          ``,
-          `# Internals. Nothing here is a page.`,
-          `Disallow: /api/`,
-          `Disallow: /_serverFn/`,
-          ``,
-          `# Every published story, with its date. The front page lists only the`,
-          `# newest, so without this the archive is reachable only by following links.`,
-          `Sitemap: ${origin}/sitemap.xml`,
+          ...rules,
           ``,
         ].join(String.fromCharCode(10));
 
