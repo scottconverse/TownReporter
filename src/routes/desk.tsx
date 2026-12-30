@@ -7,9 +7,9 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { ScreenPending, EmptyState } from "@/components/states";
 import { myDesk } from "@/lib/news/claim";
 import { deskTakenLoginCopy } from "@/lib/news/desk-copy";
-import { type PaperIdentity } from "@/lib/paper-identity";
+import { editorPaperIdentity } from "@/lib/paper-identity";
 import { PaperProvider } from "@/lib/paper-context";
-import { getPaperConfigForEditor, type PaperConfig } from "@/lib/news/paper-settings";
+import { getPaperConfigForEditor } from "@/lib/news/paper-settings";
 import { countDraftsDesk } from "@/lib/news/desk";
 import { holdsFirstPaint } from "@/lib/desk/first-paint";
 import { installDeskTextareaGrow } from "@/lib/desk/textarea-grow";
@@ -51,26 +51,6 @@ function SignInLink() {
       Sign in
     </a>
   );
-}
-
-function editorPaperIdentity(config: PaperConfig & { county: string | null }): PaperIdentity {
-  const {
-    youtubeChannels: _youtubeChannels,
-    meetingKeywords: _meetingKeywords,
-    seedSources: _seedSources,
-    // The list settings are read by name from the settings path, not carried
-    // in the identity payload (Unit P item 5 added namedOutlets here).
-    namedOutlets: _namedOutlets,
-    ...identity
-  } = config;
-  /*
-    The county travels with the city and the state. This line used to say
-    `county: null`, so the Queue and Today asked the "Looks already printed"
-    rule about a paper with no county: "Boulder" counted as a name, and a
-    restaurant lead was chipped as an already printed data center story
-    (Dec 29 2026).
-  */
-  return identity;
 }
 
 /*

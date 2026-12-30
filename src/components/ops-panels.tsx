@@ -1085,6 +1085,7 @@ export function PaperSetupPanel() {
  * *is* -- not a run dial like dig/nerve/scope.
  */
 export function DarkDeskCounty() {
+  const qc = useQueryClient();
   const county = useQuery({ queryKey: ["dark-county"], queryFn: () => getDarkCounty() });
   const [value, setValue] = useState("");
   const [touched, setTouched] = useState(false);
@@ -1101,6 +1102,8 @@ export function DarkDeskCounty() {
       setErr(null);
       setSavedAt(Date.now());
       setTouched(false);
+      // The desk's own place reads the county from this query (desk.tsx).
+      void qc.invalidateQueries({ queryKey: ["paper-config-for-setup"] });
       announceToDesk(
         res.county ? "County saved." : "County cleared. Dark Desk searches will use the city only.",
       );

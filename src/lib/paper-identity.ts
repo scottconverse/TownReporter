@@ -9,6 +9,7 @@
   for why.
 */
 import { PAPER, COUNCIL_VOTES_URL, EDITOR_EMAIL } from "./paper.ts";
+import type { PaperConfig } from "./news/paper-settings.ts";
 
 export type PaperIdentity = {
   name: string;
@@ -76,6 +77,27 @@ export const DEFAULT_PAPER_IDENTITY: PaperIdentity = {
  */
 export function resolvePaperIdentity(fetched: PaperIdentity | null | undefined): PaperIdentity {
   return fetched ?? DEFAULT_PAPER_IDENTITY;
+}
+
+/** The desk's identity: the editor's own config, without the list settings. */
+export function editorPaperIdentity(config: PaperConfig & { county: string | null }): PaperIdentity {
+  const {
+    youtubeChannels: _youtubeChannels,
+    meetingKeywords: _meetingKeywords,
+    seedSources: _seedSources,
+    // The list settings are read by name from the settings path, not carried
+    // in the identity payload (Unit P item 5 added namedOutlets here).
+    namedOutlets: _namedOutlets,
+    ...identity
+  } = config;
+  /*
+    The county travels with the city and the state. This line used to say
+    `county: null`, so the Queue and Today asked the "Looks already printed"
+    rule about a paper with no county: "Boulder" counted as a name, and a
+    restaurant lead was chipped as an already printed data center story
+    (Dec 29 2026).
+  */
+  return identity;
 }
 
 /** A local reader resource, not a default link for other newspapers. */

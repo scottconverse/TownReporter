@@ -17,6 +17,7 @@ import {
 } from "./paper-settings.ts";
 import { ensureDarkSchema } from "./dark.ts";
 import { printedDupChip } from "./desk-copy.ts";
+import { editorPaperIdentity } from "../paper-identity.ts";
 
 /*
   Node's test runner does not guarantee sibling `it`s inside one `describe`
@@ -331,7 +332,7 @@ describe("getPublicPaperConfig -- release-walkthrough Blocker fix", () => {
       await sql`insert into dark_settings (newsroom_id, county) values (${newsroomId}, ${"Boulder County"})`;
       const config = await paperConfigWithCounty(newsroomId);
       assert.equal(config.county, "Boulder County");
-      const { city, state, county } = config;
+      const { city, state, county } = editorPaperIdentity(config);
       assert.deepEqual({ city, state, county }, await getPaperPlace(newsroomId));
 
       // The live pair of Dec 29 2026: a restaurant and a data center.
