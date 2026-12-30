@@ -103,16 +103,24 @@ it("moves a call that goes to the first endpoint without the Claude Code program
     else process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = before;
   }
 });
-it("still reads as a quota stop when the first is out of credit and the second refuses the request", async () => {
+it("still says why the first server failed when the second fails too", async () => {
   const before = process.env.TOWNREPORTER_DEEPSEEK_BASE_URL;
-  process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = firstUrl;
-  secondStatus = 400;
+  const nowhere = "http://127.0.0.1:9/v1";
   try {
-    const got = await grokChat("system", "user", 200, { choice: "deepseek-flash", timeoutMs: 20_000 }, {
-      findClaudeCli: async () => null,
-    });
-    assert.equal(got.ok, false);
-    assert.equal(automaticFailoverReason(got.ok ? "" : got.error), "quota");
+    for (const [first, second, reason] of [
+      [firstUrl, secondUrl, "quota"],
+      [firstUrl, nowhere, "quota"],
+      [nowhere, secondUrl, "unavailable"],
+    ] as const) {
+      process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = first;
+      process.env[KEYS[0]!] = second;
+      secondStatus = 400;
+      const got = await grokChat("system", "user", 200, { choice: "deepseek-flash", timeoutMs: 20_000 }, {
+        findClaudeCli: async () => null,
+      });
+      assert.equal(got.ok, false);
+      assert.equal(automaticFailoverReason(got.ok ? "" : got.error), reason, got.ok ? "" : got.error);
+    }
   } finally {
     if (before === undefined) delete process.env.TOWNREPORTER_DEEPSEEK_BASE_URL;
     else process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = before;

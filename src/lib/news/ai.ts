@@ -1389,7 +1389,7 @@ export async function grokChat(
   let retryFailureDetail = "";
   const transportError = (err: unknown) => {
     const message = isTimeout(err) ? `${failureLabel} timed out after ${timeoutMs / 1_000} seconds.` : connectionError(failureLabel, err);
-    return retryFailureDetail ? `${message}\n\n${retryFailureDetail}` : message;
+    return (retryFailureDetail ? `${message}\n\n${retryFailureDetail}` : message) + (retryFailureDetail ? "" : firstHomeFailure);
   };
   const tools = await modelToolsServer();
   if (toolsEnabled) payload.tools = tools.openAiModelTools;
@@ -1406,7 +1406,13 @@ export async function grokChat(
             signal,
           });
         } catch (err) {
-          if (!isTimeout(err) && moveToSecondHome()) continue;
+          if (!isTimeout(err)) {
+            const unreachable = transportError(err);
+            if (moveToSecondHome()) {
+              firstHomeFailure = `\n\nThe first server said: ${unreachable}`;
+              continue;
+            }
+          }
           return {
             ok: false,
             error: transportError(err),
