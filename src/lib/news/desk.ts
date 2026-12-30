@@ -301,6 +301,7 @@ import {
   scanDecisionsSentence,
 } from "./desk-copy";
 import { MATCH_LOOKBACK_DAYS, type MatchCandidateLead } from "./lead-match";
+import { pageDay, publishedLine } from "./page-date";
 import { addScanFilingCounts, emptyScanFilingCounts, fileScanLeads, parseLeadSourceUrls } from "./lead-filing";
 import {
   collectDupPairs,
@@ -2363,7 +2364,9 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
     title: string;
     url: string;
     text: string;
-    extras: { url: string; text: string }[];
+    extras: { url: string; text: string; published?: string }[];
+    /** The PUBLISHED line of an article read as its own source (page-date.ts). */
+    published?: string;
     /** G26-HP-2: the article links this page carried, with their link text;
      * filing uses them to add the story's own page when the model cited only
      * the list page. Empty when the read had no HTML in hand. */
@@ -2375,6 +2378,9 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
     /** A longer excerpt than the default for a page that is one long document. */
     excerptChars?: number;
   }[] = [];
+  /* The day each page this scan opened states for itself, null when it states
+     none (page-date.ts). Filing uses it to hold old news. */
+  const pageDaysRead = new Map<string, string | null>();
   const pendingHashes: { id: number; hash: string; text: string; changed: boolean }[] = [];
   const pendingNewsletterSignups: { id: number; url: string }[] = [];
   /*
@@ -2780,7 +2786,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
         id: f.id,
         title: f.title,
         url: f.url,
-        block: `SOURCE: ${f.title}\nURL: ${f.url}\nCHANGED: ${changedLine}\nTEXT:\n${excerpt}`,
+        block: `SOURCE: ${f.title}\nURL: ${f.url}\n${f.published ?? ""}CHANGED: ${changedLine}\nTEXT:\n${excerpt}`,
         ...(agendaDigests ? { agendaDigests } : {}),
       };
     };
@@ -2989,6 +2995,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
               timezone: paperConfig.timezone || "UTC",
               today: todayLocal,
             },
+            { read: pageDaysRead, today: todayLocal },
           );
           await refreshManualScanClaim(writeSql, job);
           return counts;
@@ -3062,6 +3069,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
       memory,
       published: publishedContext,
       payload: batch.payload,
+      today: todayLocal,
       registry: registryBatch,
     });
       /*
@@ -3360,6 +3368,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
             return fetchUrl(page.url);
           });
           const docText = postgresText(doc.text);
+          pageDaysRead.set(normalizeSourceUrl(page.url), pageDay(page.url, doc.pageDates));
           pendingSuggestedReads.push({
             id: page.id,
             touch: {
@@ -3377,6 +3386,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
             // One issue is one long document whose items run to the end, so it
             // gets a longer excerpt than a front page would.
             text: docText.slice(0, 12000),
+            published: publishedLine(page.url, doc.pageDates, todayLocal),
             extras: [],
             storyLinks: [],
             changed: true,
@@ -3514,7 +3524,9 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
       });
       const sourceText = postgresText(bundle.text);
       if (bundle.newsletterSignupUrl) pendingNewsletterSignups.push({ id: src.id, url: bundle.newsletterSignupUrl });
-      const extras: { url: string; text: string }[] = [];
+      // A watched page is a standing page: its own publish date says nothing about its news.
+      pageDaysRead.set(normalizeSourceUrl(src.url), null);
+      const extras: { url: string; text: string; published?: string }[] = [];
       for (const extra of bundle.extras.slice(0, 6)) {
         await throwIfJobCancelled(job.id);
         await deps.scheduledGuard?.();
@@ -3524,7 +3536,13 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
             await deps.scheduledGuard?.();
             return fetchUrl(extra);
           });
-          extras.push({ url: extra, text: postgresText(doc.text) });
+          extras.push({
+            url: extra,
+            text: postgresText(doc.text),
+            published: publishedLine(extra, doc.pageDates, todayLocal),
+          });
+          const extraKey = normalizeSourceUrl(extra);
+          if (!pageDaysRead.has(extraKey)) pageDaysRead.set(extraKey, pageDay(extra, doc.pageDates));
         } catch (err) {
           if (err instanceof JobCancelledError) throw err;
           if (deps.scheduledGuard && /Scheduled scan permission was withdrawn/.test(String(err)))
@@ -4066,6 +4084,8 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
       standingPageDropped,
       noEventDropped,
       firstDroppedReason,
+      oldNewsHeld,
+      firstOldNews,
     } = addScanFilingCounts(
       // D162: what a manual scan already filed batch by batch, plus this commit.
       // A scheduled scan files nothing early, so its tally starts empty.
@@ -4086,6 +4106,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
           timezone: paperConfig.timezone || "UTC",
           today: todayLocal,
         },
+        { read: pageDaysRead, today: todayLocal },
       ),
     );
 
@@ -4152,6 +4173,8 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
       noEventDropped,
       repeatsStamped: resurfacedKilled + resurfacedOpen,
       firstDroppedReason,
+      oldNewsHeld,
+      firstOldNews,
     });
     const resurfacedSentence = resurfacedSummarySentence({
       // The stamped repeats (killed/open) are carried by `scanDecisionsSentence`
@@ -4164,7 +4187,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
       // Unit AK item 2: a developing finding is filed too, but it is not a
       // brand-new story for the desk -- it is an old one that came back -- so
       // it is named by its own bit rather than counted as "filed as new".
-      filedNew: leadsCreated - possibleMatched - developingFiled - dupCheckHeld,
+      filedNew: leadsCreated - possibleMatched - developingFiled - dupCheckHeld - oldNewsHeld,
       developingFiled,
       firstDiscardedHeadline,
       mergedSameScan,

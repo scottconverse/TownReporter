@@ -6,6 +6,7 @@ Current software version: **0.9.1** (released 2026-12-29). Publication state is 
 
 - **A shared county name no longer marks a lead as already printed.** The desk pages left out the county from Paper setup, so "Boulder" in two headlines counted as a match, and a restaurant lead was labeled as an already printed data center story. The Queue and Today now use the same city, state and county as the server.
 - **A finished story is no longer thrown away when the time runs out.** The research writer puts the whole story in `draft.txt`, checks it, and then copies it to `story.txt`. A run that reached 45 minutes during those checks lost the story, and the desk saved a simpler one. The desk now uses the finished `draft.txt` and tells the editor that the last checks are missing.
+- **Old articles are no longer filed as fresh news.** A scan opened a September 2 article in December and filed three leads from it, because nothing told it today's date or the article's. The scan now reads the date a page states, tells the model both dates, and holds a lead when all its dated pages are more than 45 days old and its event is not recent or still to come. A held lead says why, and the desk does not draft it by itself; the Draft button still works. The simpler writer looks for newer facts when its source is more than 14 days old and puts a warning first in the editor's notes.
 
 ## 0.9.1 — 2026-12-29
 

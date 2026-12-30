@@ -2,7 +2,7 @@
  * This is discovery context, not a claim that the whole document was read. */
 export function scanSourceExcerpt(
   text: string,
-  extras: { url: string; text: string }[],
+  extras: { url: string; text: string; published?: string }[],
   maxChars: number,
 ): string {
   if (!extras.length) return text.slice(0, maxChars);
@@ -10,7 +10,7 @@ export function scanSourceExcerpt(
   const notice = "[Partial excerpts; read original documents before drafting.]\n";
   let headers = notice.length + parts[0]!.heading.length;
   for (const extra of extras.slice(0, 6)) {
-    const heading = `\n\nDOCUMENT ${extra.url}\nEXCERPT:\n`;
+    const heading = `\n\nDOCUMENT ${extra.url}\n${extra.published ?? ""}EXCERPT:\n`;
     // Retain complete attribution and enough space for text in every part.
     if (headers + heading.length + (parts.length + 1) * 80 > maxChars) continue;
     parts.push({ heading, text: extra.text });

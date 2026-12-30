@@ -24,11 +24,12 @@ async function fileLead(opts: {
   status?: string;
   possibleDuplicateOf?: number;
   dupAiPrintedSame?: boolean | null;
+  why?: string;
 }): Promise<number> {
   const sql = await getSql();
   const [row] = await sql<{ id: number }>`
     insert into leads (user_id, newsroom_id, headline, why, topic, status, newsworthiness, possible_duplicate_of, dup_ai_printed_same)
-    values ('owner', ${NEWSROOM}, ${opts.headline}, 'the reason it matters', 'council',
+    values ('owner', ${NEWSROOM}, ${opts.headline}, ${opts.why ?? "the reason it matters"}, 'council',
             ${opts.status ?? "new"}, ${opts.score}, ${opts.possibleDuplicateOf ?? null},
             ${opts.dupAiPrintedSame ?? null})
     returning id
@@ -66,6 +67,14 @@ function recorder(opts: { refuse?: number } = {}) {
 
 describe("the automatic draft rule (Scott: 14 and up)", () => {
   beforeEach(reset);
+
+  it("leaves a lead held as old news for the editor, and drafts a plain held one", async () => {
+    await fileLead({ headline: "A September budget plan", score: 18, status: "held", why: "Old news: the source page is dated September 2, 2026. The plan." });
+    const fresh = await fileLead({ headline: "A December vote", score: 15, status: "held" });
+    const { asked, commitDraft } = recorder();
+    await autoDraftEligibleLeads(await getSql(), { userId: "owner", newsroomId: NEWSROOM }, { commitDraft });
+    assert.deepEqual(asked, [fresh]);
+  });
 
   it("drafts a lead at 14 and one above it, never one at 13", async () => {
     const fourteen = await fileLead({ headline: "At the line", score: AUTO_DRAFT_SCORE_THRESHOLD });

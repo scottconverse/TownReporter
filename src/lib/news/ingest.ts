@@ -20,6 +20,7 @@ import {
   publicPageRoutes,
 } from "./refusal-routes.ts";
 import { characterLength, pdfTextPreview } from "./pdf-read.ts";
+import { readPageDates, type PageDates } from "./page-date.ts";
 
 /** Archive cap. Planner context is sliced at retrieval, never here. */
 export const ARCHIVE_TEXT_CAP = 2_000_000;
@@ -782,6 +783,8 @@ export type IngestResult = {
    */
   rawText?: string;
   newsletterSignupUrl?: string;
+  /** The dates the page states for itself (page-date.ts); absent when it had no HTML. */
+  pageDates?: PageDates;
   /** Site furniture retained separately, never treated as article body. */
   notices?: string[];
   /** Present when a PDF preview ends before the extracted text does. */
@@ -810,6 +813,8 @@ export type IngestDocument = {
     article body -- so a consumer has to ask for it on purpose.
   */
   notices: string[];
+  /** The dates the page states for itself (page-date.ts); absent when it had no HTML. */
+  pageDates?: PageDates;
   rawBytes?: Uint8Array;
   /** Set when `extractionMethod` encodes an OCR read (see `describeExtractionMethod`). */
   ocrProvider?: string;
@@ -1123,6 +1128,7 @@ ${read.text}`.slice(0, ARCHIVE_TEXT_CAP),
     // mistaken for a successful capture.
     const extracted = extractArticleText(body, url.toString());
     let notices = extractSiteNotices(body);
+    let pageDates = readPageDates(body);
     let outText = extracted.text;
     let outTitle = extracted.title || title;
     let method = extracted.method === "readability" ? "readability" : "heuristic";
@@ -1151,6 +1157,8 @@ ${read.text}`.slice(0, ARCHIVE_TEXT_CAP),
         method = renderedExtracted.text ? `playwright+${renderedExtracted.method}` : "playwright";
         const renderedNotices = extractSiteNotices(rendered.html);
         if (renderedNotices.length) notices = renderedNotices;
+        const renderedDates = readPageDates(rendered.html);
+        if (renderedDates.published || renderedDates.modified) pageDates = renderedDates;
         mergePageExtras(rendered.html, new URL(rendered.finalUrl), extras);
       }
     }
@@ -1163,6 +1171,7 @@ ${read.text}`.slice(0, ARCHIVE_TEXT_CAP),
       title: outTitle,
       extras,
       notices,
+      pageDates,
       contentType: ctype || "text/html",
       redirectChain: tracked.chain,
       extractionMethod: method,
@@ -1287,6 +1296,7 @@ async function readRefusedPublicPage(
         extras: mergePageExtras(page.html, base),
         storyLinks: discoverStoryLinkEntries(page.html, base),
         notices: extractSiteNotices(page.html),
+        pageDates: readPageDates(page.html),
         method: "playwright",
         outcome: "fetched",
         routeUrl: base.toString(),
@@ -1462,6 +1472,7 @@ export async function ingestUrl(raw: string, options: IngestUrlOptions = {}): Pr
     // D182: the full page, tag-stripped, from the body already in hand.
     rawText: htmlToPlainText(body).slice(0, RAW_TEXT_CAP),
     notices: extractSiteNotices(body),
+    pageDates: readPageDates(body),
     newsletterUrl: publicPageRoutes(body, url).newsletterUrl,
     newsletterSignupUrl: (await newsletterSignup()).detectedNewsletterSignup(body, url.toString()),
   };

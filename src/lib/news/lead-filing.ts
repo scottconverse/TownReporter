@@ -13,6 +13,7 @@ import { sourceIdentity } from "./url-guard.ts";
 import { withStoryUrlsForListSources } from "./lead-source-page.ts";
 import { noEventVerdict, standingPageStamp, type LeadEventFields } from "./lead-newsworthiness.ts";
 import type { ScoreParts } from "./lead-score.ts";
+import { OLD_NEWS_MARK, oldNewsDay, plainDay } from "./page-date.ts";
 import type { DupCheckOutcome } from "./dup-check.ts";
 import {
   findMatchingLead,
@@ -262,6 +263,10 @@ export async function fileScanLeads(
     timezone?: string;
     today?: string;
   },
+  /* Dec 29 2026: the day of each page this scan opened (page-date.ts). A lead
+     whose pages are all old is filed HELD with the reason first in its `why`.
+     Absent: nothing is held for age, as before. */
+  pageAges?: { read: ReadonlyMap<string, string | null>; today: string },
 ): Promise<{
   leadsCreated: number;
   resurfacedKilled: number;
@@ -310,6 +315,10 @@ export async function fileScanLeads(
   /** Candidates the model itself said were not news events (`is_event: false`)
    * and that no cheap rule caught. Not filed; not counted in `leadsCreated`. */
   noEventDropped: number;
+  /** Leads filed HELD because every page they cite is old. Included in
+   * `leadsCreated`, and in no other non-new category. */
+  oldNewsHeld: number;
+  firstOldNews?: { headline: string; day: string };
   /** The first dropped candidate's headline and the one-line reason, so the
    * scan summary can tell the editor what the pass deliberately left out. */
   firstDroppedReason?: { headline: string; reason: string };
@@ -335,6 +344,8 @@ export async function fileScanLeads(
   let dupCheckHeld = 0;
   let standingPageDropped = 0;
   let noEventDropped = 0;
+  let oldNewsHeld = 0;
+  let firstOldNews: { headline: string; day: string } | undefined;
   let firstDiscardedHeadline: string | undefined;
   let firstDroppedReason: { headline: string; reason: string } | undefined;
   /* Leads THIS call inserted, newest last. A candidate is only ever merged
@@ -493,7 +504,7 @@ export async function fileScanLeads(
      * bucket once; a row can carry both a lead link and a printed verdict, so
      * the first (word-rule / developing) reason owns the count rather than
      * letting one row make `filedNew` go negative. */
-    let filedCategory: "possible" | "developing" | "printed" | null = null;
+    let filedCategory: "possible" | "developing" | "printed" | "old" | null = null;
     // The headline this candidate actually matched, kept for the verdict
     // lookup below (`matched` itself does not outlive the block).
     let matchedHeadline: string | null = null;
@@ -811,6 +822,24 @@ export async function fileScanLeads(
     const aiModel = decision || directLeadAnswer || directPrintedAnswer ? (dupCheck?.model ?? null) : null;
     const aiCheckedAt = decision || directLeadAnswer || directPrintedAnswer ? new Date().toISOString() : null;
 
+    const oldDay = pageAges
+      ? oldNewsDay({
+          urls: candidateUrls,
+          eventDate: lead.event_date,
+          read: pageAges.read,
+          today: pageAges.today,
+          key: normalizeSourceUrl,
+        })
+      : null;
+    if (oldDay) {
+      initialStatus = "held";
+      filedCategory = "old";
+      firstOldNews ??= { headline, day: oldDay };
+    }
+    const filedWhy = oldDay
+      ? `${OLD_NEWS_MARK}the source page is dated ${plainDay(oldDay)}. ${why}`
+      : why;
+
     const urls = JSON.stringify(candidateUrls);
     const inserted = await sql<{ id: number; status: string; headline: string }>`
         insert into leads (user_id, newsroom_id, scan_run_id, headline, why, topic, source_urls, evidence, newsworthiness, score_parts, status, possible_duplicate_of, topic_unchosen, dup_kind,
@@ -819,7 +848,7 @@ export async function fileScanLeads(
           dup_ai_model, dup_ai_checked_at)
         values (
           ${context.userId}, ${newsroomId}, ${runId}, ${headline.slice(0, 180)},
-          ${why.slice(0, 800)},
+          ${filedWhy.slice(0, 800)},
           ${topic.slice(0, 40)},
           ${urls},
           ${evidence.slice(0, 2000)},
@@ -844,6 +873,7 @@ export async function fileScanLeads(
     if (filedCategory === "possible") possibleMatched += 1;
     else if (filedCategory === "developing") developingFiled += 1;
     else if (filedCategory === "printed") dupCheckHeld += 1;
+    else if (filedCategory === "old") oldNewsHeld += 1;
     const sourceId = readSources ? leadSourceId(candidateUrls, readSources) : null;
     if (sourceId != null) {
       await sql`update leads set source_id = ${sourceId} where id = ${inserted[0]!.id}`;
@@ -887,6 +917,8 @@ export async function fileScanLeads(
     standingPageDropped,
     noEventDropped,
     firstDroppedReason,
+    oldNewsHeld,
+    firstOldNews,
     // FC18: the rows this call inserted, in order -- the only set a "filed as
     // new" example may be drawn from.
     filedHeadlines: insertedThisRun.map((row) => row.headline),
@@ -910,6 +942,8 @@ export function emptyScanFilingCounts(): ScanFilingCounts {
     standingPageDropped: 0,
     noEventDropped: 0,
     firstDroppedReason: undefined,
+    oldNewsHeld: 0,
+    firstOldNews: undefined,
     filedHeadlines: [],
   };
 }
@@ -933,6 +967,8 @@ export function addScanFilingCounts(a: ScanFilingCounts, b: ScanFilingCounts): S
     standingPageDropped: a.standingPageDropped + b.standingPageDropped,
     noEventDropped: a.noEventDropped + b.noEventDropped,
     firstDroppedReason: a.firstDroppedReason ?? b.firstDroppedReason,
+    oldNewsHeld: a.oldNewsHeld + b.oldNewsHeld,
+    firstOldNews: a.firstOldNews ?? b.firstOldNews,
     filedHeadlines: [...a.filedHeadlines, ...b.filedHeadlines],
   };
 }

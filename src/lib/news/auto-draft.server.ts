@@ -1,4 +1,5 @@
 import { withTransaction, type Sql } from "../db.ts";
+import { OLD_NEWS_MARK } from "./page-date.ts";
 import { saveDraftRefusalNote } from "./draft-refusal-note.server.ts";
 
 /**
@@ -96,7 +97,8 @@ async function noteDraftRefusal(
  * never drafted again by this rule), when it is linked as a possible repeat
  * of a lead the paper already published or killed, or when the scan's AI
  * duplicate check marked it as a repeat of a story the paper already printed
- * (`dup_ai_printed_same` is true; null and false still draft).
+ * (`dup_ai_printed_same` is true; null and false still draft), or when the
+ * scan held it as old news (its `why` starts with OLD_NEWS_MARK).
  *
  * One lead's refusal never stops the sweep: the refusal note is kept the way
  * the Draft button keeps it, and the next lead is tried. This function never
@@ -153,6 +155,8 @@ export async function autoDraftEligibleLeads(
       )
       /* A repeat of a story the paper already printed, per the AI check. */
       and l.dup_ai_printed_same is not true
+      /* Held as old news (page-date.ts): the editor decides. The Draft button still works. */
+      and not starts_with(coalesce(l.why, ''), ${OLD_NEWS_MARK})
     order by l.newsworthiness desc, l.id asc
   `;
 
