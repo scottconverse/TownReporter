@@ -35,6 +35,30 @@ at your own city.
 
 # Part 1 — What it is
 
+## Agent-Ready public discovery (Unreleased `main`, post-0.9.1)
+
+### Plain-English overview
+TownReporter opens already-published stories, RSS feeds, and the community services directory to search engines and helpful AI assistants without CAPTCHAs or bot walls. By default, it asks AI companies **not** to train models on your journalism (`ai-train=no`). The editor's desk, drafts, notes, and story publishing stay strictly human-only behind sign-in.
+
+### Technical reference
+- **Health:** `GET /health` (and alias `GET /api/health`) returns `{ ok, status, version, onboarded, db_reachable }` (HTTP `200` when the database is reachable, HTTP `503` when degraded) without exposing internal paths, hostnames, or owner diagnostics.
+- **Discovery:** `GET /robots.txt` emits `Content-Signal` and `Allow: /api/public/`, `/api/registry/v1/`, `/health`, and `/api/health` ahead of `Disallow: /api/`, `/desk`, `/login`, and `/_serverFn/`. `GET /llms.txt` (static mirror at `docs/llms.txt`) summarizes public routes and human-only gates.
+- **Public OpenAPI:** `GET /api/public/openapi.json` documents only public/health routes (`/health`, `/api/health`, `/api/public/v1/articles`, `/api/public/v1/articles/{slug}`, `/api/registry/v1/*`, `/feed`).
+- **Public articles JSON:** `GET /api/public/v1/articles` and `/api/public/v1/articles/{slug}` return published stories with citations, takedown-marked provenance, findings, and corrections intact (honoring `410` legal removals, returning `400` on malformed percent-encoding, returning `404` on unknown subpaths, returning empty before onboarding, and enforcing `429` + `Retry-After` rate limiting — a shared bucket of 60/min by default, or per rightmost forwarded IP hop when `TOWNREPORTER_TRUST_PROXY=true`).
+- **Environment toggles (fail-closed on typos):** `TOWNREPORTER_PUBLIC_AGENTS_ENABLED` (default `true`), `TOWNREPORTER_AI_TRAINING_ALLOWED` (default `false`), `TOWNREPORTER_PUBLIC_RATE_LIMIT_PER_MINUTE` (default `60`, range `1..600`), `TOWNREPORTER_TRUST_PROXY` (default `false`; only trust `X-Forwarded-*` headers when explicitly enabled behind a trusted proxy).
+- **Manifest:** `install-manifest.json` (`agent_readiness_level: 0` for published `v0.9.1`; `unreleased_main_level: 2` on `main`).
+
+### Architecture
+
+```mermaid
+flowchart LR
+  Public["Public Agent / Reader"] --> Discovery["/robots.txt, /llms.txt, /api/public/openapi.json"]
+  Public --> Articles["GET /api/public/v1/articles (Rate-Limited)"]
+  Articles --> Guards["isOnboarded + 410 Legal Gone + Provenance"]
+  Editor["Signed-In Human Editor"] --> Desk["/desk & Publish Actions (Cookie Session Only)"]
+  Public -. "Excluded / 401-403" .-> Desk
+```
+
 ## Public newspaper
 
 The public paper is the front of the house: a front page, a searchable archive, story pages that show their sources, an About page, a How we report page, a public Corrections page and an RSS feed. It needs no sign-in and sets no cookies. The [reader guide](reader.md) covers the front page, search and the archive, section filters, saved stories, reading preferences, evidence, sharing and the correction email. **Editor’s desk** in the page header and footer opens the desk for a signed-in editor and the sign-in flow for everyone else. From the desk, **View the paper ↗** and the **TownReporter** name return to the newspaper.

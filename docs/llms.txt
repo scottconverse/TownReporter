@@ -1,0 +1,26 @@
+# TownReporter
+
+> Self-hosted civic newsroom with a public newspaper front end and a human-controlled editor desk (ForkCommons Agent-Ready Standard v1.0).
+
+Published release: `v0.9.1` (`agent_readiness_level: 0`). Unreleased `main` adds Level 2 public discovery, health, OpenAPI, and published article read APIs (`unreleased_main_level: 2`).
+
+## Public Read-Only & Discovery
+- `/health` — non-privileged readiness JSON (`{ ok, status, version, onboarded, db_reachable }`; returns `503` when DB is unreachable).
+- `/api/health` — alias of `/health`.
+- `/robots.txt` — crawler policy with `Content-Signal` (`search=yes, ai-input=yes, ai-train=no` by default) and `Allow` rules before `Disallow: /api/`.
+- `/sitemap.xml` — public archive sitemap.
+- `/feed` — RSS 2.0 feed of recently published articles.
+- `/api/public/openapi.json` — OpenAPI 3.1 schema covering public/health routes only.
+- `/api/public/v1/articles` — list recently published reader-safe articles (rate-limited with `Retry-After`).
+- `/api/public/v1/articles/{slug}` — read a single published article with citations and provenance intact (`410` if legally removed).
+- `/api/registry/v1/services` — search public community services directory.
+- `/api/registry/v1/services/{id}` — get one public community service entry.
+- `/api/registry/v1/categories` — list public community service categories.
+
+## Human-Only Editorial Gate
+- The newsroom desk (`/desk`), story publication, corrections, legal removals, and settings require an authenticated human cookie session.
+
+## Install & Standard
+- Releases (`v0.9.1`): https://github.com/scottconverse/TownReporter/releases/tag/v0.9.1
+- Manifest: [install-manifest.json](../install-manifest.json)
+- Standard: [ForkCommons Agent-Ready Standard v1.0](https://github.com/forkcommons/.github/blob/main/docs/AGENT-READY-STANDARD.md)

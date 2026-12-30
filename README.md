@@ -4,7 +4,7 @@
 
 > The public record is only the beginning.
 
-**Current software version: [0.9.1](docs/releases/0.9.1.md)** (2026-12-29). The live paper is [townreporter.org](https://townreporter.org), the Longmont, Colorado edition. [Download the Windows release](https://github.com/scottconverse/TownReporter/releases/tag/v0.9.0) · [Landing page](https://scottconverse.github.io/TownReporter/) · [Manual](docs/manual.md) · [Changelog](CHANGELOG.md)
+**Current software version: [0.9.1](docs/releases/0.9.1.md)** (2026-12-29). The live paper is [townreporter.org](https://townreporter.org), the Longmont, Colorado edition. [Download the Windows release](https://github.com/scottconverse/TownReporter/releases/tag/v0.9.1) · [Landing page](https://scottconverse.github.io/TownReporter/) · [Manual](docs/manual.md) · [Changelog](CHANGELOG.md)
 
 A civic newsroom you run yourself. A public paper on the front, a signed-in editor desk behind it. The working edition watches Longmont, Colorado: meetings, packets, minutes, money, contracts, and the YouTube tapes. Ordinary reporting is reviewed and published by a person. Approved sources can produce automatic roundups of library, recreation, community-event, registration, waste-collection and public-meeting notices through fixed templates.
 
@@ -15,6 +15,13 @@ MIT licensed. Clone it. Point it at your city.
 > **Read this first.** Drafts are AI-assisted. Models invent facts, misattribute quotes, and mangle names, especially from auto-captions. TownReporter checks names and evidence, but those checks do **not** replace editorial verification. Captions are not minutes. Dark Desk never prints. You are solely responsible for everything that appears on the paper. This is not a substitute for professional journalism, not legal advice, and not the city.
 
 ---
+
+## Agent-Ready Standard (Unreleased `main`, post-0.9.1)
+
+Post-`v0.9.1` source builds implement **Level 2** of the [ForkCommons Agent-Ready Standard v1.0](https://github.com/forkcommons/.github/blob/main/docs/AGENT-READY-STANDARD.md) (`agent_readiness_level: 0` on published `v0.9.1`, `unreleased_main_level: 2` on `main`):
+- **Install manifest:** [install-manifest.json](install-manifest.json) documents the published `v0.9.1` Windows release, SHA-256 verification, and silent/headless bootstrap.
+- **Discovery & public read APIs:** `GET /health` and `GET /api/health` (non-privileged readiness JSON; HTTP `503` when DB is unreachable once the handler runs), `GET /robots.txt` (`Content-Signal: search=yes, ai-input=yes, ai-train=no` by default; fail-closed `TOWNREPORTER_PUBLIC_AGENTS_ENABLED`, `TOWNREPORTER_AI_TRAINING_ALLOWED`, and `TOWNREPORTER_TRUST_PROXY`), `GET /llms.txt` (static mirror at [docs/llms.txt](docs/llms.txt)), `GET /api/public/openapi.json` (public/health routes only), `GET /api/public/v1/articles` and `/api/public/v1/articles/{slug}` (published JSON with citations/provenance intact, honoring `410` legal removals and `429`/`Retry-After` rate limiting — shared 60/min bucket by default unless `TOWNREPORTER_TRUST_PROXY=true`), `/api/registry/v1/*`, and `/feed`.
+- **Human-Only Publish Gate:** The editor desk (`/desk`), story publication, corrections, legal removals, and settings remain strictly human cookie-session only.
 
 ## What is new in 0.9.1
 

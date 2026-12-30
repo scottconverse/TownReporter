@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "product": "TownReporter",
+  "summary": "Self-hosted civic newsroom with a public newspaper front end and a human-controlled editor desk (v0.9.1 ships silent Windows setup and public /robots.txt + /sitemap.xml; post-v0.9.1 main adds Level 2 /health, /api/health, /llms.txt, public OpenAPI, and published articles APIs).",
+  "version": "0.9.1",
+  "license": "MIT",
+  "homepage": "https://scottconverse.github.io/TownReporter/",
+  "repository": "https://github.com/scottconverse/TownReporter",
+  "agent_readiness_level": 0,
+  "unreleased_main_level": 2,
+  "platforms": [
+    {
+      "os": "windows",
+      "arch": "x64",
+      "install_kind": "source",
+      "download_url": "https://github.com/scottconverse/TownReporter/releases/download/v0.9.1/TownReporter-0.9.1-windows-x64.zip",
+      "checksums_url": "https://github.com/scottconverse/TownReporter/releases/download/v0.9.1/TownReporter-0.9.1-windows-x64.zip.sha256",
+      "signature_note": "Archive is a .zip package (install_kind uses schema v1 'source' until a 'zip' enum value exists). Verify TownReporter-0.9.1-windows-x64.zip.sha256 before extraction.",
+      "silent_install": "Expand-Archive -Path TownReporter-0.9.1-windows-x64.zip -DestinationPath TownReporter && pwsh -File TownReporter\\installer\\Install.ps1",
+      "headless_bootstrap": "pwsh -File TownReporter\\installer\\FirstRun.ps1"
+    }
+  ],
+  "health_endpoints": [
+    "/health",
+    "/api/health"
+  ],
+  "doctor_command": null,
+  "public_endpoints": {
+    "robots_txt": "/robots.txt",
+    "llms_txt": "/llms.txt",
+    "openapi_public": "/api/public/openapi.json",
+    "api_base": "/api/public/v1",
+    "mcp_public": null,
+    "mcp_agent": null
+  },
+  "operator_controls": {
+    "public_agents_default": true,
+    "ai_training_default": false,
+    "delegated_agents_default": false,
+    "token_auth": "none",
+    "policy_endpoints": [],
+    "audit_endpoint": null
+  },
+  "human_only_gates": [
+    "Newsroom story publication (Publish Desk: publishLead, publishAllDrafts, publishEditorial, publishWaitingRoundup, publishRegistryEntry)",
+    "Corrections, legal removals, model connections, and paper settings (/desk/*)"
+  ]
+}

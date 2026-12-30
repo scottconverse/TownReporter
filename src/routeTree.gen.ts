@@ -17,11 +17,14 @@ import { Route as DeskRouteImport } from './routes/desk'
 import { Route as FeedRouteImport } from './routes/feed'
 import { Route as GetTheAppRouteImport } from './routes/get-the-app'
 import { Route as GetTheCodeRouteImport } from './routes/get-the-code'
+import { Route as HealthRouteImport } from './routes/health'
 import { Route as HowWeReportRouteImport } from './routes/how-we-report'
+import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RegistryRouteImport } from './routes/registry'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiReadRouteImport } from './routes/api/read'
 import { Route as ApiTranscriptFileRouteImport } from './routes/api/transcript-file'
 import { Route as ApiViewRouteImport } from './routes/api/view'
@@ -50,10 +53,12 @@ import { Route as EvidenceCompareRouteImport } from './routes/evidence.compare'
 import { Route as RegistryIdRouteImport } from './routes/registry_.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCronMonitorsRouteImport } from './routes/api/cron.monitors'
+import { Route as ApiPublicOpenapiDotjsonRouteImport } from './routes/api/public/openapi[.]json'
 import { Route as DeskFiledDraftDraftIdRouteImport } from './routes/desk.filed-draft.$draftId'
 import { Route as DeskOpsCardRouteImport } from './routes/desk.ops_.$card'
 import { Route as DeskStoryLeadIdRouteImport } from './routes/desk.story.$leadId'
 import { Route as DeskTranscriptArtifactIdRouteImport } from './routes/desk.transcript.$artifactId'
+import { Route as ApiPublicV1SplatRouteImport } from './routes/api/public/v1/$'
 import { Route as ApiRegistryV1SplatRouteImport } from './routes/api/registry.v1.$'
 import { Route as DeskStoryDraftDraftIdRouteImport } from './routes/desk.story.draft.$draftId'
 
@@ -97,9 +102,19 @@ const GetTheCodeRoute = GetTheCodeRouteImport.update({
   path: '/get-the-code',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HealthRoute = HealthRouteImport.update({
+  id: '/health',
+  path: '/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HowWeReportRoute = HowWeReportRouteImport.update({
   id: '/how-we-report',
   path: '/how-we-report',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
+  id: '/llms.txt',
+  path: '/llms.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -120,6 +135,11 @@ const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiReadRoute = ApiReadRouteImport.update({
@@ -262,6 +282,11 @@ const ApiCronMonitorsRoute = ApiCronMonitorsRouteImport.update({
   path: '/api/cron/monitors',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicOpenapiDotjsonRoute = ApiPublicOpenapiDotjsonRouteImport.update({
+  id: '/api/public/openapi.json',
+  path: '/api/public/openapi.json',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DeskFiledDraftDraftIdRoute = DeskFiledDraftDraftIdRouteImport.update({
   id: '/filed-draft/$draftId',
   path: '/filed-draft/$draftId',
@@ -283,6 +308,11 @@ const DeskTranscriptArtifactIdRoute =
     path: '/transcript/$artifactId',
     getParentRoute: () => DeskRoute,
   } as any)
+const ApiPublicV1SplatRoute = ApiPublicV1SplatRouteImport.update({
+  id: '/api/public/v1/$',
+  path: '/api/public/v1/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRegistryV1SplatRoute = ApiRegistryV1SplatRouteImport.update({
   id: '/api/registry/v1/$',
   path: '/api/registry/v1/$',
@@ -303,11 +333,14 @@ export interface FileRoutesByFullPath {
   '/feed': typeof FeedRoute
   '/get-the-app': typeof GetTheAppRoute
   '/get-the-code': typeof GetTheCodeRoute
+  '/health': typeof HealthRoute
   '/how-we-report': typeof HowWeReportRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/login': typeof LoginRoute
   '/registry': typeof RegistryRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/read': typeof ApiReadRoute
   '/api/transcript-file': typeof ApiTranscriptFileRoute
   '/api/view': typeof ApiViewRoute
@@ -336,10 +369,12 @@ export interface FileRoutesByFullPath {
   '/desk/': typeof DeskIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/monitors': typeof ApiCronMonitorsRoute
+  '/api/public/openapi.json': typeof ApiPublicOpenapiDotjsonRoute
   '/desk/filed-draft/$draftId': typeof DeskFiledDraftDraftIdRoute
   '/desk/ops/$card': typeof DeskOpsCardRoute
   '/desk/story/$leadId': typeof DeskStoryLeadIdRoute
   '/desk/transcript/$artifactId': typeof DeskTranscriptArtifactIdRoute
+  '/api/public/v1/$': typeof ApiPublicV1SplatRoute
   '/api/registry/v1/$': typeof ApiRegistryV1SplatRoute
   '/desk/story/draft/$draftId': typeof DeskStoryDraftDraftIdRoute
 }
@@ -351,11 +386,14 @@ export interface FileRoutesByTo {
   '/feed': typeof FeedRoute
   '/get-the-app': typeof GetTheAppRoute
   '/get-the-code': typeof GetTheCodeRoute
+  '/health': typeof HealthRoute
   '/how-we-report': typeof HowWeReportRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/login': typeof LoginRoute
   '/registry': typeof RegistryRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/read': typeof ApiReadRoute
   '/api/transcript-file': typeof ApiTranscriptFileRoute
   '/api/view': typeof ApiViewRoute
@@ -384,10 +422,12 @@ export interface FileRoutesByTo {
   '/desk': typeof DeskIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/monitors': typeof ApiCronMonitorsRoute
+  '/api/public/openapi.json': typeof ApiPublicOpenapiDotjsonRoute
   '/desk/filed-draft/$draftId': typeof DeskFiledDraftDraftIdRoute
   '/desk/ops/$card': typeof DeskOpsCardRoute
   '/desk/story/$leadId': typeof DeskStoryLeadIdRoute
   '/desk/transcript/$artifactId': typeof DeskTranscriptArtifactIdRoute
+  '/api/public/v1/$': typeof ApiPublicV1SplatRoute
   '/api/registry/v1/$': typeof ApiRegistryV1SplatRoute
   '/desk/story/draft/$draftId': typeof DeskStoryDraftDraftIdRoute
 }
@@ -401,11 +441,14 @@ export interface FileRoutesById {
   '/feed': typeof FeedRoute
   '/get-the-app': typeof GetTheAppRoute
   '/get-the-code': typeof GetTheCodeRoute
+  '/health': typeof HealthRoute
   '/how-we-report': typeof HowWeReportRoute
+  '/llms.txt': typeof LlmsDottxtRoute
   '/login': typeof LoginRoute
   '/registry': typeof RegistryRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/read': typeof ApiReadRoute
   '/api/transcript-file': typeof ApiTranscriptFileRoute
   '/api/view': typeof ApiViewRoute
@@ -434,10 +477,12 @@ export interface FileRoutesById {
   '/desk/': typeof DeskIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/monitors': typeof ApiCronMonitorsRoute
+  '/api/public/openapi.json': typeof ApiPublicOpenapiDotjsonRoute
   '/desk/filed-draft/$draftId': typeof DeskFiledDraftDraftIdRoute
   '/desk/ops_/$card': typeof DeskOpsCardRoute
   '/desk/story/$leadId': typeof DeskStoryLeadIdRoute
   '/desk/transcript/$artifactId': typeof DeskTranscriptArtifactIdRoute
+  '/api/public/v1/$': typeof ApiPublicV1SplatRoute
   '/api/registry/v1/$': typeof ApiRegistryV1SplatRoute
   '/desk/story/draft/$draftId': typeof DeskStoryDraftDraftIdRoute
 }
@@ -452,11 +497,14 @@ export interface FileRouteTypes {
     | '/feed'
     | '/get-the-app'
     | '/get-the-code'
+    | '/health'
     | '/how-we-report'
+    | '/llms.txt'
     | '/login'
     | '/registry'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/api/health'
     | '/api/read'
     | '/api/transcript-file'
     | '/api/view'
@@ -485,10 +533,12 @@ export interface FileRouteTypes {
     | '/desk/'
     | '/api/auth/$'
     | '/api/cron/monitors'
+    | '/api/public/openapi.json'
     | '/desk/filed-draft/$draftId'
     | '/desk/ops/$card'
     | '/desk/story/$leadId'
     | '/desk/transcript/$artifactId'
+    | '/api/public/v1/$'
     | '/api/registry/v1/$'
     | '/desk/story/draft/$draftId'
   fileRoutesByTo: FileRoutesByTo
@@ -500,11 +550,14 @@ export interface FileRouteTypes {
     | '/feed'
     | '/get-the-app'
     | '/get-the-code'
+    | '/health'
     | '/how-we-report'
+    | '/llms.txt'
     | '/login'
     | '/registry'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/api/health'
     | '/api/read'
     | '/api/transcript-file'
     | '/api/view'
@@ -533,10 +586,12 @@ export interface FileRouteTypes {
     | '/desk'
     | '/api/auth/$'
     | '/api/cron/monitors'
+    | '/api/public/openapi.json'
     | '/desk/filed-draft/$draftId'
     | '/desk/ops/$card'
     | '/desk/story/$leadId'
     | '/desk/transcript/$artifactId'
+    | '/api/public/v1/$'
     | '/api/registry/v1/$'
     | '/desk/story/draft/$draftId'
   id:
@@ -549,11 +604,14 @@ export interface FileRouteTypes {
     | '/feed'
     | '/get-the-app'
     | '/get-the-code'
+    | '/health'
     | '/how-we-report'
+    | '/llms.txt'
     | '/login'
     | '/registry'
     | '/robots.txt'
     | '/sitemap.xml'
+    | '/api/health'
     | '/api/read'
     | '/api/transcript-file'
     | '/api/view'
@@ -582,10 +640,12 @@ export interface FileRouteTypes {
     | '/desk/'
     | '/api/auth/$'
     | '/api/cron/monitors'
+    | '/api/public/openapi.json'
     | '/desk/filed-draft/$draftId'
     | '/desk/ops_/$card'
     | '/desk/story/$leadId'
     | '/desk/transcript/$artifactId'
+    | '/api/public/v1/$'
     | '/api/registry/v1/$'
     | '/desk/story/draft/$draftId'
   fileRoutesById: FileRoutesById
@@ -599,11 +659,14 @@ export interface RootRouteChildren {
   FeedRoute: typeof FeedRoute
   GetTheAppRoute: typeof GetTheAppRoute
   GetTheCodeRoute: typeof GetTheCodeRoute
+  HealthRoute: typeof HealthRoute
   HowWeReportRoute: typeof HowWeReportRoute
+  LlmsDottxtRoute: typeof LlmsDottxtRoute
   LoginRoute: typeof LoginRoute
   RegistryRoute: typeof RegistryRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  ApiHealthRoute: typeof ApiHealthRoute
   ApiReadRoute: typeof ApiReadRoute
   ApiTranscriptFileRoute: typeof ApiTranscriptFileRoute
   ApiViewRoute: typeof ApiViewRoute
@@ -613,6 +676,8 @@ export interface RootRouteChildren {
   RegistryIdRoute: typeof RegistryIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCronMonitorsRoute: typeof ApiCronMonitorsRoute
+  ApiPublicOpenapiDotjsonRoute: typeof ApiPublicOpenapiDotjsonRoute
+  ApiPublicV1SplatRoute: typeof ApiPublicV1SplatRoute
   ApiRegistryV1SplatRoute: typeof ApiRegistryV1SplatRoute
 }
 
@@ -674,11 +739,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GetTheCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/health': {
+      id: '/health'
+      path: '/health'
+      fullPath: '/health'
+      preLoaderRoute: typeof HealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/how-we-report': {
       id: '/how-we-report'
       path: '/how-we-report'
       fullPath: '/how-we-report'
       preLoaderRoute: typeof HowWeReportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/llms.txt': {
+      id: '/llms.txt'
+      path: '/llms.txt'
+      fullPath: '/llms.txt'
+      preLoaderRoute: typeof LlmsDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -707,6 +786,13 @@ declare module '@tanstack/react-router' {
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/read': {
@@ -905,6 +991,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronMonitorsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/openapi.json': {
+      id: '/api/public/openapi.json'
+      path: '/api/public/openapi.json'
+      fullPath: '/api/public/openapi.json'
+      preLoaderRoute: typeof ApiPublicOpenapiDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/desk/filed-draft/$draftId': {
       id: '/desk/filed-draft/$draftId'
       path: '/filed-draft/$draftId'
@@ -932,6 +1025,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/desk/transcript/$artifactId'
       preLoaderRoute: typeof DeskTranscriptArtifactIdRouteImport
       parentRoute: typeof DeskRoute
+    }
+    '/api/public/v1/$': {
+      id: '/api/public/v1/$'
+      path: '/api/public/v1/$'
+      fullPath: '/api/public/v1/$'
+      preLoaderRoute: typeof ApiPublicV1SplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/registry/v1/$': {
       id: '/api/registry/v1/$'
@@ -1015,11 +1115,14 @@ const rootRouteChildren: RootRouteChildren = {
   FeedRoute: FeedRoute,
   GetTheAppRoute: GetTheAppRoute,
   GetTheCodeRoute: GetTheCodeRoute,
+  HealthRoute: HealthRoute,
   HowWeReportRoute: HowWeReportRoute,
+  LlmsDottxtRoute: LlmsDottxtRoute,
   LoginRoute: LoginRoute,
   RegistryRoute: RegistryRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  ApiHealthRoute: ApiHealthRoute,
   ApiReadRoute: ApiReadRoute,
   ApiTranscriptFileRoute: ApiTranscriptFileRoute,
   ApiViewRoute: ApiViewRoute,
@@ -1029,6 +1132,8 @@ const rootRouteChildren: RootRouteChildren = {
   RegistryIdRoute: RegistryIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCronMonitorsRoute: ApiCronMonitorsRoute,
+  ApiPublicOpenapiDotjsonRoute: ApiPublicOpenapiDotjsonRoute,
+  ApiPublicV1SplatRoute: ApiPublicV1SplatRoute,
   ApiRegistryV1SplatRoute: ApiRegistryV1SplatRoute,
 }
 export const routeTree = rootRouteImport
