@@ -17,6 +17,34 @@ export const DATED_SOURCE_DAYS = 14;
 /** Starts the `why` of a lead held as old news; the automatic draft rule reads it. */
 export const OLD_NEWS_MARK = "Old news: ";
 
+/** Marks a watched list or home page in the map of pages read: its own date says nothing. */
+export const WATCHED_PAGE = "";
+
+/**
+ * One page's key in that map. The query stays, because `story?id=1` and
+ * `story?id=2` are two pages. (The two `normalizeSourceUrl` functions in this
+ * app differ from each other, so the scan and the filing both use this one.)
+ */
+export function pageKey(url: string): string {
+  return url
+    .trim()
+    .replace(/^https?:\/\/(www\.)?/i, "")
+    .replace(/#.*$/, "")
+    .replace(/\/+(?=\?|$)/, "")
+    .toLowerCase();
+}
+const hostOf = (url: string) => pageKey(url).split(/[/?]/)[0]!;
+
+/** The reason a scan held this lead, for the Queue, or null. */
+export function oldNewsReason(why: string | null | undefined): string | null {
+  return why?.match(/^Old news: the source page is dated [^.]*\./)?.[0] ?? null;
+}
+/** The lead's own summary, without that reason. */
+export function withoutOldNewsReason(why: string): string {
+  const reason = oldNewsReason(why);
+  return reason ? why.slice(reason.length).trim() : why;
+}
+
 const DAY_MS = 86_400_000;
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
@@ -118,14 +146,20 @@ export function publishedLine(url: string, dates: PageDates | null | undefined, 
 export function eventDay(raw: string | null | undefined, published: string): string | null {
   const text = (raw ?? "").trim();
   if (!text) return null;
-  const isoDays = [...text.matchAll(/\b(20\d\d)-(\d\d)-(\d\d)/g)].map((m) => dayOf(m[0]));
-  const found: (string | null)[] = [...isoDays];
+  const lastOfMonth = (y: number, m: number) => isoDay(y, m, new Date(Date.UTC(y, m, 0)).getUTCDate());
+  const found: (string | null)[] = [
+    ...[...text.matchAll(/\b20\d\d-\d\d-\d\d/g)].map((m) => dayOf(m[0])),
+    ...[...text.matchAll(/\b(20\d\d)-(\d\d)\b(?!-\d)/g)].map((m) => lastOfMonth(Number(m[1]), Number(m[2]))),
+    ...[...text.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(20\d\d)\b/g)].map((m) =>
+      isoDay(Number(m[3]), Number(m[1]), Number(m[2])),
+    ),
+  ];
   const year = text.match(/\b(20\d\d)\b(?!-\d)/)?.[1];
   const named = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:\s+(\d{1,2})(?!\d))?/gi;
   for (const m of text.matchAll(named)) {
     const month = MONTHS.indexOf(m[1]!.toLowerCase()) + 1;
     const on = (y: number) =>
-      isoDay(y, month, m[2] ? Number(m[2]) : new Date(Date.UTC(y, month, 0)).getUTCDate());
+      m[2] ? isoDay(y, month, Number(m[2])) : lastOfMonth(y, month);
     if (year) {
       found.push(on(Number(year)));
       continue;
@@ -145,22 +179,32 @@ export function eventDay(raw: string | null | undefined, published: string): str
  * is older than OLD_NEWS_DAYS, no page the scan read is undated, and its event
  * is not recent or still to come. Returns the page's day, for the reason.
  *
- * `read` holds every page the scan opened; null marks one with no date.
+ * `read` holds every page the scan opened, by `pageKey`; null marks one with no
+ * date. A watched list page on the old article's own site is only where the
+ * article was listed, so it does not make the article fresh.
  */
 export function oldNewsDay(input: {
   urls: readonly string[];
   eventDate?: string | null;
   read: ReadonlyMap<string, string | null>;
   today: string;
-  key: (url: string) => string;
 }): string | null {
   const days: string[] = [];
+  const datedHosts = new Set<string>();
+  const watchedHosts: string[] = [];
   for (const url of input.urls) {
-    const key = input.key(url);
-    const day = input.read.has(key) ? input.read.get(key)! : urlDay(url);
-    if (day) days.push(day);
-    else if (input.read.has(key)) return null;
+    const known = input.read.get(pageKey(url));
+    if (known === null) return null;
+    if (known === WATCHED_PAGE) {
+      watchedHosts.push(hostOf(url));
+      continue;
+    }
+    const day = known ?? urlDay(url);
+    if (!day) continue;
+    days.push(day);
+    datedHosts.add(hostOf(url));
   }
+  if (watchedHosts.some((host) => !datedHosts.has(host))) return null;
   const newest = latest(days);
   if (!newest || daysBetween(newest, input.today) <= OLD_NEWS_DAYS) return null;
   const event = eventDay(input.eventDate, newest);

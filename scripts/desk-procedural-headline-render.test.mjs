@@ -21,7 +21,7 @@ const story = await screenModule(
     DeskShell: "({ title, children }) => h('div', { 'data-desk-title': title }, children)",
     Link: "({ to, className, children, ...rest }) => h('a', { href: String(to ?? '#'), className, ...rest }, children)",
   },
-  [...real, "@/lib/news/story-readiness", "@/lib/news/lead-score"],
+  [...real, "@/lib/news/story-readiness", "@/lib/news/lead-score", "@/lib/news/page-date"],
 );
 const today = await screenModule(
   "src/routes/desk.index.tsx",

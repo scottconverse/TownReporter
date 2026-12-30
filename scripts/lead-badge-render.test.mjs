@@ -283,6 +283,7 @@ const deskCopy = moduleUrl(
     "./sentence-stop.ts": moduleUrl(sentenceStopStub, "sentence-stop.ts", {}),
     // lead-score.ts (method B, Nov 13 2026): desk-copy.ts and desk-chrome.tsx import it; it has no imports, so the REAL file is loaded.
     "./lead-score.ts": await sharedModuleUrl("src/lib/news/lead-score.ts"),
+    "./page-date.ts": await sharedModuleUrl("src/lib/news/page-date.ts"),
     react: import.meta.resolve("react"),
   },
 );
@@ -334,6 +335,7 @@ const { LeadRowView, LeadSourceEvidenceCount } = await import(
       "@/components/first-run-picker-default": firstRunPickerStub,
       "@/lib/news/model-choice": modelChoiceStub,
       "@/lib/news/provider-registry": providerRegistryStub,
+      "@/lib/news/page-date": await sharedModuleUrl("src/lib/news/page-date.ts"),
       "@/lib/news/desk-copy": deskCopy,
       "@/components/states": statesStub,
       react: import.meta.resolve("react"),
@@ -949,6 +951,7 @@ const { Chip } = await import(
       */
       "@/lib/news/running-head-label": await sharedModuleUrl("src/lib/news/running-head-label.ts"),
       "@/lib/news/lead-score": await sharedModuleUrl("src/lib/news/lead-score.ts"),
+      "@/lib/news/page-date": await sharedModuleUrl("src/lib/news/page-date.ts"),
       /*
         A11 (Oct 20 2026) made desk-chrome.tsx read the nav Queue poll interval
         from @/lib/desk/queue-count-refresh. It has no imports, so the real

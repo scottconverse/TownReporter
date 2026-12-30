@@ -3,8 +3,7 @@ import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { buildScanUserMessage, scanDecisionsSentence } from "./desk-copy.ts";
 import { fileScanLeads, type SqlTag } from "./lead-filing.ts";
-import { normalizeSourceUrl } from "./lead-match.ts";
-import { eventDay, oldNewsDay, pageDay, publishedLine, readPageDates, urlDay } from "./page-date.ts";
+import { eventDay, oldNewsDay, pageDay, pageKey, publishedLine, readPageDates, urlDay, WATCHED_PAGE } from "./page-date.ts";
 import { REPORT_WRITE_SYSTEM, reportAndDraft } from "./report.ts";
 import type { LeadRow } from "./types.ts";
 
@@ -39,12 +38,24 @@ test("an event date with no year is read from the article's own date", () => {
 });
 
 test("old news needs an old page and no recent or coming event", () => {
-  const read = new Map<string, string | null>([[OLD, "2026-09-02"], ["https://city.example/", null]]);
+  const read = new Map<string, string | null>([
+    [pageKey(OLD), "2026-09-02"],
+    [pageKey("https://city.example/"), null],
+    [pageKey("https://brief.example/"), WATCHED_PAGE],
+    [pageKey("https://news.example/story?id=1"), "2026-09-02"],
+    [pageKey("https://news.example/story?id=2"), "2026-12-28"],
+  ]);
   const day = (urls: string[], eventDate = "") =>
-    oldNewsDay({ urls, eventDate, read, today: TODAY, key: (url) => url });
+    oldNewsDay({ urls, eventDate, read, today: TODAY });
   assert.equal(day([OLD]), "2026-09-02");
   assert.equal(day([OLD], "2026-09-01"), "2026-09-02");
   assert.equal(day([OLD], "2027-01-14"), null, "a coming event is news");
+  assert.equal(day([OLD], "12/30/2026"), null);
+  assert.equal(day([OLD], "2027-01"), null);
+  assert.equal(day([OLD, "https://www.brief.example/"]), "2026-09-02", "the list page it was on is not a second source");
+  assert.equal(day(["https://a.example/2026/09/02/x", "https://brief.example/"]), null, "another site's watched page is");
+  assert.equal(day(["https://news.example/story?id=1"]), "2026-09-02");
+  assert.equal(day(["https://news.example/story?id=2"]), null);
   assert.equal(day([OLD], "2026-12-19"), null, "a rule that just took effect is news");
   assert.equal(day([OLD, "https://city.example/"]), null, "an undated page the scan read may be fresh");
   assert.equal(day([OLD, "https://a.example/2026/12/24/story"]), null, "one fresh page is enough");
@@ -89,8 +100,8 @@ test("filing holds the old lead with its reason and leaves the others alone", as
       [], null, null, undefined, undefined, undefined,
       {
         read: new Map([
-          [normalizeSourceUrl(OLD), "2026-09-02"],
-          [normalizeSourceUrl("https://library.example/makerspace"), "2026-09-10"],
+          [pageKey(OLD), "2026-09-02"],
+          [pageKey("https://library.example/makerspace"), "2026-09-10"],
         ]),
         today: TODAY,
       },
@@ -103,6 +114,19 @@ test("filing holds the old lead with its reason and leaves the others alone", as
     assert.equal(result.leadsCreated, 2);
     assert.equal(result.oldNewsHeld, 1);
     assert.match(scanDecisionsSentence({ ...result, repeatsStamped: 0 }), /held 1 old story .*September 2, 2026/);
+
+    // A later batch finds the same story on a fresh page: it is news after all.
+    const early = [{ id: 1, status: "held", headline: "City proposes $547.5 million operating budget", topic: "council",
+      source_urls: [OLD], created_at: new Date().toISOString(), why: "Staff proposed it.", evidence: null, possible_duplicate_of: null }];
+    const later = await fileScanLeads(
+      sql, { userId: "test" }, 1, 181,
+      [{ headline: "City proposes $547.5 million operating budget", why: "Council votes.", topic: "council", source_urls: ["https://city.example/2026/12/28/budget", OLD] }],
+      [], null, null, early, undefined, undefined, { read: new Map(), today: TODAY },
+    );
+    const [first] = (await db.query<{ status: string; why: string }>("select status, why from leads where id = 1")).rows;
+    assert.deepEqual(first, { status: "new", why: "Staff proposed it." });
+    assert.equal(later.mergedSameScan, 1);
+    assert.equal(result.oldNewsHeld + later.oldNewsHeld, 0);
   } finally {
     await db.close();
   }
@@ -110,8 +134,8 @@ test("filing holds the old lead with its reason and leaves the others alone", as
 
 test("the simpler writer is told the source is old, looks for newer facts, and warns the editor first", async () => {
   const lead: LeadRow = {
-    id: 1, headline: "City proposes $547.5 million operating budget", why: "Staff proposed it.", topic: "council",
-    status: "new", source_urls: "[]", evidence: "", newsworthiness: 12, created_at: TODAY,
+    id: 1, headline: "City proposes $547.5 million operating budget", why: "Old news: the source page is dated September 2, 2026. Staff proposed it.", topic: "council",
+    status: "new", source_urls: JSON.stringify([OLD]), evidence: "", newsworthiness: 12, created_at: TODAY,
   };
   const run = async (published: string) => {
     const searches: string[] = [];
@@ -132,7 +156,7 @@ test("the simpler writer is told the source is old, looks for newer facts, and w
           return {
             ok: true as const,
             text: JSON.stringify({
-              headline: lead.headline, dek: "A budget plan", body: "City staff proposed a $547.5 million operating budget.",
+              headline: lead.headline, body: "City staff proposed a $547.5 million operating budget.",
               topic: "council", source_urls: [OLD], found: [], unanswered: [],
             }),
           };
@@ -140,13 +164,14 @@ test("the simpler writer is told the source is old, looks for newer facts, and w
       },
     );
     assert.ok(!("error" in result), JSON.stringify(result));
-    return { notes: result.integrity_notes, body: result.body, packet, searches };
+    return { notes: result.integrity_notes, body: result.body, dek: result.dek, packet, searches };
   };
   const old = await run("2020-09-02");
   assert.match(old.notes.split("\n")[0]!, /^OLD SOURCE: .*September 2, 2020/);
   assert.match(old.packet, /dated September 2, 2020/);
   assert.ok(old.searches.some((query) => query.startsWith(lead.headline) && /20\d\d$/.test(query)));
   assert.doesNotMatch(old.body, /OLD SOURCE/);
+  assert.doesNotMatch(old.dek + old.packet, /Old news:/, "the hold reason never reaches the story");
   const fresh = await run(new Date().toISOString());
   assert.doesNotMatch(fresh.notes + fresh.packet, /OLD SOURCE|DAYS OLD/);
 });

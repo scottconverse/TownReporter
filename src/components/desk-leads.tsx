@@ -43,6 +43,7 @@ import { useJobModelAssignment } from "@/components/use-job-model-assignment";
 import { useFirstRunPickerSeed } from "@/components/first-run-picker-default";
 import { modelChoiceLabel, type StoryModelChoice } from "@/lib/news/model-choice";
 import { defaultModelEffort, type ModelEffort } from "@/lib/news/provider-registry";
+import { oldNewsReason } from "@/lib/news/page-date";
 import { Notice } from "@/components/states";
 
 /**
@@ -697,6 +698,9 @@ export function LeadRowView({
           prop is opt-in and only the Queue's table passes it.
         */}
         {roomy ? null : <p className="lead-why">{lead.why}</p>}
+        {roomy && lead.status === "held" && oldNewsReason(lead.why) ? (
+          <p className="meta">{oldNewsReason(lead.why)}</p>
+        ) : null}
         {onBatchSelect ? (
           <label className="meta">
             <input

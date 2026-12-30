@@ -158,6 +158,7 @@ async function renderPanel({ needsSetup, config, setupCheckFails = false }) {
           */
           "./sentence-stop.ts": import.meta.resolve("../src/lib/news/sentence-stop.ts"),
           "./lead-score.ts": import.meta.resolve("../src/lib/news/lead-score.ts"),
+          "./page-date.ts": import.meta.resolve("../src/lib/news/page-date.ts"),
         },
       ),
       "@/lib/timezone": timezoneStub,

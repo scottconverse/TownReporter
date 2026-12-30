@@ -63,6 +63,7 @@ const assignmentDraft = Object.fromEntries(
   [
     "scan",
     "lead-score",
+    "page-date",
     "story-draft",
     "opinion",
     "evidence-check",

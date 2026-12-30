@@ -308,6 +308,7 @@ const leadMatchUrl = await load("src/lib/news/lead-match.ts", {
   }),
 });
 const leadScoreUrl = await load("src/lib/news/lead-score.ts");
+const pageDateUrl = await load("src/lib/news/page-date.ts");
 const deskCopyUrl = await load("src/lib/news/desk-copy.ts", {
   "./preflight.ts": preflightUrl,
   "./lead-match.ts": leadMatchUrl,
@@ -316,6 +317,7 @@ const deskCopyUrl = await load("src/lib/news/desk-copy.ts", {
   "./sentence-stop.ts": await load("src/lib/news/sentence-stop.ts"),
   // lead-score.ts (method B, Nov 13 2026): desk-copy.ts and desk-chrome.tsx import it; it has no imports, so the REAL file is loaded.
   "./lead-score.ts": leadScoreUrl,
+  "./page-date.ts": pageDateUrl,
 });
 const sourceLinesUrl = await load("src/lib/news/source-lines.ts", {
   "./url-guard.ts": urlGuardUrl,
@@ -326,6 +328,7 @@ const logicUrl = await load("src/lib/news/editor-dialog-logic.ts", {
   "./url-guard.ts": urlGuardUrl,
   "./kill-reasons.ts": killReasonsUrl,
   "./lead-score.ts": leadScoreUrl,
+  "./page-date.ts": pageDateUrl,
   "zod": import.meta.resolve("zod"),
 });
 const importStoriesUrl = await load("src/lib/news/import-stories.ts", {
@@ -334,6 +337,7 @@ const importStoriesUrl = await load("src/lib/news/import-stories.ts", {
 const schemaUrl = await load("src/lib/news/schema.ts", {
   "zod": import.meta.resolve("zod"),
   "./lead-score.ts": leadScoreUrl,
+  "./page-date.ts": pageDateUrl,
   "../paper.ts": paperUrl,
   "./url-guard.ts": urlGuardUrl,
 });

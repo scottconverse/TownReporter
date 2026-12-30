@@ -13,7 +13,7 @@ import { sourceIdentity } from "./url-guard.ts";
 import { withStoryUrlsForListSources } from "./lead-source-page.ts";
 import { noEventVerdict, standingPageStamp, type LeadEventFields } from "./lead-newsworthiness.ts";
 import type { ScoreParts } from "./lead-score.ts";
-import { OLD_NEWS_MARK, oldNewsDay, plainDay } from "./page-date.ts";
+import { OLD_NEWS_MARK, oldNewsDay, plainDay, withoutOldNewsReason } from "./page-date.ts";
 import type { DupCheckOutcome } from "./dup-check.ts";
 import {
   findMatchingLead,
@@ -478,6 +478,34 @@ export async function fileScanLeads(
       continue;
     }
 
+    const oldDay = pageAges
+      ? oldNewsDay({
+          urls: candidateUrls,
+          eventDate: lead.event_date,
+          read: pageAges.read,
+          today: pageAges.today,
+        })
+      : null;
+    /* A fresh sighting of a story this scan held as old: it is news after all.
+       A row held for another reason too (a possible repeat) stays held. */
+    const releaseOldNews = async (row: MatchCandidateLead) => {
+      if (!pageAges || oldDay) return;
+      const [filed] = await sql<{ why: string | null; possible_duplicate_of: number | null; dup_ai_printed_same: boolean | null }>`
+        select why, possible_duplicate_of, dup_ai_printed_same from leads
+        where id = ${row.id} and newsroom_id = ${newsroomId} and status = 'held'
+      `;
+      const current = filed?.why ?? "";
+      const plain = withoutOldNewsReason(current);
+      if (plain === current) return;
+      const status = filed!.possible_duplicate_of != null || filed!.dup_ai_printed_same === true ? "held" : "new";
+      await sql`
+        update leads set why = ${plain}, status = ${status}
+        where id = ${row.id} and newsroom_id = ${newsroomId}
+      `;
+      row.status = status;
+      oldNewsHeld -= 1;
+    };
+
     const sibling = [...(insertedEarlier ?? []), ...insertedThisRun].find((prior) =>
       sameStoryForMerge({ headline, source_urls: candidateUrls, topic }, prior, place),
     );
@@ -490,6 +518,7 @@ export async function fileScanLeads(
       // Same object as the one in `existing`: keeping it in step means a third
       // sighting later in this run sees the union, not the first URL list.
       sibling.source_urls = merged;
+      await releaseOldNews(sibling);
       filedByCandidate.set(candidateIndex, sibling);
       mergedSameScan += 1;
       continue;
@@ -813,6 +842,7 @@ export async function fileScanLeads(
             where id = ${twin.id} and newsroom_id = ${newsroomId}
           `;
         twin.source_urls = merged;
+        await releaseOldNews(twin);
         filedByCandidate.set(candidateIndex, twin);
         mergedSameScan += 1;
         continue;
@@ -822,15 +852,6 @@ export async function fileScanLeads(
     const aiModel = decision || directLeadAnswer || directPrintedAnswer ? (dupCheck?.model ?? null) : null;
     const aiCheckedAt = decision || directLeadAnswer || directPrintedAnswer ? new Date().toISOString() : null;
 
-    const oldDay = pageAges
-      ? oldNewsDay({
-          urls: candidateUrls,
-          eventDate: lead.event_date,
-          read: pageAges.read,
-          today: pageAges.today,
-          key: normalizeSourceUrl,
-        })
-      : null;
     if (oldDay) {
       initialStatus = "held";
       filedCategory = "old";

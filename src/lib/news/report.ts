@@ -54,7 +54,9 @@ import { checkStoryNames, replaceName, type UploadedNameEvidence } from "./name-
 import { nameCheckNotes, nameCheckText, type NameCheck } from "./name-check.ts";
 import { parseDocumentClaims, type DocumentReportedClaim } from "./document-reconcile-evidence.ts";
 import { dekOrFallback } from "./dek-fallback.ts";
-import { DATED_SOURCE_DAYS, daysBetween, pageDay, plainDay, type PageDates } from "./page-date.ts";
+import { parseLeadSourceUrls } from "./lead-filing.ts";
+import { looksLikeHomeOrListPage } from "./lead-source-page.ts";
+import { DATED_SOURCE_DAYS, daysBetween, pageDay, pageKey, plainDay, withoutOldNewsReason, type PageDates } from "./page-date.ts";
 import { pastStoriesBlock, type PastStoryBackground } from "./past-stories-block.ts";
 export { stripReporterNotebook } from "./strip-draft.ts";
 export { outletNamesForHost, uncreditedOutlets } from "./source-credit.ts";
@@ -1389,6 +1391,8 @@ export async function reportAndDraft(
   },
   deps: ReportDeps = {},
 ): Promise<ReportedDraft | { error: string }> {
+  // The scan's "Old news" reason is for the editor; it must never reach the story.
+  opts = { ...opts, lead: { ...opts.lead, why: withoutOldNewsReason(opts.lead.why) } };
   const started = Date.now();
   const requestedBrief = opts.editorialAssignment?.requestedForm === "brief";
   let assignmentBlock = [
@@ -1545,12 +1549,17 @@ export async function reportAndDraft(
     so, looks once for what came after, and the editor gets a plain warning
     that does not depend on the model.
   */
-  const seedDays = docs
-    .filter((d) => seedUrls.includes(d.url) && d.text)
-    .map((d) => pageDay(d.url, d.pageDates))
-    .filter((day): day is string => Boolean(day))
-    .sort();
-  const sourceDay = seedDays.at(-1);
+  // The lead's own pages only: a redraft's seeds also hold the last run's research.
+  const leadPages = new Set(
+    opts.extraEvidenceMode === "meeting-transcript"
+      ? []
+      : parseLeadSourceUrls(opts.lead.source_urls).filter((url) => !looksLikeHomeOrListPage(url)).map(pageKey),
+  );
+  const leadDays = docs
+    .filter((d) => leadPages.has(pageKey(d.url)) && d.text)
+    .map((d) => pageDay(d.url, d.pageDates));
+  // An undated page beside an old one may be the fresh one, so it warns about nothing.
+  const sourceDay = leadDays.includes(null) ? undefined : leadDays.sort().at(-1);
   const today = new Date(started).toISOString().slice(0, 10);
   const sourceAge = sourceDay ? daysBetween(sourceDay, today) : 0;
   const datedSource = sourceDay && sourceAge > DATED_SOURCE_DAYS ? plainDay(sourceDay) : null;

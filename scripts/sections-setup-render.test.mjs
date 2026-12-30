@@ -150,6 +150,10 @@ const leadScoreUrl = moduleUrl(
   await readFile(new URL("../src/lib/news/lead-score.ts", import.meta.url), "utf8"),
   "lead-score.ts",
 );
+const pageDateUrl = moduleUrl(
+  await readFile(new URL("../src/lib/news/page-date.ts", import.meta.url), "utf8"),
+  "page-date.ts",
+);
 const deskCopyUrl = moduleUrl(
   await readFile(new URL("../src/lib/news/desk-copy.ts", import.meta.url), "utf8"),
   "desk-copy.ts",
@@ -159,6 +163,7 @@ const deskCopyUrl = moduleUrl(
     "../paper.ts": paperModuleStub,
     "./sentence-stop.ts": sentenceStopUrl,
     "./lead-score.ts": leadScoreUrl,
+    "./page-date.ts": pageDateUrl,
   },
 );
 // The same server function the Sources page calls. In this static render it is
@@ -335,6 +340,7 @@ const DESK_CHROME_IMPORTS = {
     specifier has to resolve for the shell to load at all.
   */
   "@/lib/news/lead-score": leadScoreUrl,
+  "@/lib/news/page-date": pageDateUrl,
   "@/lib/news/running-head-label": moduleUrl(
     await readFile(new URL("../src/lib/news/running-head-label.ts", import.meta.url), "utf8"),
     "running-head-label.ts",

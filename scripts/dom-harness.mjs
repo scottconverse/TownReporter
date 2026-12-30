@@ -421,7 +421,9 @@ sharedHelperUrls["@/components/confirm-focus"] = await moduleUrl("src/components
 
 // lead-score.ts (method B, Nov 13 2026): desk-copy.ts and desk-chrome.tsx import it; it has no imports, so the REAL file is loaded.
 sharedHelperUrls["./lead-score.ts"] = await moduleUrl("src/lib/news/lead-score.ts");
+sharedHelperUrls["./page-date.ts"] = await moduleUrl("src/lib/news/page-date.ts");
 sharedHelperUrls["@/lib/news/lead-score"] = sharedHelperUrls["./lead-score.ts"];
+sharedHelperUrls["@/lib/news/page-date"] = sharedHelperUrls["./page-date.ts"];
 
 /**
  * Point every specifier at a URL Node can import.

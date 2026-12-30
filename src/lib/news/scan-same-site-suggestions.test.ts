@@ -110,7 +110,13 @@ it("reads a recent suggestion on a watched website and shows it to the model", a
     payloads.push(JSON.stringify(args));
     return {
       ok: true as const,
-      text: JSON.stringify({ editor_summary: "Nothing filed.", leads: [], proposed_sources: [] }),
+      text: JSON.stringify({
+        editor_summary: "One item.",
+        leads: payloads.length === 1
+          ? [{ headline: "City staff propose an operating budget", why: "Staff proposed it.", topic: "council", source_urls: [OLDER_ISSUE_1], evidence: "x", newsworthiness: 12, is_event: true, event: "Staff proposed a budget" }]
+          : [],
+        proposed_sources: [],
+      }),
     };
   };
   const run = async () => {
@@ -126,6 +132,13 @@ it("reads a recent suggestion on a watched website and shows it to the model", a
         if (url === FRONT)
           return { text: "Front page of the brief. Read the latest issue.", titleHint: "Brief", extras: [CARRIED] };
         if (url === ISSUE) return { text: issueText, titleHint: "Top News - Dec 14", extras: [] };
+        if (url === OLDER_ISSUE_1)
+          return {
+            text: "City staff propose an operating budget. ".repeat(20),
+            titleHint: "Budget",
+            extras: [],
+            pageDates: { published: "2020-09-02", modified: null },
+          };
         return { text: `Backlog page text for ${url}. `.repeat(20), titleHint: "Other", extras: [] };
       },
       grokChat: grokChat as never,
@@ -156,6 +169,13 @@ it("reads a recent suggestion on a watched website and shows it to the model", a
   assert.ok(payloadText.includes("library board has two openings"), "the late item in the issue reached the model's payload");
   assert.ok(payloadText.includes(OLDER_ISSUE_1), "the first drained backlog page reached the model's payload");
   assert.ok(payloadText.includes(OLDER_ISSUE_2), "the second drained backlog page reached the model's payload");
+
+  // Dec 29 2026: the page says it is from 2020, so its lead is held, with the reason.
+  assert.match(payloadText, /PUBLISHED: 2020-09-02 \(OLD ARTICLE/);
+  const oldLeads = await sql<{ status: string; why: string }>`select status, why from leads where newsroom_id=${ROOM}`;
+  assert.deepEqual(oldLeads, [
+    { status: "held", why: "Old news: the source page is dated September 2, 2020. Staff proposed it." },
+  ]);
 
   const rows = await sql<{ id: number; status: string; last_fetched_at: unknown }>`
     select id,status,last_fetched_at from sources where newsroom_id=${ROOM} and status='proposed'`;

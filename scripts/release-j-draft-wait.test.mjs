@@ -54,6 +54,7 @@ const copy = await loadModule("../src/lib/news/desk-copy.ts", {
   "./preflight.ts": stub(["looksLikeProviderAuthFailure", "providerAuthTarget"]),
   "./sentence-stop.ts": stub(["cutAtSentenceEnd"]),
   "./lead-score.ts": stub(["scorePartsInstruction", "SCORE_PARTS_EXAMPLE"]),
+  "./page-date.ts": stub(["DATED_SOURCE_DAYS", "OLD_NEWS_DAYS", "plainDay"]),
   "./lead-match.ts": stub(["distinguishingOverlap", "explainPairMatch", "sharesTightName"]),
   /*
     `TOPICS` is read at module load, not just imported, so the stub has to be

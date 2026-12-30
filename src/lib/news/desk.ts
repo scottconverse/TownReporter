@@ -301,7 +301,7 @@ import {
   scanDecisionsSentence,
 } from "./desk-copy";
 import { MATCH_LOOKBACK_DAYS, type MatchCandidateLead } from "./lead-match";
-import { pageDay, publishedLine } from "./page-date";
+import { pageDay, pageKey, publishedLine, WATCHED_PAGE, withoutOldNewsReason } from "./page-date";
 import { addScanFilingCounts, emptyScanFilingCounts, fileScanLeads, parseLeadSourceUrls } from "./lead-filing";
 import {
   collectDupPairs,
@@ -2379,7 +2379,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
     excerptChars?: number;
   }[] = [];
   /* The day each page this scan opened states for itself, null when it states
-     none (page-date.ts). Filing uses it to hold old news. */
+     none, WATCHED_PAGE for a watched page (page-date.ts). Filing uses it to hold old news. */
   const pageDaysRead = new Map<string, string | null>();
   const pendingHashes: { id: number; hash: string; text: string; changed: boolean }[] = [];
   const pendingNewsletterSignups: { id: number; url: string }[] = [];
@@ -2834,7 +2834,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
         created_at: l.created_at,
         // Unit AK item 2: the killed lead's own words, so a strong match that
         // brings new facts can be filed against it instead of discarded.
-        why: l.why,
+        why: l.why == null ? null : withoutOldNewsReason(l.why),
         evidence: l.evidence,
       }));
     };
@@ -3368,7 +3368,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
             return fetchUrl(page.url);
           });
           const docText = postgresText(doc.text);
-          pageDaysRead.set(normalizeSourceUrl(page.url), pageDay(page.url, doc.pageDates));
+          pageDaysRead.set(pageKey(page.url), pageDay(page.url, doc.pageDates));
           pendingSuggestedReads.push({
             id: page.id,
             touch: {
@@ -3525,7 +3525,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
       const sourceText = postgresText(bundle.text);
       if (bundle.newsletterSignupUrl) pendingNewsletterSignups.push({ id: src.id, url: bundle.newsletterSignupUrl });
       // A watched page is a standing page: its own publish date says nothing about its news.
-      pageDaysRead.set(normalizeSourceUrl(src.url), null);
+      pageDaysRead.set(pageKey(src.url), WATCHED_PAGE);
       const extras: { url: string; text: string; published?: string }[] = [];
       for (const extra of bundle.extras.slice(0, 6)) {
         await throwIfJobCancelled(job.id);
@@ -3541,7 +3541,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
             text: postgresText(doc.text),
             published: publishedLine(extra, doc.pageDates, todayLocal),
           });
-          const extraKey = normalizeSourceUrl(extra);
+          const extraKey = pageKey(extra);
           if (!pageDaysRead.has(extraKey)) pageDaysRead.set(extraKey, pageDay(extra, doc.pageDates));
         } catch (err) {
           if (err instanceof JobCancelledError) throw err;

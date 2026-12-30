@@ -23,6 +23,7 @@ const { Route } = await screenModule("src/routes/desk.story.$leadId.tsx", {}, [
   "@/lib/news/desk-copy",
   "@/lib/news/story-readiness",
   "@/lib/news/lead-score",
+  "@/lib/news/page-date",
 ]);
 const { MeetingLedgerPanel } = await screenModule("src/components/meeting-ledger-panel.tsx", {}, [
   "@/lib/news/meeting-impact",

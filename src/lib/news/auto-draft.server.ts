@@ -155,8 +155,8 @@ export async function autoDraftEligibleLeads(
       )
       /* A repeat of a story the paper already printed, per the AI check. */
       and l.dup_ai_printed_same is not true
-      /* Held as old news (page-date.ts): the editor decides. The Draft button still works. */
-      and not starts_with(coalesce(l.why, ''), ${OLD_NEWS_MARK})
+      /* Held as old news (page-date.ts): the editor decides, with Release or the Draft button. */
+      and not (l.status = 'held' and starts_with(coalesce(l.why, ''), ${OLD_NEWS_MARK}))
     order by l.newsworthiness desc, l.id asc
   `;
 

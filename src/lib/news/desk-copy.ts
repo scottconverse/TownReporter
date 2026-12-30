@@ -22,7 +22,7 @@ import { looksLikeProviderAuthFailure, providerAuthTarget } from "./preflight.ts
 import { cutAtSentenceEnd } from "./sentence-stop.ts";
 import { SCORE_PARTS_EXAMPLE, scorePartsInstruction } from "./lead-score.ts";
 import * as leadMatchSignals from "./lead-match.ts";
-import { DATED_SOURCE_DAYS, plainDay } from "./page-date.ts";
+import { DATED_SOURCE_DAYS, OLD_NEWS_DAYS, plainDay } from "./page-date.ts";
 import { distinguishingOverlap, explainPairMatch, sharesTightName, type NewsroomPlace } from "./lead-match.ts";
 import { formatClockTime, formatListDateTime, PAPER, parseUrlList, TOPICS } from "../paper.ts";
 import type { SourceCadence } from "./adaptive-source-selection.ts";
@@ -3397,7 +3397,7 @@ export function buildScanUserMessage(opts: {
     return next.length <= 12_000 ? next : out;
   }, "");
   const freshness = opts.today
-    ? `\nToday is ${opts.today}. A page that states its date has a PUBLISHED line. A page marked OLD ARTICLE is background: file a lead from it only for something still to come after today. Never write an old plan, proposal, vote count or number as if it were current. If the PUBLISHED date is more than ${DATED_SOURCE_DAYS} days ago, say in "why" when the event happened. Work out "event_date" from the text and the PUBLISHED date, and give the year.`
+    ? `\nToday is ${opts.today}. A page that states its date has a PUBLISHED line. A page marked OLD ARTICLE is background: file a lead from it only for something that is still to come, or that happened, took effect or was first made public in the last ${OLD_NEWS_DAYS} days. Never write an old plan, proposal, vote count or number as if it were current. If the PUBLISHED date is more than ${DATED_SOURCE_DAYS} days ago, say in "why" when the event happened. Work out "event_date" from the text and the PUBLISHED date, and write it as YYYY-MM-DD.`
     : "";
   return `City: ${city}, ${state}.
 ${opts.section?`Editor-selected section: ${opts.section.name}.\nReporting brief: ${opts.section.brief}\nSection instructions: ${opts.section.instructions}\nThese editor instructions guide coverage; evidence and verification rules still apply.`:""}
