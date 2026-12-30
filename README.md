@@ -18,9 +18,9 @@ MIT licensed. Clone it. Point it at your city.
 
 ## Agent-Ready Standard (Unreleased `main`, post-0.9.1)
 
-Post-`v0.9.1` source builds implement **Level 2** of the [ForkCommons Agent-Ready Standard v1.0](https://github.com/forkcommons/.github/blob/main/docs/AGENT-READY-STANDARD.md) (`agent_readiness_level: 1` on published `v0.9.1`, `unreleased_main_level: 2` on `main`):
+Post-`v0.9.1` source builds implement **Level 2** of the [ForkCommons Agent-Ready Standard v1.0](https://github.com/forkcommons/.github/blob/main/docs/AGENT-READY-STANDARD.md) (`agent_readiness_level: 0` on published `v0.9.1`, `unreleased_main_level: 2` on `main`):
 - **Install manifest:** [install-manifest.json](install-manifest.json) documents the published `v0.9.1` Windows release, SHA-256 verification, and silent/headless bootstrap.
-- **Discovery & public read APIs:** `GET /api/health` (non-privileged readiness JSON), `GET /robots.txt` (`Content-Signal: search=yes, ai-input=yes, ai-train=no` by default; fail-closed `TOWNREPORTER_PUBLIC_AGENTS_ENABLED` and `TOWNREPORTER_AI_TRAINING_ALLOWED`), `GET /llms.txt` (static mirror at [docs/llms.txt](docs/llms.txt)), `GET /api/public/openapi.json` (public/health routes only), `GET /api/public/v1/articles` and `/api/public/v1/articles/{slug}` (reader-safe published JSON honoring `410` legal removals and per-IP `429`/`Retry-After`), `/api/registry/v1/*`, and `/feed`.
+- **Discovery & public read APIs:** `GET /health` and `GET /api/health` (non-privileged readiness JSON; HTTP `503` when DB is unreachable), `GET /robots.txt` (`Content-Signal: search=yes, ai-input=yes, ai-train=no` by default; fail-closed `TOWNREPORTER_PUBLIC_AGENTS_ENABLED`, `TOWNREPORTER_AI_TRAINING_ALLOWED`, and `TOWNREPORTER_TRUST_PROXY`), `GET /llms.txt` (static mirror at [docs/llms.txt](docs/llms.txt)), `GET /api/public/openapi.json` (public/health routes only), `GET /api/public/v1/articles` and `/api/public/v1/articles/{slug}` (published JSON with citations/provenance intact, honoring `410` legal removals and per-IP `429`/`Retry-After`), `/api/registry/v1/*`, and `/feed`.
 - **Human-Only Publish Gate:** The editor desk (`/desk`), story publication, corrections, legal removals, and settings remain strictly human cookie-session only.
 
 ## What is new in 0.9.1

@@ -10,6 +10,7 @@ on:
       - "src/lib/agent-ready.test.ts"
       - "src/routes/robots*.ts"
       - "src/routes/llms*.ts"
+      - "src/routes/health.ts"
       - "src/routes/api/health.ts"
       - "src/routes/api/public/**"
       - "scripts/route-truth.test.mjs"
@@ -23,8 +24,11 @@ on:
       - "src/lib/agent-ready.server.ts"
       - "src/routes/robots*.ts"
       - "src/routes/llms*.ts"
+      - "src/routes/health.ts"
       - "src/routes/api/health.ts"
       - "src/routes/api/public/**"
+      - "src/lib/agent-ready.test.ts"
+      - "scripts/route-truth.test.mjs"
       - ".github/workflows/agent-manifest.yml"
 
 permissions:

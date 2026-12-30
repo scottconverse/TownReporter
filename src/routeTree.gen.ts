@@ -17,6 +17,7 @@ import { Route as DeskRouteImport } from './routes/desk'
 import { Route as FeedRouteImport } from './routes/feed'
 import { Route as GetTheAppRouteImport } from './routes/get-the-app'
 import { Route as GetTheCodeRouteImport } from './routes/get-the-code'
+import { Route as HealthRouteImport } from './routes/health'
 import { Route as HowWeReportRouteImport } from './routes/how-we-report'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as LoginRouteImport } from './routes/login'
@@ -99,6 +100,11 @@ const GetTheAppRoute = GetTheAppRouteImport.update({
 const GetTheCodeRoute = GetTheCodeRouteImport.update({
   id: '/get-the-code',
   path: '/get-the-code',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HealthRoute = HealthRouteImport.update({
+  id: '/health',
+  path: '/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HowWeReportRoute = HowWeReportRouteImport.update({
@@ -327,6 +333,7 @@ export interface FileRoutesByFullPath {
   '/feed': typeof FeedRoute
   '/get-the-app': typeof GetTheAppRoute
   '/get-the-code': typeof GetTheCodeRoute
+  '/health': typeof HealthRoute
   '/how-we-report': typeof HowWeReportRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/login': typeof LoginRoute
@@ -379,6 +386,7 @@ export interface FileRoutesByTo {
   '/feed': typeof FeedRoute
   '/get-the-app': typeof GetTheAppRoute
   '/get-the-code': typeof GetTheCodeRoute
+  '/health': typeof HealthRoute
   '/how-we-report': typeof HowWeReportRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/login': typeof LoginRoute
@@ -433,6 +441,7 @@ export interface FileRoutesById {
   '/feed': typeof FeedRoute
   '/get-the-app': typeof GetTheAppRoute
   '/get-the-code': typeof GetTheCodeRoute
+  '/health': typeof HealthRoute
   '/how-we-report': typeof HowWeReportRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/login': typeof LoginRoute
@@ -488,6 +497,7 @@ export interface FileRouteTypes {
     | '/feed'
     | '/get-the-app'
     | '/get-the-code'
+    | '/health'
     | '/how-we-report'
     | '/llms.txt'
     | '/login'
@@ -540,6 +550,7 @@ export interface FileRouteTypes {
     | '/feed'
     | '/get-the-app'
     | '/get-the-code'
+    | '/health'
     | '/how-we-report'
     | '/llms.txt'
     | '/login'
@@ -593,6 +604,7 @@ export interface FileRouteTypes {
     | '/feed'
     | '/get-the-app'
     | '/get-the-code'
+    | '/health'
     | '/how-we-report'
     | '/llms.txt'
     | '/login'
@@ -647,6 +659,7 @@ export interface RootRouteChildren {
   FeedRoute: typeof FeedRoute
   GetTheAppRoute: typeof GetTheAppRoute
   GetTheCodeRoute: typeof GetTheCodeRoute
+  HealthRoute: typeof HealthRoute
   HowWeReportRoute: typeof HowWeReportRoute
   LlmsDottxtRoute: typeof LlmsDottxtRoute
   LoginRoute: typeof LoginRoute
@@ -724,6 +737,13 @@ declare module '@tanstack/react-router' {
       path: '/get-the-code'
       fullPath: '/get-the-code'
       preLoaderRoute: typeof GetTheCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/health': {
+      id: '/health'
+      path: '/health'
+      fullPath: '/health'
+      preLoaderRoute: typeof HealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/how-we-report': {
@@ -1095,6 +1115,7 @@ const rootRouteChildren: RootRouteChildren = {
   FeedRoute: FeedRoute,
   GetTheAppRoute: GetTheAppRoute,
   GetTheCodeRoute: GetTheCodeRoute,
+  HealthRoute: HealthRoute,
   HowWeReportRoute: HowWeReportRoute,
   LlmsDottxtRoute: LlmsDottxtRoute,
   LoginRoute: LoginRoute,

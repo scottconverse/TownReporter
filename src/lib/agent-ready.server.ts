@@ -11,12 +11,15 @@ import {
   buildPublicOpenApi,
   publicAgentsEnabled,
   publicRateLimitPerMinute,
+  resolveClientKey,
+  resolveSiteOrigin,
 } from "./agent-policy.ts";
+import { disclosureForReader } from "./news/ai-disclosure.ts";
 import { collapsePrintedDuplicates } from "./news/desk-copy.ts";
 import { isLegallyRemovedSlug } from "./news/legal-gone.ts";
 import { DEFAULT_NEWSROOM_ID } from "./news/membership.ts";
 import { getPublicPaperConfig, isOnboarded } from "./news/paper-settings.ts";
-import { loadPublishedArticle, publicArticleForReaders, withoutProvenance } from "./news/public.ts";
+import { loadPublishedArticle, publicArticleForReaders } from "./news/public.ts";
 import { cleanMissingFactNotes, stripReaderYearNote } from "./news/strip-draft.ts";
 
 let sharedLimiter: SlidingRateLimiter | null = null;
@@ -29,22 +32,6 @@ function getLimiter(): SlidingRateLimiter {
     sharedLimiterValue = limit;
   }
   return sharedLimiter;
-}
-
-function siteOrigin(request: Request): string {
-  const configured = process.env.PUBLIC_SITE_URL?.trim() || process.env.BETTER_AUTH_URL?.trim();
-  if (configured) return configured.replace(/\/+$/, "");
-  const url = new URL(request.url);
-  const host = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() || url.host;
-  const proto =
-    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
-    url.protocol.replace(":", "");
-  return `${proto}://${host}`;
-}
-
-function clientKey(request: Request): string {
-  const fwd = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return fwd || "local";
 }
 
 function jsonResponse(status: number, body: unknown, extraHeaders: Record<string, string> = {}): Response {
@@ -60,7 +47,7 @@ function jsonResponse(status: number, body: unknown, extraHeaders: Record<string
 
 export async function llmsTxtHandler(request: Request): Promise<Response> {
   const paper = await getPublicPaperConfig();
-  const origin = siteOrigin(request);
+  const origin = resolveSiteOrigin(request);
   const body = [
     `# ${paper.name}`,
     "",
@@ -70,14 +57,16 @@ export async function llmsTxtHandler(request: Request): Promise<Response> {
     `Site: ${origin}`,
     "",
     "## Public Read-Only & Discovery",
-    "- `/api/health` — non-privileged readiness JSON (`{ ok, status, version, onboarded, schema_current }`).",
+    "- `/health` — non-privileged readiness JSON (`{ ok, status, version, onboarded, db_reachable }`; returns `503` when DB is unreachable).",
+    "- `/api/health` — alias of `/health`.",
     "- `/robots.txt` — crawler policy with `Content-Signal` (`ai-train=no` by default).",
     "- `/sitemap.xml` — public archive sitemap.",
     "- `/feed` — RSS 2.0 feed of recently published articles.",
     "- `/api/public/openapi.json` — OpenAPI 3.1 schema covering public/health routes only.",
     "- `/api/public/v1/articles` — list recently published reader-safe articles (rate-limited with `Retry-After`).",
-    "- `/api/public/v1/articles/{slug}` — read a single published article (`410` if legally removed).",
+    "- `/api/public/v1/articles/{slug}` — read a single published article with citations and provenance intact (`410` if legally removed).",
     "- `/api/registry/v1/services` — search public community services directory.",
+    "- `/api/registry/v1/services/{id}` — get one public community service entry.",
     "- `/api/registry/v1/categories` — list public community service categories.",
     "",
     "## Human-Only Editorial Gate",
@@ -96,26 +85,26 @@ export async function llmsTxtHandler(request: Request): Promise<Response> {
 
 export async function publicHealthHandler(_request: Request): Promise<Response> {
   let onboarded = false;
-  let schemaCurrent = false;
+  let dbReachable = false;
   try {
     const sql = await getSql();
     await sql`select 1`;
-    schemaCurrent = true;
+    dbReachable = true;
     onboarded = await isOnboarded(DEFAULT_NEWSROOM_ID);
   } catch {
-    schemaCurrent = false;
+    dbReachable = false;
   }
-  return jsonResponse(200, {
-    ok: schemaCurrent,
-    status: schemaCurrent ? "ok" : "degraded",
+  return jsonResponse(dbReachable ? 200 : 503, {
+    ok: dbReachable,
+    status: dbReachable ? "ok" : "degraded",
     version: APP_VERSION,
     onboarded,
-    schema_current: schemaCurrent,
+    db_reachable: dbReachable,
   });
 }
 
 export function publicOpenApiHandler(request: Request): Response {
-  const origin = siteOrigin(request);
+  const origin = resolveSiteOrigin(request);
   return jsonResponse(200, buildPublicOpenApi(APP_VERSION, origin), {
     "cache-control": "public, max-age=300",
   });
@@ -137,7 +126,7 @@ export async function publicArticlesApiHandler(request: Request): Promise<Respon
       },
     });
   }
-  const retryAfter = getLimiter().check(clientKey(request));
+  const retryAfter = getLimiter().check(resolveClientKey(request));
   if (retryAfter !== null) {
     return jsonResponse(
       429,
@@ -148,11 +137,36 @@ export async function publicArticlesApiHandler(request: Request): Promise<Respon
 
   const url = new URL(request.url);
   const prefix = "/api/public/v1/articles";
-  const rest = url.pathname.slice(prefix.length).replace(/^\/+/, "");
+  if (url.pathname !== prefix && !url.pathname.startsWith(`${prefix}/`)) {
+    return jsonResponse(404, { error: { code: "not_found", message: "Endpoint not found." } });
+  }
+  const rest = url.pathname === prefix ? "" : url.pathname.slice(prefix.length + 1).replace(/^\/+/, "");
 
-  const onboarded = await isOnboarded(DEFAULT_NEWSROOM_ID);
+  if (rest.includes("/")) {
+    return jsonResponse(404, { error: { code: "not_found", message: "Endpoint not found." } });
+  }
 
-  if (!rest) {
+  let slug = "";
+  if (rest) {
+    try {
+      slug = decodeURIComponent(rest);
+    } catch {
+      return jsonResponse(400, {
+        error: { code: "bad_path_encoding", message: "Invalid URL encoding in article slug." },
+      });
+    }
+  }
+
+  let onboarded = false;
+  try {
+    onboarded = await isOnboarded(DEFAULT_NEWSROOM_ID);
+  } catch {
+    return jsonResponse(503, {
+      error: { code: "unavailable", message: "Published articles are temporarily unavailable." },
+    });
+  }
+
+  if (!slug) {
     if (!onboarded) {
       return jsonResponse(200, { version: "1", count: 0, articles: [] });
     }
@@ -172,6 +186,7 @@ export async function publicArticlesApiHandler(request: Request): Promise<Respon
         order by published_at desc
         limit 40
       `;
+      const origin = resolveSiteOrigin(request);
       const articles = collapsePrintedDuplicates(rows).map((r) => {
         const cleaned = cleanMissingFactNotes(r.headline, r.dek);
         return {
@@ -180,7 +195,7 @@ export async function publicArticlesApiHandler(request: Request): Promise<Respon
           dek: stripReaderYearNote(cleaned.dek),
           topic: r.topic ?? null,
           published_at: r.published_at,
-          url: `${siteOrigin(request)}/articles/${encodeURIComponent(r.slug)}`,
+          url: `${origin}/articles/${encodeURIComponent(r.slug)}`,
         };
       });
       return jsonResponse(
@@ -195,40 +210,48 @@ export async function publicArticlesApiHandler(request: Request): Promise<Respon
     }
   }
 
-  if (rest.includes("/")) {
-    return jsonResponse(404, { error: { code: "not_found", message: "Endpoint not found." } });
+  let legallyRemoved = false;
+  let article = null;
+  try {
+    legallyRemoved = await isLegallyRemovedSlug(slug);
+    if (!legallyRemoved && onboarded) {
+      article = await loadPublishedArticle(slug);
+    }
+  } catch {
+    return jsonResponse(503, {
+      error: { code: "unavailable", message: "Published articles are temporarily unavailable." },
+    });
   }
 
-  const slug = decodeURIComponent(rest);
-  if (await isLegallyRemovedSlug(slug)) {
+  if (legallyRemoved) {
     return jsonResponse(
       410,
       { error: { code: "legally_removed", message: "This article has been removed." } },
       { "x-robots-tag": "noindex" },
     );
   }
-  if (!onboarded) {
+  if (!onboarded || !article) {
     return jsonResponse(404, { error: { code: "not_found", message: "Article not found." } });
   }
 
-  const article = await loadPublishedArticle(slug);
-  if (!article) {
-    return jsonResponse(404, { error: { code: "not_found", message: "Article not found." } });
-  }
   const reader = await publicArticleForReaders(article);
-  const safe = withoutProvenance(reader);
+  const origin = resolveSiteOrigin(request);
+  const disclosureText = disclosureForReader({ text: reader.disclosure_text });
   return jsonResponse(
     200,
     {
       version: "1",
       article: {
-        slug: safe.slug,
-        headline: safe.headline,
-        dek: safe.dek,
-        body: safe.body,
-        topic: safe.topic ?? null,
-        published_at: safe.published_at,
-        url: `${siteOrigin(request)}/articles/${encodeURIComponent(safe.slug)}`,
+        slug: reader.slug,
+        headline: reader.headline,
+        dek: reader.dek,
+        body: reader.body,
+        topic: reader.topic ?? null,
+        published_at: reader.published_at,
+        url: `${origin}/articles/${encodeURIComponent(reader.slug)}`,
+        provenance: reader.provenance,
+        findings: reader.findings,
+        ...(disclosureText ? { disclosure_text: disclosureText } : {}),
       },
     },
     { "cache-control": "public, max-age=60" },

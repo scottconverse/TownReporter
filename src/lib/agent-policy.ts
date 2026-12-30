@@ -5,7 +5,9 @@
 
 export const DEFAULT_PUBLIC_RATE_LIMIT = 60;
 export const MAX_PUBLIC_RATE_LIMIT = 600;
+export const MAX_RATE_LIMIT_KEYS = 4096;
 const WINDOW_MS = 60_000;
+const SAFE_HOST_RE = /^[A-Za-z0-9.-]+(?::\d{1,5})?$/;
 
 const TRUTHY = new Set(["1", "true", "yes", "on"]);
 const FALSY = new Set(["0", "false", "no", "off"]);
@@ -63,12 +65,59 @@ export function renderContentSignal(
   return `search=${pub ? "yes" : "no"}, ai-input=${pub ? "yes" : "no"}, ai-train=${train ? "yes" : "no"}`;
 }
 
+export function resolveSiteOrigin(
+  request: Request,
+  env: Record<string, string | undefined> = typeof process !== "undefined" ? process.env : {},
+): string {
+  const configured = env.PUBLIC_SITE_URL?.trim() || env.BETTER_AUTH_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, "");
+  const url = new URL(request.url);
+  if (!envFlag("TOWNREPORTER_TRUST_PROXY", false, env)) {
+    return url.origin;
+  }
+  const rawHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const rawProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  const proto =
+    rawProto === "http" || rawProto === "https"
+      ? rawProto
+      : url.protocol === "https:"
+        ? "https"
+        : "http";
+  const host = rawHost && SAFE_HOST_RE.test(rawHost) ? rawHost : url.host;
+  return `${proto}://${host}`;
+}
+
+export function resolveClientKey(
+  request: Request,
+  env: Record<string, string | undefined> = typeof process !== "undefined" ? process.env : {},
+): string {
+  if (!envFlag("TOWNREPORTER_TRUST_PROXY", false, env)) {
+    return "direct";
+  }
+  const fwd = request.headers.get("x-forwarded-for");
+  if (!fwd) return "direct";
+  const hops = fwd
+    .split(",")
+    .map((h) => h.trim())
+    .filter(Boolean);
+  return hops[hops.length - 1] ?? "direct";
+}
+
 export class SlidingRateLimiter {
   private readonly windows = new Map<string, number[]>();
   private readonly limit: number;
+  private readonly maxKeys: number;
 
-  constructor(limitPerMinute: number = DEFAULT_PUBLIC_RATE_LIMIT) {
+  constructor(
+    limitPerMinute: number = DEFAULT_PUBLIC_RATE_LIMIT,
+    maxKeys: number = MAX_RATE_LIMIT_KEYS,
+  ) {
     this.limit = Math.max(1, Math.min(MAX_PUBLIC_RATE_LIMIT, Math.trunc(limitPerMinute)));
+    this.maxKeys = Math.max(1, Math.trunc(maxKeys));
+  }
+
+  get size(): number {
+    return this.windows.size;
   }
 
   /** Returns Retry-After seconds when rate-limited, or null when allowed. */
@@ -80,14 +129,26 @@ export class SlidingRateLimiter {
         this.windows.delete(k);
       }
     }
-    const existing = this.windows.get(key) ?? [];
-    const active = existing.filter((ts) => ts > cutoff);
+    let active: number[];
+    const existing = this.windows.get(key);
+    if (existing !== undefined) {
+      active = existing.filter((ts) => ts > cutoff);
+    } else {
+      while (this.windows.size >= this.maxKeys) {
+        const oldestKey = this.windows.keys().next().value;
+        if (oldestKey === undefined) break;
+        this.windows.delete(oldestKey);
+      }
+      active = [];
+    }
     if (active.length >= this.limit) {
+      this.windows.delete(key);
       this.windows.set(key, active);
       const oldest = active[0] ?? nowMs;
       return Math.max(1, Math.ceil((oldest + WINDOW_MS - nowMs) / 1000));
     }
     active.push(nowMs);
+    this.windows.delete(key);
     this.windows.set(key, active);
     return null;
   }
@@ -105,11 +166,21 @@ export function buildPublicOpenApi(version: string, origin?: string): Record<str
     },
     ...(servers.length > 0 ? { servers } : {}),
     paths: {
-      "/api/health": {
+      "/health": {
         get: {
           summary: "Public non-privileged service health check",
           responses: {
-            "200": { description: "Health status JSON without internal paths or hostnames." },
+            "200": { description: "Database reachable; no internal paths or hostnames exposed." },
+            "503": { description: "Database unreachable or service degraded." },
+          },
+        },
+      },
+      "/api/health": {
+        get: {
+          summary: "Public non-privileged service health check alias",
+          responses: {
+            "200": { description: "Database reachable; no internal paths or hostnames exposed." },
+            "503": { description: "Database unreachable or service degraded." },
           },
         },
       },

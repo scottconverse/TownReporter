@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { publicAgentsEnabled, renderContentSignal } from "@/lib/agent-policy";
+import { publicAgentsEnabled, renderContentSignal, resolveSiteOrigin } from "@/lib/agent-policy";
 
 /**
  * robots.txt, addressed to whoever is actually serving.
@@ -22,22 +22,11 @@ import { publicAgentsEnabled, renderContentSignal } from "@/lib/agent-policy";
  * about the product that stopped being true, and this file is read by people
  * as well as crawlers.
  */
-function siteOrigin(request: Request): string {
-  const configured = process.env.PUBLIC_SITE_URL?.trim() || process.env.BETTER_AUTH_URL?.trim();
-  if (configured) return configured.replace(/\/+$/, "");
-  const url = new URL(request.url);
-  const host = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() || url.host;
-  const proto =
-    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
-    url.protocol.replace(":", "");
-  return `${proto}://${host}`;
-}
-
 export const Route = createFileRoute("/robots.txt")({
   server: {
     handlers: {
       GET: ({ request }) => {
-        const origin = siteOrigin(request);
+        const origin = resolveSiteOrigin(request);
         const allowPublic = publicAgentsEnabled();
         const signal = renderContentSignal();
         const rules = allowPublic
@@ -47,6 +36,7 @@ export const Route = createFileRoute("/robots.txt")({
               `Allow: /`,
               `Allow: /api/public/`,
               `Allow: /api/registry/v1/`,
+              `Allow: /health`,
               `Allow: /api/health`,
               ``,
               `# Editor-only areas.`,

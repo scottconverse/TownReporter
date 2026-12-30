@@ -41,12 +41,12 @@ at your own city.
 TownReporter opens already-published stories, RSS feeds, and the community services directory to search engines and helpful AI assistants without CAPTCHAs or bot walls. By default, it asks AI companies **not** to train models on your journalism (`ai-train=no`). The editor's desk, drafts, notes, and story publishing stay strictly human-only behind sign-in.
 
 ### Technical reference
-- **Health:** `GET /api/health` returns `{ ok, status, version, onboarded, schema_current }` without exposing internal paths, hostnames, or owner diagnostics.
-- **Discovery:** `GET /robots.txt` emits `Content-Signal` and `Allow: /api/public/`, `/api/registry/v1/`, and `/api/health` ahead of `Disallow: /api/`, `/desk`, `/login`, and `/_serverFn/`. `GET /llms.txt` (static mirror at `docs/llms.txt`) summarizes public routes and human-only gates.
-- **Public OpenAPI:** `GET /api/public/openapi.json` documents only public/health routes (`/api/health`, `/api/public/v1/articles`, `/api/public/v1/articles/{slug}`, `/api/registry/v1/*`, `/feed`).
-- **Public articles JSON:** `GET /api/public/v1/articles` and `/api/public/v1/articles/{slug}` return reader-safe published stories (stripping internal provenance, honoring `410` legal removals, returning empty before onboarding, and enforcing per-IP `429` + `Retry-After` rate limiting).
-- **Environment toggles (fail-closed on typos):** `TOWNREPORTER_PUBLIC_AGENTS_ENABLED` (default `true`), `TOWNREPORTER_AI_TRAINING_ALLOWED` (default `false`), `TOWNREPORTER_PUBLIC_RATE_LIMIT_PER_MINUTE` (default `60`, range `1..600`).
-- **Manifest:** `install-manifest.json` (`agent_readiness_level: 1` for published `v0.9.1`; `unreleased_main_level: 2` on `main`).
+- **Health:** `GET /health` (and alias `GET /api/health`) returns `{ ok, status, version, onboarded, db_reachable }` (HTTP `200` when the database is reachable, HTTP `503` when degraded) without exposing internal paths, hostnames, or owner diagnostics.
+- **Discovery:** `GET /robots.txt` emits `Content-Signal` and `Allow: /api/public/`, `/api/registry/v1/`, `/health`, and `/api/health` ahead of `Disallow: /api/`, `/desk`, `/login`, and `/_serverFn/`. `GET /llms.txt` (static mirror at `docs/llms.txt`) summarizes public routes and human-only gates.
+- **Public OpenAPI:** `GET /api/public/openapi.json` documents only public/health routes (`/health`, `/api/health`, `/api/public/v1/articles`, `/api/public/v1/articles/{slug}`, `/api/registry/v1/*`, `/feed`).
+- **Public articles JSON:** `GET /api/public/v1/articles` and `/api/public/v1/articles/{slug}` return published stories with citations, takedown-marked provenance, and findings intact (honoring `410` legal removals, returning `400` on malformed percent-encoding, returning `404` on unknown subpaths, returning empty before onboarding, and enforcing per-IP `429` + `Retry-After` rate limiting).
+- **Environment toggles (fail-closed on typos):** `TOWNREPORTER_PUBLIC_AGENTS_ENABLED` (default `true`), `TOWNREPORTER_AI_TRAINING_ALLOWED` (default `false`), `TOWNREPORTER_PUBLIC_RATE_LIMIT_PER_MINUTE` (default `60`, range `1..600`), `TOWNREPORTER_TRUST_PROXY` (default `false`; only trust `X-Forwarded-*` headers when explicitly enabled behind a trusted proxy).
+- **Manifest:** `install-manifest.json` (`agent_readiness_level: 0` for published `v0.9.1`; `unreleased_main_level: 2` on `main`).
 
 ### Architecture
 
@@ -54,7 +54,7 @@ TownReporter opens already-published stories, RSS feeds, and the community servi
 flowchart LR
   Public["Public Agent / Reader"] --> Discovery["/robots.txt, /llms.txt, /api/public/openapi.json"]
   Public --> Articles["GET /api/public/v1/articles (Rate-Limited)"]
-  Articles --> Guards["isOnboarded + 410 Legal Gone + withoutProvenance"]
+  Articles --> Guards["isOnboarded + 410 Legal Gone + Provenance"]
   Editor["Signed-In Human Editor"] --> Desk["/desk & Publish Actions (Cookie Session Only)"]
   Public -. "Excluded / 401-403" .-> Desk
 ```
