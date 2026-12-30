@@ -12,8 +12,11 @@ import {
   getPaperPlace,
   getPublicPaperConfig,
   isOnboarded,
+  paperConfigWithCounty,
   savePaperConfig,
 } from "./paper-settings.ts";
+import { ensureDarkSchema } from "./dark.ts";
+import { printedDupChip } from "./desk-copy.ts";
 
 /*
   Node's test runner does not guarantee sibling `it`s inside one `describe`
@@ -312,6 +315,39 @@ describe("getPublicPaperConfig -- release-walkthrough Blocker fix", () => {
       assert.equal(place.county, null);
       // And none of the shipped paper's place survives anywhere in it.
       assert.doesNotMatch(JSON.stringify(place), /longmont|boulder|colorado/i);
+      await clearRow(newsroomId);
+    });
+
+    it("the desk's own config carries the county, so one shared county name is not an already printed story", async () => {
+      const newsroomId = 900_032;
+      await clearRow(newsroomId);
+      const sql = await getSql();
+      await ensureDarkSchema();
+      await sql`
+        insert into paper_settings (newsroom_id, name, city, state, onboarded)
+        values (${newsroomId}, ${"Test Paper"}, ${"Longmont"}, ${"Colorado"}, true)
+      `;
+      await sql`delete from dark_settings where newsroom_id = ${newsroomId}`;
+      await sql`insert into dark_settings (newsroom_id, county) values (${newsroomId}, ${"Boulder County"})`;
+      const config = await paperConfigWithCounty(newsroomId);
+      assert.equal(config.county, "Boulder County");
+      const { city, state, county } = config;
+      assert.deepEqual({ city, state, county }, await getPaperPlace(newsroomId));
+
+      // The live pair of Dec 29 2026: a restaurant and a data center.
+      const lead = {
+        headline: "Tangerine's Longmont location stays open as Boulder sister restaurant closes Jan. 3",
+        topic: "business",
+      };
+      const printed = [{
+        slug: "kyndryl",
+        headline: "Kyndryl signs $630 million, 20-year AI computing deal for its Boulder data center",
+        topic: "business",
+        published_at: "2026-11-26T15:04:57.000Z",
+      }];
+      assert.ok(printedDupChip(lead, printed, { city, state, county: null }), "without the county the wrong chip appears");
+      assert.equal(printedDupChip(lead, printed, { city, state, county }), null);
+      await sql`delete from dark_settings where newsroom_id = ${newsroomId}`;
       await clearRow(newsroomId);
     });
   });

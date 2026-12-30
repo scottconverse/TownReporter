@@ -4,6 +4,8 @@ Current software version: **0.9.1** (released 2026-12-29). Publication state is 
 
 ## Unreleased
 
+- **A shared county name no longer marks a lead as already printed.** The desk pages left out the county from Paper setup, so "Boulder" in two headlines counted as a match, and a restaurant lead was labeled as an already printed data center story. The Queue and Today now use the same city, state and county as the server.
+
 ## 0.9.1 — 2026-12-29
 
 A maintenance release after 0.9.0. The release guide is [docs/releases/0.9.1.md](docs/releases/0.9.1.md). There is no migration.

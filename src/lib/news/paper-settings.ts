@@ -597,8 +597,22 @@ export const getPaperConfigForEditor = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
     const me = await requireEditor(context.userId);
-    return getPaperConfig(me.newsroomId);
+    return paperConfigWithCounty(me.newsroomId);
   });
+
+/**
+ * The newsroom's config plus the county its owner typed, which lives in
+ * `dark_settings` and not in `PaperConfig`. The desk's own identity is built
+ * from this, so the desk matches printed stories with the same place the
+ * server's counts use (`getPaperPlace`).
+ */
+export async function paperConfigWithCounty(
+  newsroomId: number,
+): Promise<PaperConfig & { county: string | null }> {
+  const cfg = await getPaperConfig(newsroomId);
+  const { county } = await paperPlaceFor(cfg, newsroomId);
+  return { ...cfg, county };
+}
 
 /** Is there a paper_settings row for this newsroom with onboarded = true? */
 export async function isOnboarded(newsroomId: number): Promise<boolean> {

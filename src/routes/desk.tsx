@@ -53,7 +53,7 @@ function SignInLink() {
   );
 }
 
-function editorPaperIdentity(config: PaperConfig): PaperIdentity {
+function editorPaperIdentity(config: PaperConfig & { county: string | null }): PaperIdentity {
   const {
     youtubeChannels: _youtubeChannels,
     meetingKeywords: _meetingKeywords,
@@ -64,14 +64,13 @@ function editorPaperIdentity(config: PaperConfig): PaperIdentity {
     ...identity
   } = config;
   /*
-    The county is a `dark_settings` setting and `PaperConfig` does not carry it,
-    so the desk's own context says null (unit BX added the field to the
-    identity for the PUBLIC pill row, whose value comes from
-    `getPaperIdentityFn`). The desk's geography select keeps printing the
-    generic word "County", exactly as it did before -- naming the county there
-    is a desk change this unit was not asked to make.
+    The county travels with the city and the state. This line used to say
+    `county: null`, so the Queue and Today asked the "Looks already printed"
+    rule about a paper with no county: "Boulder" counted as a name, and a
+    restaurant lead was chipped as an already printed data center story
+    (Dec 29 2026).
   */
-  return { ...identity, county: null };
+  return identity;
 }
 
 /*
