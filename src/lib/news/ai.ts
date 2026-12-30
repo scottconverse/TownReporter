@@ -26,6 +26,7 @@ import {
 import {
   KIND_BUDGETS,
   automaticLadder,
+  DEEPSEEK_TRY_SECOND,
   deepSeekSecondEndpoint,
   type ProviderId,
   effectiveBudget,
@@ -949,9 +950,9 @@ export async function probeProvider(
       program is found (or, if truly absent, the call takes this same road).
     */
     let result = await probeOpenAi(provider);
-    // DeepSeek's second home counts as ready: the relay sends the call there.
+    // DeepSeek's second home counts as ready: both roads send the call there.
     const second = !result.ok && isDeepSeekFlashModel(provider.model) ? deepSeekSecondEndpoint() : null;
-    if (second && env("TOWNREPORTER_CLAUDE_CODE") !== "0" && await (await claudeServer()).findClaudeCli()) {
+    if (second) {
       const other = await probeOpenAi({ ...provider, baseUrl: `${second.baseUrl}/v1`, model: second.model, apiKey: second.token });
       if (other.ok) result = other;
     }
@@ -1297,7 +1298,7 @@ export async function grokChat(
   }
   const llm = provider;
   const failureLabel = custom?.ok ? `Custom provider ${llm.label} (${model})` : llm.label;
-  const url = `${llm.baseUrl}/chat/completions`;
+  let url = `${llm.baseUrl}/chat/completions`;
   const payload: Record<string, unknown> = {
     model,
     temperature: 0.2,
@@ -1331,6 +1332,23 @@ export async function grokChat(
   if (llm.apiKey && llm.apiKey !== "not-needed") {
     headers.Authorization = `Bearer ${llm.apiKey}`;
   }
+
+  /*
+    DeepSeek's second home, on this road too. The Claude Code road moves there
+    inside the relay; this one did not, so a single call that came this way got
+    the first server's "usage limit" and moved every waiting story to Codex
+    (Dec 29 2026). One move per call, with the second server's own token.
+  */
+  let onSecondHome = false;
+  const moveToSecondHome = (): boolean => {
+    const second = !onSecondHome && isDeepSeekFlashModel(model) ? deepSeekSecondEndpoint() : null;
+    if (!second) return false;
+    onSecondHome = true;
+    url = `${second.baseUrl}/v1/chat/completions`;
+    payload.model = second.model;
+    headers.Authorization = `Bearer ${second.token}`;
+    return true;
+  };
 
   const startedAt = Date.now();
   const signal = AbortSignal.timeout(timeoutMs);
@@ -1381,11 +1399,16 @@ export async function grokChat(
             signal,
           });
         } catch (err) {
+          if (!isTimeout(err) && moveToSecondHome()) continue;
           return {
             ok: false,
             error: transportError(err),
             meta: openAiMeta(undefined, isTimeout(err)),
           };
+        }
+        if (DEEPSEEK_TRY_SECOND.has(res.status) && moveToSecondHome()) {
+          await res.body?.cancel().catch(() => undefined);
+          continue;
         }
         if (!toolsFallback && payload.tools && [400, 404, 422, 501].includes(res.status)) {
           const detail = await res.clone().text();
@@ -1403,7 +1426,7 @@ export async function grokChat(
             return { ok: false, error: transportError(err), meta: openAiMeta(undefined, isTimeout(err)) };
           }
           retryFailureDetail = providerHttpError(failureLabel, res.status, rejectedBody, llm.apiKey);
-          await recordOllamaCloudCall(llm.baseUrl, model, res.status, rejectedBody, llm.apiKey);
+          if (!onSecondHome) await recordOllamaCloudCall(llm.baseUrl, model, res.status, rejectedBody, llm.apiKey);
           if (timeoutMs < 30_000 || remaining() <= 1_000) {
             return { ok: false, error: retryFailureDetail, meta: openAiMeta() };
           }
@@ -1449,7 +1472,7 @@ export async function grokChat(
           delete payload.tools;
           continue;
         }
-        if (!res.ok) await recordOllamaCloudCall(llm.baseUrl, model, res.status, responseText, llm.apiKey);
+        if (!res.ok && !onSecondHome) await recordOllamaCloudCall(llm.baseUrl, model, res.status, responseText, llm.apiKey);
         try {
           body = JSON.parse(responseText) as typeof body;
         } catch {
@@ -1489,7 +1512,7 @@ export async function grokChat(
           };
         }
         if (body.error) {
-          await recordOllamaCloudCall(llm.baseUrl, model, 500, body, llm.apiKey);
+          if (!onSecondHome) await recordOllamaCloudCall(llm.baseUrl, model, 500, body, llm.apiKey);
           const detail = typeof body.error === "string" ? body.error : body.error.message;
           // A custom endpoint is outside TownReporter's control. Its error body may
           // reflect an Authorization header; retain its message after redacting the key.
@@ -1581,7 +1604,7 @@ export async function grokChat(
           }
           return { ok: false, error: "Empty model response", meta: openAiMeta(body) };
         }
-        await recordOllamaCloudCall(llm.baseUrl, model, res.status, "");
+        if (!onSecondHome) await recordOllamaCloudCall(llm.baseUrl, model, res.status, "");
         return { ok: true, text, meta: openAiMeta(body) };
       }
     });

@@ -4,7 +4,7 @@
 
 > The public record is only the beginning.
 
-**Current software version: [0.9.0](docs/releases/0.9.0.md)** (2026-12-28). The live paper is [townreporter.org](https://townreporter.org), the Longmont, Colorado edition. [Download the Windows release](https://github.com/scottconverse/TownReporter/releases/tag/v0.9.0) · [Landing page](https://scottconverse.github.io/TownReporter/) · [Manual](docs/manual.md) · [Changelog](CHANGELOG.md)
+**Current software version: [0.9.1](docs/releases/0.9.1.md)** (2026-12-29). The live paper is [townreporter.org](https://townreporter.org), the Longmont, Colorado edition. [Download the Windows release](https://github.com/scottconverse/TownReporter/releases/tag/v0.9.0) · [Landing page](https://scottconverse.github.io/TownReporter/) · [Manual](docs/manual.md) · [Changelog](CHANGELOG.md)
 
 A civic newsroom you run yourself. A public paper on the front, a signed-in editor desk behind it. The working edition watches Longmont, Colorado: meetings, packets, minutes, money, contracts, and the YouTube tapes. Ordinary reporting is reviewed and published by a person. Approved sources can produce automatic roundups of library, recreation, community-event, registration, waste-collection and public-meeting notices through fixed templates.
 
@@ -16,7 +16,15 @@ MIT licensed. Clone it. Point it at your city.
 
 ---
 
-## What is new in 0.9.0
+## What is new in 0.9.1
+
+This maintenance release makes DeepSeek finish its stories when its first server has no credit. The long list is in the [changelog](CHANGELOG.md#091--2026-12-29) and the [release guide](docs/releases/0.9.1.md). There is no migration.
+
+- **DeepSeek's second server answers for every DeepSeek call.** Before, a call that did not go through the Claude Code program used the first server only. One refusal there moved every waiting story to the next model.
+- **A writer that stops before its story is sent back once to finish it.** It starts again in the same folder with the pages it already saved.
+- **A writer that ends in an error says why.** Before, the desk said only that it finished without a story.
+
+## What was new in 0.9.0
 
 This maintenance release changes which AI model does what when the first choice is not available. The long list is in the [changelog](CHANGELOG.md#090--2026-12-28) and the [release guide](docs/releases/0.9.0.md). There is no migration.
 
@@ -402,7 +410,7 @@ The full write-up, with the drawings, is [docs/manual.md](docs/manual.md) Parts 
 | Security policy and how to report a vulnerability          | [SECURITY.md](SECURITY.md)                                                                      |
 | **Architecture diagrams** (rendered SVG + Mermaid source)  | [docs/diagrams/README.md](docs/diagrams/README.md) · [scan architecture](docs/diagrams/scan-architecture.md) |
 | Screenshots and how they were taken                        | [docs/images/README.md](docs/images/README.md)                                                  |
-| Release history and per-version guides                     | [docs/releases/README.md](docs/releases/README.md) · [0.9.0](docs/releases/0.9.0.md)             |
+| Release history and per-version guides                     | [docs/releases/README.md](docs/releases/README.md) · [0.9.1](docs/releases/0.9.1.md)             |
 | Every change, line by line                                 | [CHANGELOG.md](CHANGELOG.md)                                                                    |
 | Third-party licenses                                       | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [LICENSE](LICENSE)                           |
 | Landing page                                               | [docs/index.html](docs/index.html) · [live page](https://scottconverse.github.io/TownReporter/) |
@@ -416,9 +424,9 @@ GitHub Pages is the landing page, not the newsroom. It is served from `main` / `
 
 ## Install on Windows
 
-The release at [github.com/scottconverse/TownReporter/releases/tag/v0.9.0](https://github.com/scottconverse/TownReporter/releases/tag/v0.9.0) carries three files: `TownReporter-0.9.0-windows-x64.zip`, its `.zip.json` (the exact source commit) and its `.zip.sha256` (the hash). Download the ZIP, not the "Source code" archive, and extract it completely into a folder you intend to keep. Open **Install TownReporter.cmd**. It downloads pinned Node and PostgreSQL, checks their hashes, installs the application, Chromium and a private database, and builds the app on your computer. The default local paper is **http://127.0.0.1:4388**, and the installer prints the one-time setup code for claiming the desk. A first manual workflow takes under an hour on a normal connection; that is a goal, not a measured result for every computer.
+The release at [github.com/scottconverse/TownReporter/releases/tag/v0.9.1](https://github.com/scottconverse/TownReporter/releases/tag/v0.9.1) carries three files: `TownReporter-0.9.1-windows-x64.zip`, its `.zip.json` (the exact source commit) and its `.zip.sha256` (the hash). Download the ZIP, not the "Source code" archive, and extract it completely into a folder you intend to keep. Open **Install TownReporter.cmd**. It downloads pinned Node and PostgreSQL, checks their hashes, installs the application, Chromium and a private database, and builds the app on your computer. The default local paper is **http://127.0.0.1:4388**, and the installer prints the one-time setup code for claiming the desk. A first manual workflow takes under an hour on a normal connection; that is a goal, not a measured result for every computer.
 
-CI also builds a self-contained `TownReporter-<version>-Setup.exe` and its SHA-256 sidecar in the **windows-setup** Actions artifact. It bundles Node, PostgreSQL, Chromium and the compiled application and installs without downloading. It is not a release asset of 0.9.0, and no fresh-machine human acceptance of it is claimed here.
+CI also builds a self-contained `TownReporter-<version>-Setup.exe` and its SHA-256 sidecar in the **windows-setup** Actions artifact. It bundles Node, PostgreSQL, Chromium and the compiled application and installs without downloading. It is not a release asset of 0.9.1, and no fresh-machine human acceptance of it is claimed here.
 
 Follow the [Windows installation guide](docs/windows-install.md) for setup, start and stop, private data and troubleshooting. Public hosting and AI provider setup are separate from local installation.
 
@@ -704,6 +712,7 @@ Seventeen rendered diagrams, each with its Mermaid source beside it. The index i
 
 ## Recent releases
 
+- **[0.9.1](docs/releases/0.9.1.md)** (2026-12-29). DeepSeek's second server now answers for every DeepSeek call, a writer that stops before its story is sent back once to finish it, and a writer that ends in an error says why (no migration).
 - **[0.9.0](docs/releases/0.9.0.md)** (2026-12-28). Stories on the operator's backup model get their own research writer with a copy check, DeepSeek can have a second server for when the first has no credit or is down, and the duplicate check follows a scan that changed models. (no migration).
 - **[0.8.9](docs/releases/0.8.9.md)** (2026-12-23). A small maintenance release: the 20-second job clock opens when the boot grace ends instead of waiting for resumed jobs to finish, and the Control page and backup alerts name the real backup drive (no migration).
 - **[0.8.8](docs/releases/0.8.8.md)** (2026-12-20). Held-lead Release restores the lead and waits for the write; Dark Desk signals open with their own question and tip; old procedural meeting headlines show as the meeting name; auto-draft skips leads marked already printed by the AI duplicate check; boot hashing streams, the first job tick waits for warm-up, a 20-second grace and durable-job reattach, and the PrimeGov vote and minutes readers parse PDFs off-thread with a 3-minute minutes budget. Legal-schema, Windows test, walk and release-gate repairs are included, and DeepSeek docs name 1214 (no migration).

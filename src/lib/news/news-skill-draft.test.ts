@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -378,6 +378,44 @@ test("a failed skill run falls back to the four-pass writer on the same pick, an
       writer: "standard",
       researchWriterError: "The writer finished without a story.",
     });
+  } finally {
+    delete process.env.TOWNREPORTER_DEEPSEEK_BASE_URL;
+  }
+});
+
+test("a writer that ends before its story is sent back once, in the same folder, to finish it", async () => {
+  process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = "http://127.0.0.1:9/v1";
+  try {
+    const { job, readDraft } = await fixture(88690, "deepseek-flash");
+    const handed: Array<{ prompt: string; model: string; deepSeek?: unknown }> = [];
+    const folders: string[] = [];
+    const finish = storyWriter(handed);
+    await performDraftWork(job, {
+      readStoryDocuments: async () => "",
+      newsWriterRun: async (input) => {
+        folders.push(input.workDir);
+        if (folders.length === 1) {
+          return { ok: true, exitCode: 0, timedOut: false, durationMs: 5, lastText: "Now I will write the story." };
+        }
+        return finish(input);
+      },
+      reportAndDraft: async () => {
+        throw new Error("the four-pass writer must not run when the second try wrote the story");
+      },
+      newsSourceCopy: {
+        ingest: async (url) => ({ url, title: "", text: "text", extras: [] }),
+        capture: async () => ({ version_id: 1, capture_event_id: 2 }),
+      },
+      setJobStage: async () => undefined,
+      setJobFailoverNote: async () => undefined,
+    });
+    assert.equal(folders.length, 2);
+    assert.equal(folders[0], folders[1]);
+    assert.match(handed[0]!.prompt, /Finish the job now/);
+    assert.match(readFileSync(join(folders[0]!, "LAST-WORDS.txt"), "utf8"), /Now I will write the story/);
+    const draft = await readDraft();
+    assert.equal(draft.headline, "Longmont approves the housing plan");
+    assert.equal(draft.run_stats?.wallMs, 4247);
   } finally {
     delete process.env.TOWNREPORTER_DEEPSEEK_BASE_URL;
   }

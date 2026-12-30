@@ -1,8 +1,16 @@
 # Changelog
 
-Current software version: **0.9.0** (released 2026-12-28). Publication state is recorded by GitHub: [release v0.9.0](https://github.com/scottconverse/TownReporter/releases/tag/v0.9.0).
+Current software version: **0.9.1** (released 2026-12-29). Publication state is recorded by GitHub: [release v0.9.1](https://github.com/scottconverse/TownReporter/releases/tag/v0.9.1).
 
 ## Unreleased
+
+## 0.9.1 — 2026-12-29
+
+A maintenance release after 0.9.0. The release guide is [docs/releases/0.9.1.md](docs/releases/0.9.1.md). There is no migration.
+
+- **DeepSeek's second server answers for every DeepSeek call.** A call that did not go through the Claude Code program went to the first server only. On December 29 one such call got "usage limit" there while the second server was working, and the desk moved every waiting story to the next model. The call now goes to the second server too, once, with that server's own key.
+- **A writer that stops before its story is sent back once.** Three DeepSeek runs ended after the research and before the story, and the desk used the simpler writer for them. The same writer now gets one more run in the same folder, inside the same 45 minutes. What it said last is kept in `LAST-WORDS.txt` in the run folder.
+- **A writer that ends in an error says why.** The Claude Code program can report an error and still exit normally. The desk took that as a finished run with no story; it now shows the error.
 
 ## 0.9.0 — 2026-12-28
 

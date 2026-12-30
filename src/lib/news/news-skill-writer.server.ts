@@ -24,7 +24,7 @@
   meeting run: everything the run depends on is placed before the agent starts,
   so a failure is always attributable.
 */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Sql } from "../db.ts";
 import {
@@ -32,7 +32,7 @@ import {
   resolveReportLocalNewsDir,
   readReportLocalNewsVersion,
 } from "./report-local-news.server.ts";
-import { claudeCodeAgentRun } from "./ai-claude-code.server.ts";
+import { claudeCodeAgentRun, isClaudeCliUnavailable } from "./ai-claude-code.server.ts";
 import { newsAssignmentPrompt, newsLeadFile, parseCheckFirst, parseSkillStory } from "./meeting-skill-writer.ts";
 import { MEETING_SKILL_WRITER_TIMEOUT_MS, meetingRunRoot } from "./meeting-skill-writer.server.ts";
 import type {
@@ -50,6 +50,30 @@ function readOptional(workDir: string, name: string): string {
     return readFileSync(path, "utf8");
   } catch {
     return "";
+  }
+}
+
+/** Less time than this is not enough to finish a story. */
+const FINISH_RUN_MIN_MS = 5 * 60_000;
+
+/** Added to the assignment when a run ended before it wrote story.txt. */
+const FINISH_LINES = [
+  "## This job was started and not finished",
+  "- An earlier run did part of this job in this same folder and ended before it wrote story.txt. Look at the files that are here first, and use the pages it already saved instead of fetching them again.",
+  "- Finish the job now. Do not end your turn until story.txt, audit-final.txt, CHECK-FIRST.txt and RUN-NOTES.md are written.",
+  "",
+].join("\n");
+
+/** What a run that wrote no story said last, for whoever has to find out why. */
+function keepLastWords(workDir: string, result: { ok: boolean; error?: string; lastText?: string }): void {
+  try {
+    appendFileSync(
+      join(workDir, "LAST-WORDS.txt"),
+      `${new Date().toISOString()} ok=${result.ok}${result.error ? ` error=${result.error}` : ""}\n${result.lastText ?? "(nothing)"}\n\n`,
+      "utf8",
+    );
+  } catch {
+    // A note for the operator must never end the draft.
   }
 }
 
@@ -157,17 +181,43 @@ export async function runNewsSkillWriter(input: {
   });
 
   const run = input.run ?? claudeCodeAgentRun;
+  const deadline = Date.now() + MEETING_SKILL_WRITER_TIMEOUT_MS;
+  const start = (assignment: string) => run({
+    workDir,
+    prompt: assignment,
+    model: input.model,
+    deepSeek: input.deepSeek,
+    reasoningEffort: input.reasoningEffort,
+    timeoutMs: Math.max(1, deadline - Date.now()),
+    onEvent: input.onStage,
+  });
   let result;
   try {
-    result = await run({
-      workDir,
-      prompt,
-      model: input.model,
-      deepSeek: input.deepSeek,
-      reasoningEffort: input.reasoningEffort,
-      timeoutMs: MEETING_SKILL_WRITER_TIMEOUT_MS,
-      onEvent: input.onStage,
-    });
+    result = await start(prompt);
+    /*
+      Dec 29 2026: three live DeepSeek runs in a row ended their turn after the
+      research and before the story, and nothing kept what they said last. The
+      pages are already in the folder, so the same writer is sent back once to
+      finish, inside the same 45 minutes. Its last words stay in the folder.
+    */
+    if (!readOptional(workDir, "story.txt").trim() && !result.timedOut && !isClaudeCliUnavailable(result.error)) {
+      keepLastWords(workDir, result);
+      if (deadline - Date.now() >= FINISH_RUN_MIN_MS) {
+        input.onStage?.("Finishing the story");
+        const first = result;
+        result = await start(`${prompt}\n${FINISH_LINES}`);
+        if (!readOptional(workDir, "story.txt").trim()) keepLastWords(workDir, result);
+        const toolExecutions = { ...first.toolExecutions };
+        for (const [name, count] of Object.entries(result.toolExecutions ?? {})) {
+          toolExecutions[name] = (toolExecutions[name] ?? 0) + count;
+        }
+        result = {
+          ...result,
+          durationMs: first.durationMs + result.durationMs,
+          ...(Object.keys(toolExecutions).length ? { toolExecutions } : {}),
+        };
+      }
+    }
   } catch (error) {
     return {
       ok: false,

@@ -3,6 +3,7 @@ import { after, before, beforeEach, it } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { grokChat } from "./ai.ts";
 import { deepSeekRelayRoute } from "./deepseek-relay.server.ts";
 
 type Seen = { model: string; auth: string | undefined; template?: unknown };
@@ -20,7 +21,9 @@ async function stub(name: "first" | "second", status: () => number): Promise<str
     for await (const chunk of req) raw += chunk;
     const { model, chat_template_kwargs: template } = JSON.parse(raw);
     seen[name].push({ model, auth: req.headers.authorization, ...(template ? { template } : {}) });
-    res.writeHead(status(), { "content-type": "application/json" }).end(JSON.stringify({ from: name }));
+    res.writeHead(status(), { "content-type": "application/json" }).end(JSON.stringify({
+      from: name, choices: [{ finish_reason: "stop", message: { content: `answer from ${name}` } }],
+    }));
   });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -79,4 +82,19 @@ it("never answers for another model, and does nothing when it is not set", async
   delete process.env[KEYS[1]!];
   assert.equal((await ask("deepseek-v4.1-flash:1214-cloud")).status, 429);
   assert.equal(seen.second.length, 0);
+});
+it("moves a call that goes to the first endpoint without the Claude Code program", async () => {
+  const before = process.env.TOWNREPORTER_DEEPSEEK_BASE_URL;
+  process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = firstUrl;
+  try {
+    const got = await grokChat("system", "user", 200, { choice: "deepseek-flash", timeoutMs: 20_000 }, {
+      findClaudeCli: async () => null,
+    });
+    assert.equal(got.ok && got.text, "answer from second");
+    assert.equal(seen.first.length, 1);
+    assert.deepEqual(seen.second, [{ model: "other/deepseek", auth: "Bearer not-needed" }]);
+  } finally {
+    if (before === undefined) delete process.env.TOWNREPORTER_DEEPSEEK_BASE_URL;
+    else process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = before;
+  }
 });

@@ -433,8 +433,7 @@ DeepSeek can be served from two places. Set
 first server has no credit, refuses the sign-in, returns a server error or cannot
 be reached, the same request goes to the second one. The first server is asked
 first every time. The first server's key is never sent to the second. This covers
-the DeepSeek calls that run through the Claude Code program; without that program
-only the first server is used.
+every DeepSeek call, with or without the Claude Code program.
 
 ### One measured comparison
 

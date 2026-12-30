@@ -1073,6 +1073,8 @@ async function runClaudeCodeAgentRun(opts: {
     let stdoutBuffer = "";
     let stderr = "";
     let lastText: string | undefined;
+    // The CLI ends a run it could not finish with an error result, often with exit code 0.
+    let endedInError = false;
     let quotaSign = false;
     let settled = false;
     const finish = (result: Omit<ClaudeAgentRunResult, "durationMs" | "servedModel">) => {
@@ -1120,6 +1122,7 @@ async function runClaudeCodeAgentRun(opts: {
       }
       if (event.type === "result" && typeof event.result === "string") {
         lastText = event.result;
+        endedInError = event.is_error === true;
         return;
       }
       if (streamEventShowsQuota(event)) quotaSign = true;
@@ -1156,6 +1159,10 @@ async function runClaudeCodeAgentRun(opts: {
       if (code !== 0 && !lastText) {
         const detail = stderr.trim().split("\n").pop()?.slice(0, 200) || `exit ${code}`;
         finish({ ok: false, exitCode: code, timedOut: false, error: `The writer failed: ${detail}`, lastText });
+        return;
+      }
+      if (endedInError) {
+        finish({ ok: false, exitCode: code, timedOut: false, error: `The writer stopped: ${oneLine(lastText ?? "", 200)}`, lastText });
         return;
       }
       finish({ ok: true, exitCode: code, timedOut: false, lastText });

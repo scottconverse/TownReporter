@@ -2,7 +2,7 @@
  * each unguessable route owns its endpoint, credential and observer. */
 import { randomUUID } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
-import { deepSeekRunEffort, deepSeekSecondEndpoint, isDeepSeekFlashModel, type ModelEffort } from "./provider-registry.ts";
+import { DEEPSEEK_TRY_SECOND, deepSeekRunEffort, deepSeekSecondEndpoint, isDeepSeekFlashModel, type ModelEffort } from "./provider-registry.ts";
 
 export type DeepSeekRelayEvidence = {
   kind: "messages" | "tool-use";
@@ -48,9 +48,6 @@ const DEEPSEEK_THINKING_BUDGETS: Partial<Record<ModelEffort, number>> = {
  */
 const DEEPSEEK_OUTPUT_TOKENS = 32_768;
 let listener: Promise<string> | undefined;
-
-/** The first endpoint's answers that the second one may be able to better. */
-const TRY_SECOND = new Set([401, 402, 403, 404, 429, 500, 502, 503, 504, 529]);
 
 function emit(route: Route, evidence: DeepSeekRelayEvidence) {
   // Instrumentation must never change transport behavior or expose headers/body.
@@ -139,7 +136,7 @@ async function startListener(): Promise<string> {
       const upstream = (to.protocol === "https:" ? https : http).request(to, {
         method: req.method, headers: sendHeaders,
       }, response => {
-        if (next && TRY_SECOND.has(response.statusCode ?? 0)) {
+        if (next && DEEPSEEK_TRY_SECOND.has(response.statusCode ?? 0)) {
           handedOver = true;
           response.on("error", () => {});
           response.resume();

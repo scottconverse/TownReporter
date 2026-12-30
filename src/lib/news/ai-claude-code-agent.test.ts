@@ -51,6 +51,9 @@ if (process.env.FAKE_AGENT_MODE === "tools") {
   writeFileSync("story.txt", "Headline\\n\\nDek\\n\\nBody\\n");
   emit({ type: "result", subtype: "success", is_error: false, result: "RUN-DONE" });
   process.exit(0);
+} else if (process.env.FAKE_AGENT_MODE === "error") {
+  emit({ type: "result", subtype: "success", is_error: true, result: "API Error: the connection closed early" });
+  process.exit(0);
 } else if (process.env.FAKE_AGENT_MODE === "sleep") {
   writeFileSync("pid.txt", String(process.pid));
   setInterval(() => {}, 1000);
@@ -200,6 +203,26 @@ describe("claudeCodeAgentRun", () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
       assert.equal(gone(pid), true);
+    } finally {
+      if (before === undefined) delete process.env.FAKE_AGENT_MODE;
+      else process.env.FAKE_AGENT_MODE = before;
+      restore();
+    }
+  });
+
+  it("says why when the CLI ends the run with an error result and exit code 0", async () => {
+    const { bin, workDir } = fakeCli("agent-error");
+    const { mkdirSync } = await import("node:fs");
+    mkdirSync(workDir, { recursive: true });
+    const before = process.env.FAKE_AGENT_MODE;
+    process.env.FAKE_AGENT_MODE = "error";
+    const restore = withEnv(bin);
+    try {
+      const result = await claudeCodeAgentRun({
+        workDir, prompt: "Write the story.", model: "claude-opus-5-5", timeoutMs: 20_000,
+      });
+      assert.equal(result.ok, false);
+      assert.match(result.error ?? "", /The writer stopped: API Error: the connection closed early/);
     } finally {
       if (before === undefined) delete process.env.FAKE_AGENT_MODE;
       else process.env.FAKE_AGENT_MODE = before;
