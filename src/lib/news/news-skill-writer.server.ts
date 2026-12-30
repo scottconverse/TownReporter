@@ -34,7 +34,7 @@ import {
 } from "./report-local-news.server.ts";
 import { automaticFailoverReason } from "./automatic-failover.ts";
 import { claudeCodeAgentRun, isClaudeCliUnavailable } from "./ai-claude-code.server.ts";
-import { newsAssignmentPrompt, newsLeadFile, parseCheckFirst, parseSkillStory } from "./meeting-skill-writer.ts";
+import { EDITOR_FILE_MARKER, newsAssignmentPrompt, newsLeadFile, parseCheckFirst, parseSkillStory } from "./meeting-skill-writer.ts";
 import { MEETING_SKILL_WRITER_TIMEOUT_MS, meetingRunRoot } from "./meeting-skill-writer.server.ts";
 import type {
   MeetingSkillWriterFailure,
@@ -64,6 +64,10 @@ const FINISH_LINES = [
   "- Finish the job now. Do not end your turn until story.txt, audit-final.txt, CHECK-FIRST.txt and RUN-NOTES.md are written.",
   "",
 ].join("\n");
+
+/** Shown to the editor on a story taken from draft.txt: the run ended before its last checks. */
+export const UNFINISHED_CHECKS_NOTE =
+  "The writer's run ended after the story was written and before its last checks. Compare the names, numbers and dates with the sources before you publish.";
 
 /** What a run that wrote no story said last, for whoever has to find out why. */
 function keepLastWords(workDir: string, result: { ok: boolean; error?: string; lastText?: string }): void {
@@ -232,9 +236,25 @@ export async function runNewsSkillWriter(input: {
     };
   }
 
-  const storyPath = join(workDir, "story.txt");
-  const storyText = readOptional(workDir, "story.txt");
-  if (!existsSync(storyPath) || !storyText.trim()) {
+  let storyText = readOptional(workDir, "story.txt");
+  let fromDraft = false;
+  if (!storyText.trim()) {
+    /*
+      Dec 29 2026 (live job 1378): the 45 minutes ended while the writer was
+      still on its last checks. The whole story was in draft.txt, and the desk
+      threw it away and saved an older, weaker one. The skill puts the full
+      deliverable in draft.txt first, so one that carries the editor-file
+      marker is complete and is used, as the meeting writer already does. The
+      editor is told that the last checks are missing. Without the marker it
+      may be a half-written pass, and is still no story.
+    */
+    const draftText = readOptional(workDir, "draft.txt");
+    if (draftText.split(/\r?\n/).some((line) => line.trim() === EDITOR_FILE_MARKER)) {
+      storyText = draftText;
+      fromDraft = true;
+    }
+  }
+  if (!storyText.trim()) {
     return {
       ok: false,
       error: !result.ok
@@ -256,7 +276,10 @@ export async function runNewsSkillWriter(input: {
     body: story.body,
     claims: story.claims,
     editorFile: story.claims ? `${story.editorFile}\n\n${story.claims}` : story.editorFile,
-    checks: parseCheckFirst(readOptional(workDir, "CHECK-FIRST.txt")),
+    checks: [
+      ...(fromDraft ? [UNFINISHED_CHECKS_NOTE] : []),
+      ...parseCheckFirst(readOptional(workDir, "CHECK-FIRST.txt")),
+    ],
     skillVersion,
     workDir,
     durationMs: result.durationMs,

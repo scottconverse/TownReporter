@@ -5,6 +5,7 @@ Current software version: **0.9.1** (released 2026-12-29). Publication state is 
 ## Unreleased
 
 - **A shared county name no longer marks a lead as already printed.** The desk pages left out the county from Paper setup, so "Boulder" in two headlines counted as a match, and a restaurant lead was labeled as an already printed data center story. The Queue and Today now use the same city, state and county as the server.
+- **A finished story is no longer thrown away when the time runs out.** The research writer puts the whole story in `draft.txt`, checks it, and then copies it to `story.txt`. A run that reached 45 minutes during those checks lost the story, and the desk saved a simpler one. The desk now uses the finished `draft.txt` and tells the editor that the last checks are missing.
 
 ## 0.9.1 — 2026-12-29
 

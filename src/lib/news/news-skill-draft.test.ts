@@ -421,6 +421,41 @@ test("a writer that ends before its story is sent back once, in the same folder,
   }
 });
 
+for (const complete of [true, false]) {
+  test(`a run that hits its time limit with ${complete ? "a finished" : "a half-written"} draft.txt ${complete ? "keeps that story" : "goes to the usual writer"}`, async () => {
+    process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = "http://127.0.0.1:9/v1";
+    try {
+      const { UNFINISHED_CHECKS_NOTE } = await import("./news-skill-writer.server.ts");
+      const { job, readDraft } = await fixture(complete ? 88640 : 88641, "deepseek-flash");
+      let runs = 0;
+      let usualWriter = 0;
+      await performDraftWork(job, {
+        readStoryDocuments: async () => "",
+        newsWriterRun: async (input) => {
+          runs += 1;
+          writeFileSync(join(input.workDir, "draft.txt"), complete ? STORY : STORY.split("CLAIMS AND SOURCES")[0]!, "utf8");
+          return { ok: false, exitCode: null, timedOut: true, durationMs: 5, lastText: "", error: "The writer timed out after 45 minutes" };
+        },
+        reportAndDraft: async () => {
+          usualWriter += 1;
+          return REPORTED;
+        },
+        newsSourceCopy: {
+          ingest: async (url) => ({ url, title: "Saved page", text: "Page text", extras: [] }),
+          capture: async () => ({ version_id: 1, capture_event_id: 2 }),
+        },
+      });
+      const draft = await readDraft();
+      assert.equal(runs, 1, "a run that used its whole time is not started again");
+      assert.equal(usualWriter, complete ? 0 : 1);
+      assert.equal(draft.headline, complete ? STORY.trim().split("\n")[0] : "Standard writer headline");
+      assert.deepEqual(draft.editor_checks, complete ? [UNFINISHED_CHECKS_NOTE] : []);
+    } finally {
+      delete process.env.TOWNREPORTER_DEEPSEEK_BASE_URL;
+    }
+  });
+}
+
 test("a writer the server refused for its usage limit is not run again", async () => {
   process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = "http://127.0.0.1:9/v1";
   try {
