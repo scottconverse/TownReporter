@@ -100,7 +100,7 @@ export const REPEAT_FINAL_SYSTEM = [
   DECIDE_FROM_THE_TEXT,
   "Work in this order. Name the main fact of the new lead. Look for that fact in the earlier items, and name what they say about it. Then decide.",
   "It is a repeat when a reader of the earlier item already knows the main fact, also when the new lead uses other words, comes from another outlet, covers one part of the earlier item, announces again a date that was already given, or adds a small detail (an hour, a price, a name, a quote).",
-  "It is not a repeat when the main fact itself is new: a vote, ruling, arrest, opening, cancellation or changed date that the earlier item could not know, or another event, place, agency or person.",
+  "It is not a repeat when the main fact itself is new: a vote, ruling, arrest, opening, cancellation or changed date that the earlier item could not know, or another event, place, agency or person. A yearly or repeating event on another date is not a repeat.",
   'Reply with JSON only: {"new_fact": "<the main fact of the new lead, short>", "earlier_says": "<what the earlier item says about that fact, short>", "why": "<one short sentence>", "same_as": "<ref of the earlier item>" or null}',
 ].join(" ");
 export const isRepeatQuestion = (system: string): boolean =>
