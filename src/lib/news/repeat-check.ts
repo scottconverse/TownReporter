@@ -22,6 +22,7 @@ import {
   type DupCheckCandidate,
   type DupCheckChat,
   type DupCheckOutcome,
+  type DupCheckPair,
   type DupCheckPrinted,
   type SameStoryAnswer,
 } from "./dup-check.ts";
@@ -217,6 +218,9 @@ export async function runRepeatCheck(input: {
   candidates: readonly DupCheckCandidate[];
   existing: readonly MatchCandidateLead[];
   printed: readonly DupCheckPrinted[];
+  /** What the word rule matched. Each joins its lead's short list, so the
+   * answer here covers it too. */
+  pairs?: readonly DupCheckPair[];
   chat: DupCheckChat;
   concurrency?: number;
   /** New leads judged in one call. */
@@ -267,6 +271,12 @@ export async function runRepeatCheck(input: {
 
   const ranked = nearestEarlierItems(input);
   const near = ranked.map((docs) => docs.slice(0, REPEAT_NEAR));
+  for (const { candidate, kind, target } of input.pairs ?? []) {
+    const matched = ranked[candidate]?.find((doc) =>
+      doc.target.kind === "printed" ? kind === "printed" && doc.target.slug === target
+        : doc.target.kind === "lead" && kind === "lead" && doc.headline === target.trim());
+    if (matched && !near[candidate]!.includes(matched)) near[candidate]!.push(matched);
+  }
 
   const all = collectSameStoryPromptData(input);
   if (all.leads.length || all.printed.length || all.items.length > 1) {

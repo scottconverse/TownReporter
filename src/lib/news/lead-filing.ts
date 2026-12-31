@@ -545,8 +545,9 @@ export async function fileScanLeads(
       DUP-4 (Dec 30 2026): the repeat check's "same news" decides whatever the
       word rule thought. Before this, any weak word match, even to an unrelated
       lead, threw the answer away. The AI is sometimes wrong, so a repeat only
-      it saw is held with its reason, never dropped. Only a strong word match
-      is settled without it. Once the repeat check has said anything about a
+      it saw is held with its reason, never dropped. A strong word match
+      settles a lead only when the repeat check did not call it new beside that
+      same item ("21st Avenue" in a crash and in a crossing's reopening). Once the repeat check has said anything about a
       lead (a repeat, new, or no answer), no weaker rule below may drop that
       lead or fold it into another row.
     */
@@ -573,7 +574,7 @@ export async function fileScanLeads(
         { headline, source_urls: candidateUrls, topic },
         { headline: wordMatch.headline, source_urls: wordMatch.source_urls, topic: wordMatch.topic },
         place,
-      ) === "strong";
+      ) === "strong" && !calledNew;
     const sameStory = settledByWords ? null : dupCheck?.sameStory?.get(candidateIndex) ?? null;
     const repeatOf =
       sameStory?.kind === "new"
@@ -608,11 +609,6 @@ export async function fileScanLeads(
       const matched = wordMatch;
       matchedHeadline = matched.headline;
       const previewNewsPair = isAgendaPreviewNewsPair(headline, matched.headline);
-      const strength = matchStrength(
-        { headline, source_urls: candidateUrls, topic },
-        { headline: matched.headline, source_urls: matched.source_urls, topic: matched.topic },
-        place,
-      );
       if (previewNewsPair) {
         /*
          * Item 3: a preview and a news lead about the same agenda item are
@@ -627,7 +623,7 @@ export async function fileScanLeads(
         if (matched.status === "killed") initialStatus = "held";
         dupKind = "possible";
         filedCategory = "possible";
-      } else if (strength === "strong") {
+      } else if (settledByWords) {
         // Unit AK item 2: a strong match against a KILLED lead is normally
         // discarded -- only the stamp below moves. When the new finding says
         // something the killed lead never said, that would drop a real
@@ -746,7 +742,10 @@ export async function fileScanLeads(
           continue;
         } else {
           possibleDuplicateOf = matched.id;
-          if (matched.status === "killed" || (verdict?.same && !calledNew) || noOverruled) initialStatus = "held";
+          // DUP-4: "possible" is a few shared words ("21st Avenue"). When the
+          // repeat check compared the two and called the lead new, those words
+          // do not hold it, also when the older lead was killed.
+          if ((matched.status === "killed" && !calledNew) || (verdict?.same && !calledNew) || noOverruled) initialStatus = "held";
           dupKind = "possible";
           filedCategory = (verdict?.same && !calledNew) || noOverruled ? "repeat" : "possible";
         }

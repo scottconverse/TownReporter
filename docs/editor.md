@@ -374,12 +374,12 @@ The picker on the scan panel is for that press only. If a scan is already runnin
 
 ### Came back, and possible duplicates
 
-The scanner never throws a lead away. When the word rule finds nothing in a scan batch, the desk makes one extra model call. It compares every new lead with recent desk leads from the last 30 days (at most 300; killed leads are included), printed stories from the last 30 days (at most 150), and earlier leads of the same scan. If the call fails, the scan files leads as before.
+The scanner never deletes a lead because the AI thinks it is a repeat. The AI compares each new lead with its 12 nearest leads and printed stories of the last 60 days, and with the earlier leads of the same scan.
 
-- **Same story, no new fact:** the old lead is marked **Came back N times** (with the date), and nothing new is filed. A lead killed as a duplicate stays killed.
-- **Same story with a new fact:** the new lead is filed as **Held** and linked to the old lead as **Possible duplicate**.
-- **Same as an earlier lead of the same scan:** the new lead is merged into it, and the source links are joined.
-- **Matches a printed story:** the new lead is filed as **Held**, not Open.
+- **The AI says it is a repeat:** the new lead goes to **Held**, with the reason. It is linked to the earlier item.
+- **The AI says it is new:** a few shared words do not hold or fold the lead.
+- **No answer from the AI:** the lead says it was not checked, and the scan summary says so too.
+- **A strong word match the AI did not see as new:** the old lead is marked **Came back N times** (with the date), and nothing new is filed. A lead killed as a duplicate stays killed.
 
 An AI duplicate never lands in Open. When a linked lead needs your decision, press its **Possible duplicate** chip to open the story page, where **Compare these two leads** shows both side by side. The buttons are **Not a duplicate — move to New**, **Same story — kill this one**, and **Newer facts — reopen the old one**. On the Killed tab a line explains: “the scanner found this story again after you killed it. It was not refiled. Back returns it to New.”
 

@@ -2925,6 +2925,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
                 candidates,
                 existing,
                 printed,
+                pairs: collected.pairs,
                 chat,
                 // A model on this machine answers one call at a time.
                 ...(answering === "qwen-local" || answering === "local-model"

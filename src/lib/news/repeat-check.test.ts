@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { fileScanLeads, type SqlTag } from "./lead-filing.ts";
 import { parseDupCheckReply, SAME_STORY_SYSTEM, type DupCheckChat, type DupCheckOutcome, type DupCheckPair, type DupCheckPrinted } from "./dup-check.ts";
-import type { MatchCandidateLead } from "./lead-match.ts";
+import { matchStrength, type MatchCandidateLead } from "./lead-match.ts";
 import { isRepeatQuestion, REPEAT_FINAL_SYSTEM, repeatRecordsJson, runRepeatCheck } from "./repeat-check.ts";
 import { printedDupChip, repeatHoldReason, scanDecisionsSentence } from "./desk-copy.ts";
 
@@ -112,6 +112,33 @@ describe("what the repeat check reads", () => {
       chat: judging(() => null, seen),
     });
     assert.match(JSON.stringify(seen), /A plan stops\. \/ A federal judge stopped the spraying\./);
+  });
+
+  it("shows the item the word rule matched, also past the twelfth place", async () => {
+    const near = Array.from({ length: 14 }, (_, i) => lead(i + 1, `Longmont picks a new flag design number ${i}`));
+    const seen: Shown[] = [];
+    await runRepeatCheck({
+      candidates: [found("Longmont picks a new flag design")], existing: [...near, lead(99, "Crash on 21st Avenue")], printed: [],
+      pairs: [{ key: "k", id: 1, candidate: 0, kind: "lead", headline: "", why: "", otherHeadline: "", otherWhy: "", target: "Crash on 21st Avenue" }],
+      chat: judging(() => null, seen),
+    });
+    assert.equal(seen[0]!.near.length, 13);
+    assert.ok(refOf(seen[0]!, "Crash"));
+  });
+
+  it("files a lead open when the AI calls it new beside a killed lead with a few shared words", async () => {
+    const killed = { ...lead(486, "Pickup and Motorcycle in 'Serious' Crash on North Longmont's 21st Avenue"), status: "killed" };
+    const news = found("21st Avenue Railroad Crossing to Reopen Nov. 25 After Quiet Zone Work");
+    const answer = await runRepeatCheck({ candidates: [news], existing: [killed], printed: [], chat: judging(() => null) });
+    assert.equal((await file([news], [killed], answer)).rows[0]!.status, "new");
+    const silent = await runRepeatCheck({ candidates: [news], existing: [killed], printed: [], wait: noWait, chat: async () => ({ ok: false, error: "down" }) });
+    assert.equal((await file([news], [killed], silent)).rows[0]!.status, "held");
+    // The same two items, rated a strong match by the words.
+    const strong = { ...news, topic: "transportation", source_urls: ["https://longmontcolorado.gov/news/21st-railroad-crossing-reopen-nov-25/", "https://www.longmontcolorado.gov/"] };
+    const crash = { ...killed, topic: "public-safety", source_urls: ["https://www.dailycamera.com/news/crime-public-safety/"] };
+    const read = await runRepeatCheck({ candidates: [strong], existing: [crash], printed: [], chat: judging(() => null) });
+    assert.equal(matchStrength(strong, crash, PLACE), "strong");
+    assert.equal((await file([strong], [crash], read)).rows[0]!.status, "new");
   });
 
   it("gives an item the finder names a place on the short list, even with no shared word", async () => {
