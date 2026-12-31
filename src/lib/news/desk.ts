@@ -2070,7 +2070,7 @@ async function queryDupCheckPrinted(context: { newsroomId: number }): Promise<Du
   const rows = await sql<
     Omit<DupCheckPrinted, "lead_source_urls"> & { lead_source_urls: string | null }
   >`
-    select a.slug, a.headline, a.dek, a.topic, a.published_at, left(a.body, 700) as body,
+    select a.slug, a.headline, a.dek, a.topic, a.published_at, left(a.body, 2400) as body,
       l.headline as lead_headline, l.why as lead_why, l.topic as lead_topic,
       l.source_urls as lead_source_urls, l.created_at::text as lead_created_at
     from articles a

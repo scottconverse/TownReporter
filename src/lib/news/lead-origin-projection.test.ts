@@ -139,6 +139,8 @@ test("real queue and story projections carry persisted scanner provenance and im
   await pg.exec(
     await readFile(new URL("../../../migrations/0113_lead_dup_ai_check.sql", import.meta.url), "utf8"),
   );
+  // Migration 0171: the Queue row also says when a lead was not checked for repeats.
+  await pg.exec("alter table leads add column repeat_unchecked boolean not null default false");
   try {
     for (const name of ["listLeads", "getLead"] as const) {
       const result = await pg.query<{ scan_run_id: number | null }>(

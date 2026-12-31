@@ -35,6 +35,8 @@ export const REPEAT_NEAR = 12;
 export const REPEAT_GROUP = 1;
 /** Characters shown from the start of a printed story. */
 const PRINTED_OPENING = 500;
+/** Characters of facts shown for each item in the final question. */
+const FINAL_FACTS = 1800;
 /** For a slow model on this machine: fewer calls, a little less exact. */
 export const REPEAT_LOCAL_GROUP = 6;
 /** New leads per call of the long-list finder. */
@@ -90,7 +92,19 @@ export const REPEAT_SYSTEM = repeatSystem("");
 export const REPEAT_SYSTEM_PLANS = repeatSystem(
   " An item about a vote, meeting or deadline that is still to come reports only the plan, so it is a repeat when an earlier item already gave that plan.",
 );
-export const isRepeatQuestion = (system: string): boolean => system === REPEAT_SYSTEM || system === REPEAT_SYSTEM_PLANS;
+/* Asked when the two looks differ: one lead beside the earlier item it may
+ * repeat, with the facts of both. More looks at the same headlines did not
+ * settle these leads; the facts do. */
+export const REPEAT_FINAL_SYSTEM = [
+  "You are the assignment editor of a local news site. One new lead came in, and the desk is not sure that it is news. You get the new lead and the earlier items that may already have it, each with its facts.",
+  DECIDE_FROM_THE_TEXT,
+  "Work in this order. Name the main fact of the new lead. Look for that fact in the earlier items, and name what they say about it. Then decide.",
+  "It is a repeat when a reader of the earlier item already knows the main fact, also when the new lead uses other words, comes from another outlet, covers one part of the earlier item, announces again a date that was already given, or adds a small detail (an hour, a price, a name, a quote).",
+  "It is not a repeat when the main fact itself is new: a vote, ruling, arrest, opening, cancellation or changed date that the earlier item could not know, or another event, place, agency or person.",
+  'Reply with JSON only: {"new_fact": "<the main fact of the new lead, short>", "earlier_says": "<what the earlier item says about that fact, short>", "why": "<one short sentence>", "same_as": "<ref of the earlier item>" or null}',
+].join(" ");
+export const isRepeatQuestion = (system: string): boolean =>
+  system === REPEAT_SYSTEM || system === REPEAT_SYSTEM_PLANS || system === REPEAT_FINAL_SYSTEM;
 
 type Target =
   | { kind: "lead"; leadId: number }
@@ -102,6 +116,8 @@ type Doc = {
   date: string;
   headline: string;
   why: string;
+  /** All we know of the item, for the final question. */
+  facts: string;
   weights: Map<string, number>;
   norm: number;
 };
@@ -118,6 +134,9 @@ function wordsOf(text: string): Set<string> {
   return out;
 }
 
+const factsOf = (parts: readonly unknown[]): string =>
+  parts.map((part) => String(part ?? "").trim()).filter(Boolean).join(" / ").replace(/\s+/g, " ").slice(0, FINAL_FACTS);
+
 /** Every earlier item each candidate may repeat, most similar first. */
 export function nearestEarlierItems(input: {
   candidates: readonly DupCheckCandidate[];
@@ -131,26 +150,27 @@ export function nearestEarlierItems(input: {
   };
   const today = new Date().toISOString();
   type Draft = Omit<Doc, "weights" | "norm"> & { head: Set<string>; words: Set<string> };
-  const draft = (target: Target, date: unknown, headline: unknown, why: unknown, extra = ""): Draft => {
+  const draft = (target: Target, date: unknown, headline: unknown, why: unknown, facts: readonly unknown[], extra = ""): Draft => {
     const h = String(headline ?? "").trim();
     const w = String(why ?? "").trim();
     const day = date instanceof Date ? date.toISOString() : String(date ?? "");
-    return { target, date: day.slice(0, 10), headline: h, why: w, head: wordsOf(h), words: wordsOf(`${h} ${w} ${extra}`) };
+    return { target, date: day.slice(0, 10), headline: h, why: w, facts: factsOf(facts), head: wordsOf(h), words: wordsOf(`${h} ${w} ${extra}`) };
   };
   const earlier = [
     ...input.existing
       .filter((lead) => MATCHABLE_STATUSES.has(lead.status) && recent(lead.created_at))
-      .map((lead) => draft({ kind: "lead", leadId: lead.id }, lead.created_at, lead.headline, lead.why)),
+      .map((lead) => draft({ kind: "lead", leadId: lead.id }, lead.created_at, lead.headline, lead.why, [lead.why, lead.evidence])),
     ...input.printed
       .filter((story) => recent(story.published_at))
       .map((story) =>
         draft({ kind: "printed", slug: story.slug }, story.published_at, story.headline,
           [story.dek, String(story.body ?? "").replace(/\s+/g, " ").slice(0, PRINTED_OPENING)].filter(Boolean).join(" / "),
+          [story.dek, story.body],
           `${story.lead_headline ?? ""} ${story.lead_why ?? ""}`)),
   ];
   const drafts = [
     ...earlier,
-    ...input.candidates.map((lead, candidate) => draft({ kind: "new", candidate }, today, lead.headline, lead.why)),
+    ...input.candidates.map((lead, candidate) => draft({ kind: "new", candidate }, today, lead.headline, lead.why, [lead.why, lead.evidence])),
   ];
   const seenIn = new Map<string, number>();
   for (const doc of drafts) for (const word of doc.words) seenIn.set(word, (seenIn.get(word) ?? 0) + 1);
@@ -201,7 +221,7 @@ export async function runRepeatCheck(input: {
   concurrency?: number;
   /** New leads judged in one call. */
   groupSize?: number;
-  /** Ask twice and settle a difference with three more answers. Default true. */
+  /** Ask twice and settle a difference with the final question, asked three times. Default true. */
   secondLook?: boolean;
   /** True once the editor cancelled the scan: no further call is made. */
   cancelled?: () => boolean;
@@ -213,6 +233,7 @@ export async function runRepeatCheck(input: {
   const asked = input.candidates.flatMap((lead, index) => (String(lead.headline ?? "").trim() ? [index] : []));
   type Answer = { target: Target | null; why: string };
   const votes = new Map<number, Answer[]>(asked.map((candidate) => [candidate, []]));
+  const finals = new Map<number, Answer[]>();
   let model: string | null = null;
   let lastError = "";
   /* A server that is down must not hold the scan for every lead in turn. The
@@ -262,21 +283,11 @@ export async function runRepeatCheck(input: {
     });
   }
 
-  /* How each look asks: the wording, and the order of the short list. */
-  const nearest = (docs: Doc[]) => docs;
-  const reversed = (docs: Doc[]) => [...docs].reverse();
-  const newest = (docs: Doc[]) => [...docs].sort((a, b) => b.date.localeCompare(a.date));
-  const LOOKS = [
-    { system: REPEAT_SYSTEM, order: nearest },
-    { system: REPEAT_SYSTEM_PLANS, order: reversed },
-    { system: REPEAT_SYSTEM, order: reversed },
-    { system: REPEAT_SYSTEM_PLANS, order: nearest },
-    { system: REPEAT_SYSTEM, order: newest },
-  ] as const;
-
-  /** One look at a few leads. */
+  /** One look at a few leads. The second look has the other wording and shows
+   * the list from the other end. */
   const judge = async (group: readonly number[], number: number) => {
-    const { system, order } = LOOKS[number]!;
+    const system = number ? REPEAT_SYSTEM_PLANS : REPEAT_SYSTEM;
+    const order = (docs: Doc[]) => (number ? [...docs].reverse() : docs);
     const heard = new Set<number>();
     const refs = new Map<string, Target>();
     const user = JSON.stringify(
@@ -308,6 +319,27 @@ export async function runRepeatCheck(input: {
       votes.get(candidate)!.push(answer);
     }
   };
+  /** The final question about one lead whose two looks differ. */
+  const settle = async (candidate: number) => {
+    const named = votes.get(candidate)!.flatMap(({ target }) => (target ? [earlierItemKey(target)] : []));
+    const docs = near[candidate]!.filter((doc) => named.includes(earlierItemKey(doc.target)));
+    const lead = input.candidates[candidate]!;
+    const text = await ask(REPEAT_FINAL_SYSTEM, JSON.stringify({
+      new_lead: { date: new Date().toISOString().slice(0, 10), headline: String(lead.headline).trim(), facts: factsOf([lead.why, lead.evidence]) },
+      earlier: docs.map(({ date, headline, facts }, index) => ({ ref: String.fromCharCode(97 + index), date, headline, facts })),
+    }), judging);
+    const row = text == null ? undefined : jsonObjectsIn(text).find((found) => "same_as" in found);
+    if (!row) return;
+    const ref = row.same_as == null ? "" : String(row.same_as).trim();
+    const same = docs[ref.charCodeAt(0) - 97];
+    const isNew = !ref || /^(null|none)$/i.test(ref);
+    if (!isNew && (ref.length !== 1 || !same)) return;
+    const why = readReason(row.why);
+    finals.set(candidate, [
+      ...(finals.get(candidate) ?? []),
+      isNew ? { target: null, why } : { target: same!.target, why: why || "same story" },
+    ]);
+  };
   for (const candidate of asked)
     if (!near[candidate]!.length) votes.get(candidate)!.push({ target: null, why: "nothing earlier to compare" });
   const compared = asked.filter((candidate) => near[candidate]!.length);
@@ -323,15 +355,17 @@ export async function runRepeatCheck(input: {
   if (input.secondLook ?? true) {
     await look(compared, 1);
     const unsettled = compared.filter(split);
-    for (const number of [2, 3, 4]) await look(unsettled, number);
+    await inTurn([...unsettled, ...unsettled, ...unsettled], width, settle);
   }
   // Ask once more, one at a time, for whatever came back cut off or unreadable.
   await look(missing(), 0, 1);
 
-  /* The majority decides. A difference nobody settled counts as new: the lead
-   * shows in Open, where the editor sees it. */
+  /* The majority decides, and the final question overrules the looks. A
+   * difference nobody settled counts as new: the lead shows in Open, where the
+   * editor sees it. */
   const answers = new Map<number, Answer>();
-  for (const [candidate, given] of votes) {
+  for (const [candidate, looks] of votes) {
+    const given = finals.get(candidate) ?? looks;
     if (!given.length) continue;
     const repeats = given.filter((answer) => answer.target);
     const isRepeat = repeats.length * 2 > given.length;

@@ -262,6 +262,7 @@ export function printedPairKey(candidate: number, slug: string): string {
 export type DupCheckCandidate = {
   headline?: string;
   why?: string;
+  evidence?: string;
   topic?: string;
   source_urls?: string[];
 };

@@ -131,7 +131,7 @@ it("the scheduled worker persists actual scan outputs when fetched text contains
             answer changes nothing about this NUL-persistence test.
           */
           if (codexCalls > 1) {
-            return { ok: true as const, text: "[]", provider: "codex" as const, model: "selected-terra" };
+            return { ok: true as const, text: '[{"n":1,"why":"other news","same_as":null}]', provider: "codex" as const, model: "selected-terra" };
           }
           /*
             The fetched page is not the only place a NUL arrives from. A model
@@ -168,7 +168,7 @@ it("the scheduled worker persists actual scan outputs when fetched text contains
     else process.env.ANTHROPIC_API_KEY = oldAnthropic;
   }
 
-  assert.equal(codexCalls, 5, "one scan call, the long list, two looks at the lead and one more try for its missing answer");
+  assert.equal(codexCalls, 4, "one scan call, the long list and two looks at the lead");
   assert.equal(
     (await sql.query("select 1 from snapshots where source_id=$1", [source.id])).length,
     1,

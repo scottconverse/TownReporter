@@ -4,7 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { fileScanLeads, type SqlTag } from "./lead-filing.ts";
 import { parseDupCheckReply, SAME_STORY_SYSTEM, type DupCheckChat, type DupCheckOutcome, type DupCheckPair, type DupCheckPrinted } from "./dup-check.ts";
 import type { MatchCandidateLead } from "./lead-match.ts";
-import { isRepeatQuestion, repeatRecordsJson, runRepeatCheck } from "./repeat-check.ts";
+import { isRepeatQuestion, REPEAT_FINAL_SYSTEM, repeatRecordsJson, runRepeatCheck } from "./repeat-check.ts";
 import { printedDupChip, repeatHoldReason, scanDecisionsSentence } from "./desk-copy.ts";
 
 /*
@@ -17,13 +17,20 @@ const PLACE = { city: "Longmont", state: "Colorado", county: "Boulder" };
 const noWait = async () => {};
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 
-type Shown = { n: number; headline: string; near: { ref: string; headline: string }[] };
+type Shown = { n: number; headline: string; near: { ref: string; headline: string; facts?: string }[]; facts?: string };
+type Final = { new_lead: { headline: string; facts: string }; earlier: Shown["near"] };
 
 /** Judges by a rule on the text shown; the long-list finder answers nothing. */
 const judging = (pick: (item: Shown) => string | null, seen: Shown[] = []): DupCheckChat =>
   async (system, user) => {
     if (system === SAME_STORY_SYSTEM) return { ok: true, text: "[]" };
     assert.ok(isRepeatQuestion(system));
+    if (system === REPEAT_FINAL_SYSTEM) {
+      const { new_lead, earlier } = JSON.parse(user) as Final;
+      const item: Shown = { n: 0, ...new_lead, near: earlier };
+      seen.push(item);
+      return { ok: true, text: JSON.stringify({ why: "same facts", same_as: pick(item) }), model: "deepseek" };
+    }
     const items = JSON.parse(user) as Shown[];
     seen.push(...items);
     return {
@@ -178,9 +185,9 @@ describe("when the model answers badly or not at all", () => {
     });
 
   for (const [given, held] of [
-    ["yes yes", true], ["no no", false], ["yes no yes no yes", true], ["no yes no yes no", false], ["no yes yes yes no", true],
+    ["yes yes", true], ["no no", false], ["yes no yes no yes", true], ["no yes no yes no", false], ["no yes yes yes yes", true],
   ] as const)
-    it(`takes the majority of the looks: ${given}`, async () => {
+    it(`two looks, and the final question when they differ: ${given}`, async () => {
       const says = given.split(" ");
       let look = 0;
       const outcome = await runRepeatCheck({
@@ -191,6 +198,31 @@ describe("when the model answers badly or not at all", () => {
       assert.equal(outcome.sameStory?.get(0)?.kind === "lead", held);
       assert.equal(outcome.foundNew.has(0), !held);
     });
+
+  it("asks the final question about the named item only, with the facts of both", async () => {
+    const seen: Shown[] = [];
+    let look = 0;
+    await runRepeatCheck({
+      candidates: [{ ...found("Longmont picks a new flag"), evidence: "The council chose the design on Tuesday." }],
+      existing: [{ ...lead(1, "Longmont chooses new flag"), evidence: "The vote was 6-1." }, lead(2, "Longmont flag survey closes")],
+      printed: [], wait: noWait, chat: judging((item) => (look++ ? refOf(item, "chooses") : null), seen),
+    });
+    assert.equal(seen.length, 5);
+    assert.deepEqual(seen[4]!.near.map((row) => row.headline), ["Longmont chooses new flag"]);
+    assert.match(seen[4]!.near[0]!.facts!, /6-1/);
+    assert.match(seen[4]!.facts!, /on Tuesday/);
+  });
+
+  it("keeps a lead open when nobody answers the final question", async () => {
+    let look = 0;
+    const answer = judging((item) => (look++ ? refOf(item, "new flag") : null));
+    const outcome = await runRepeatCheck({
+      candidates: [candidates[0]!], existing, printed: [], wait: noWait,
+      chat: async (system, user, max) => (system === REPEAT_FINAL_SYSTEM ? { ok: true, text: "I cannot say" } : answer(system, user, max)),
+    });
+    assert.equal(outcome.sameStory?.size, 0);
+    assert.equal(outcome.unchecked.size, 0);
+  });
 
   it("waits and asks again when the server is busy", async () => {
     let calls = 0;
