@@ -2110,6 +2110,13 @@ export function resurfacedSummarySentence(input: {
   return `${bits.join("; ")}.${noExample}`;
 }
 
+/** What the desk says when leads were filed with no answer from the repeat check, or "". */
+export function repeatUncheckedSentence(unchecked: number): string {
+  return unchecked > 0
+    ? `The AI did not answer, so ${unchecked} new lead${unchecked === 1 ? " was" : "s were"} not checked for repeats.`
+    : "";
+}
+
 /**
  * THE COUNTS OF WHAT THE PASS DECIDED, in one short plain sentence.
  *
@@ -2133,7 +2140,7 @@ export function resurfacedSummarySentence(input: {
  * reviewable rather than mysterious -- Reuters Tracer's rule that a scoring
  * decision stays explainable.
  *
- * Silent when all three counts are zero: a run that decided nothing says
+ * Silent when every count is zero: a run that decided nothing says
  * nothing.
  */
 export function scanDecisionsSentence(input: {
@@ -2147,6 +2154,10 @@ export function scanDecisionsSentence(input: {
   /** Leads held because their pages are old (page-date.ts). */
   oldNewsHeld?: number;
   firstOldNews?: { headline: string; day: string };
+  /** Leads the AI read as repeats and filing held. */
+  repeatsHeld?: number;
+  /** Leads filed with no answer from the repeat check. */
+  repeatUnchecked?: number;
 }): string {
   const dropped: string[] = [];
   if (input.standingPageDropped > 0) {
@@ -2170,6 +2181,8 @@ export function scanDecisionsSentence(input: {
       `stamped ${input.repeatsStamped} repeat${input.repeatsStamped === 1 ? "" : "s"} onto stories already in the paper`,
     );
   }
+  const repeats = input.repeatsHeld ?? 0;
+  if (repeats > 0) clauses.push(`held ${repeats} repeat${repeats === 1 ? "" : "s"}`);
   const held = input.oldNewsHeld ?? 0;
   if (held > 0) {
     const first = input.firstOldNews;
@@ -2177,8 +2190,10 @@ export function scanDecisionsSentence(input: {
       `held ${held} old ${held === 1 ? "story" : "stories"}${first ? ` — e.g. '${first.headline.slice(0, 120)}', from a page dated ${plainDay(first.day)}` : ""}`,
     );
   }
-  if (!clauses.length) return "";
-  return `This scan ${clauses.join("; ")}.`;
+  const unchecked = input.repeatUnchecked ?? 0;
+  const warning = repeatUncheckedSentence(unchecked);
+  if (!clauses.length) return warning;
+  return `${warning ? `${warning} ` : ""}This scan ${clauses.join("; ")}.`;
 }
 
 /**
@@ -2475,6 +2490,16 @@ export function dupAiReason(value: string | null | undefined): string | null {
   return line || null;
 }
 
+/** Why the repeat check held a lead, for its row in Held, or null. */
+export function repeatHoldReason(lead: DupAiVerdictFields & { status: string; dup_kind?: string | null }): string | null {
+  // A story that came back with new facts is held to be read, not as a repeat.
+  if (lead.status !== "held" || lead.dup_kind === "developing") return null;
+  const why = lead.dup_ai_printed_same === true
+    ? dupAiReason(lead.dup_ai_printed_why)
+    : lead.dup_ai_same === true ? dupAiReason(lead.dup_ai_why) : null;
+  return why ? `Held as a repeat. ${why}` : null;
+}
+
 /**
  * "≈ PRINTED" false positives (real case, 2026-09-02): properNounOverlap
  * used to count ANY two capitalised words shared between a lead and a
@@ -2598,7 +2623,14 @@ export function printedDupChip(
   published: readonly { slug: string; headline: string; topic?: string | null; published_at: string }[],
   place?: NewsroomPlace | null,
 ): PrintedDup | null {
-  const dup = nearDuplicate({ headline: lead.headline, topic: lead.topic ?? undefined }, published, place);
+  const named = lead.dup_ai_printed_same === true
+    ? published.find((story) => story.slug === lead.dup_ai_printed_slug)
+    : undefined;
+  /* The AI named the story this lead repeats: show that one, also when the two
+   * headlines share no words (DUP-4). */
+  const dup = named
+    ? { slug: named.slug, publishedAt: named.published_at, note: named.headline, headline: named.headline }
+    : nearDuplicate({ headline: lead.headline, topic: lead.topic ?? undefined }, published, place);
   if (!dup) return null;
   if (lead.dup_ai_printed_slug !== dup.slug) return dup;
   if (lead.dup_ai_printed_same === false) return null;

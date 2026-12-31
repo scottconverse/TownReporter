@@ -27,6 +27,7 @@ import {
   cameBackLabel,
   DEVELOPING_LABEL,
   dupAiReason,
+  repeatHoldReason,
   duplicateLinkState,
   killedAsDuplicateNote,
   killRecordLine,
@@ -701,6 +702,7 @@ export function LeadRowView({
         {roomy && lead.status === "held" && oldNewsReason(lead.why) ? (
           <p className="meta">{oldNewsReason(lead.why)}</p>
         ) : null}
+        {roomy && repeatHoldReason(lead) ? <p className="meta">{repeatHoldReason(lead)}</p> : null}
         {onBatchSelect ? (
           <label className="meta">
             <input
@@ -989,6 +991,14 @@ export function LeadFlags({ lead, dup }: { lead: LeadRow; dup?: PrintedDup | nul
           title={`${HOME_OR_LIST_SOURCE_WARNING}: ${listPageSources.join(" ")} — the link is kept on the lead; open the story's own page before you rely on it.`}
         >
           {HOME_OR_LIST_SOURCE_WARNING}
+        </span>
+      ) : null}
+      {lead.repeat_unchecked && lead.status !== "published" && lead.status !== "killed" ? (
+        <span
+          className="chip repeat-unchecked"
+          title="The AI did not answer when the scan asked if this lead is a repeat. Look for the same story before you publish it."
+        >
+          Not checked for repeats
         </span>
       ) : null}
       {lead.origin === "import" ? (

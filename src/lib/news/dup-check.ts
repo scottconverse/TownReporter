@@ -157,6 +157,12 @@ export type DupCheckOutcome = {
    * applied; neither is ever read as "not a duplicate".
    */
   sameStory?: ReadonlyMap<number, SameStoryAnswer>;
+  /** Candidates the repeat check got no answer for (repeat-check.ts). */
+  unchecked?: ReadonlySet<number>;
+  /** Candidates the repeat check read and called new, each with the keys
+   * (`earlierItemKey`) of the items it was compared with. "New" says nothing
+   * about an item that is not in that set. */
+  foundNew?: ReadonlyMap<number, ReadonlySet<string>>;
 };
 
 /**
@@ -187,6 +193,12 @@ export type SameStoryAnswer =
   | { kind: "new"; candidate: number; why: string };
 
 /** A batch candidate as the same-story finder shows it to the model. */
+/** One name for the thing an answer points at. */
+export const earlierItemKey = (
+  target: { kind: "lead"; leadId: number } | { kind: "printed"; slug: string } | { kind: "new"; candidate: number },
+): string =>
+  target.kind === "lead" ? `lead ${target.leadId}` : target.kind === "printed" ? `story ${target.slug}` : `new ${target.candidate}`;
+
 export type SameStoryItem = { n: number; headline: string; why: string };
 export type SameStoryLeadRef = {
   ref: string;
@@ -473,7 +485,7 @@ export function whySaysNotSame(why: string): boolean {
  * local model that took the guidance at its word was still looking things up
  * when its ten minutes ran out (Dec 28 2026).
  */
-const DECIDE_FROM_THE_TEXT =
+export const DECIDE_FROM_THE_TEXT =
   "Everything you need is in this message. Decide from that text alone: call no tools and look nothing up, even if a later instruction says to use tools. Answer at once.";
 
 /** The same-story question, using the same bar as `DUP_CHECK_SYSTEM`. */
@@ -506,7 +518,7 @@ export function parseSameStoryReply(
   data: SameStoryPromptData,
 ): Map<number, SameStoryAnswer> {
   const out = new Map<number, SameStoryAnswer>();
-  const entries = jsonArrayIn(text);
+  const entries = jsonArrayIn(text)?.entries;
   if (!entries) return out;
   const itemPositions = new Map(data.items.map((item) => [item.n, item.n - 1]));
   const leadRefs = new Map(data.leads.map((lead) => [lead.ref, lead]));
@@ -606,6 +618,8 @@ export function combineDupCheckOutcomes(
     asked: (pairCheck?.asked ?? 0) + (sameStoryCheck?.asked ?? 0),
     skipped: pairCheck?.skipped ?? 0,
     ...(sameStory ? { sameStory } : {}),
+    ...(sameStoryCheck?.unchecked ? { unchecked: sameStoryCheck.unchecked } : {}),
+    ...(sameStoryCheck?.foundNew ? { foundNew: sameStoryCheck.foundNew } : {}),
   };
 }
 
@@ -653,7 +667,7 @@ export function dupCheckPromptUser(pairs: readonly DupCheckPair[]): string {
  * `node --test` process without the provider registry behind it: the reply
  * shape is a list this module itself asked for, and a fence or a sentence of
  * preamble around it is the only thing to tolerate. */
-function jsonArrayIn(text: string): unknown[] | null {
+function jsonArrayIn(text: string): { entries: unknown[]; whole: boolean } | null {
   const trimmed = text.trim();
   const attempts: string[] = [trimmed];
   const open = trimmed.indexOf("[");
@@ -665,18 +679,34 @@ function jsonArrayIn(text: string): unknown[] | null {
   for (const attempt of attempts) {
     try {
       const parsed = JSON.parse(attempt);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) return { entries: parsed, whole: true };
       if (parsed && typeof parsed === "object") {
         for (const key of ["pairs", "verdicts", "results", "answers"]) {
           const value = (parsed as Record<string, unknown>)[key];
-          if (Array.isArray(value)) return value;
+          if (Array.isArray(value)) return { entries: value, whole: true };
         }
       }
     } catch {
       // Try the next shape.
     }
   }
-  return null;
+  // Dec 30 2026 (DUP-4): a cut-off list, or one object per line with no list
+  // around it, still holds whole answers. Both used to lose every one.
+  const entries = jsonObjectsIn(trimmed);
+  return entries.length ? { entries, whole: false } : null;
+}
+
+/** Every complete flat JSON object in a reply, whatever surrounds them. */
+export function jsonObjectsIn(text: string): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  for (const [chunk] of text.matchAll(/\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*\}/g)) {
+    try {
+      out.push(JSON.parse(chunk) as Record<string, unknown>);
+    } catch {
+      // Not a whole object: skip it.
+    }
+  }
+  return out;
 }
 
 /** A model's yes/no, in the shapes a cheap model actually writes it. Anything
@@ -694,7 +724,7 @@ function readSame(value: unknown): boolean | null {
 }
 
 /** One clean line to show under a chip, or "". */
-function readReason(value: unknown): string {
+export function readReason(value: unknown): string {
   const raw = typeof value === "string" ? value : "";
   // storableText first, for the reason every other model-written string in
   // this desk gets it (see storable-text.ts): a NUL in the sentence would
@@ -730,12 +760,12 @@ export function parseDupCheckReply(
   pairs: readonly DupCheckPair[],
 ): Map<string, DupCheckVerdict> {
   const out = new Map<string, DupCheckVerdict>();
-  const entries = jsonArrayIn(text);
-  if (!entries) return out;
+  const reply = jsonArrayIn(text);
+  if (!reply) return out;
   const byId = new Map<number, DupCheckPair>();
   for (const pair of pairs) byId.set(pair.id, pair);
 
-  entries.forEach((entry, index) => {
+  reply.entries.forEach((entry, index) => {
     if (!entry || typeof entry !== "object") return;
     const row = entry as Record<string, unknown>;
     const rawId = row.id ?? row.pair ?? row.pairId;
@@ -745,7 +775,8 @@ export function parseDupCheckReply(
         : typeof rawId === "string" && /^\d+$/.test(rawId.trim())
           ? Number(rawId.trim())
           : null;
-    const pair = numericId != null ? byId.get(numericId) : pairs[index];
+    // In a damaged reply an entry may be missing, so a position proves nothing.
+    const pair = numericId != null ? byId.get(numericId) : reply.whole ? pairs[index] : undefined;
     if (!pair) return;
     const same = readSame(row.same ?? row.match ?? row.duplicate);
     if (same == null) return;

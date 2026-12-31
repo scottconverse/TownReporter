@@ -148,6 +148,8 @@ export type LeadRow = {
   dup_ai_printed_why?: string | null;
   /** The published story that chip verdict was about. */
   dup_ai_printed_slug?: string | null;
+  /** Migration 0171. The repeat check got no answer for this lead. */
+  repeat_unchecked?: boolean;
   /** Migration 0094. The reason recorded when this lead was killed, shown on
    * its page and beside any finding filed against it (Unit AK items 4 and 6).
    * Null for a kill with no stated reason, and for every lead killed before

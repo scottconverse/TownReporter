@@ -7,6 +7,7 @@ import { getSql, withTransaction } from "../db.ts";
 import type { DeskJob } from "./jobs.ts";
 import { applyMigrationsToTestPglite } from "../test-support/pglite-migrations.ts";
 import { DUP_CHECK_SYSTEM, SAME_STORY_SYSTEM } from "./dup-check.ts";
+import { REPEAT_SYSTEM } from "./repeat-check.ts";
 
 /*
   D162 (Scott, Oct 19 2026: "why don't you update the queue live while it's
@@ -103,7 +104,7 @@ function fakeModel(runId: number) {
       return dupCalls;
     },
     grokChat: async (system: string) => {
-      if (system === SAME_STORY_SYSTEM || system === DUP_CHECK_SYSTEM) {
+      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(system)) {
         dupCalls += 1;
         return { ok: true as const, text: "[]" };
       }
@@ -186,6 +187,10 @@ it("starts a manual scan's first model batch and files its leads before the last
   const user = `live-queue-${room}`;
   const { runId, job } = await seedManualScan(user, room, STREAM_SOURCE_COUNT);
   const sql = await getSql();
+  // With nothing earlier on the desk or in print, the repeat check has no question to ask.
+  await sql`
+    insert into leads(user_id,newsroom_id,headline,why,topic,source_urls,evidence,newsworthiness,status)
+    values(${user},${room},'Longmont library adds Sunday hours','The library opens on Sundays.','council','[]','e',7,'new')`;
   let fetchCalls = 0;
   let firstModelCallAtFetchCalls: number | null = null;
   let leadWasFiledBeforeLastFetchFinished = false;
@@ -212,7 +217,7 @@ it("starts a manual scan's first model batch and files its leads before the last
       return { text: pageText(url), titleHint: "Agenda", extras: [] };
     },
     grokChat: async (system: string) => {
-      if (system === SAME_STORY_SYSTEM || system === DUP_CHECK_SYSTEM) {
+      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(system)) {
         duplicateCalls += 1;
         return { ok: true as const, text: "[]" };
       }
@@ -258,7 +263,7 @@ it("a scheduled scan still waits for every fetch before its first model batch", 
       return { text: pageText("https://scheduled.example.test/agenda"), titleHint: "Agenda", extras: [] };
     },
     grokChat: async (system: string) => {
-      if (system === SAME_STORY_SYSTEM || system === DUP_CHECK_SYSTEM)
+      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(system))
         return { ok: true as const, text: "[]" };
       scanCalls += 1;
       if (scanCalls === 1) firstModelCallAfterLastFetch = lastFetchFinished;
@@ -285,7 +290,7 @@ it("a failed middle batch keeps the leads from the batches on either side", asyn
   await scan(job, {
     ingestUrl: async (url: string) => ({ text: pageText(url), titleHint: "Agenda", extras: [] }),
     grokChat: async (system: string) => {
-      if (system === SAME_STORY_SYSTEM || system === DUP_CHECK_SYSTEM)
+      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(system))
         return { ok: true as const, text: "[]" };
       scanCalls += 1;
       if (scanCalls === 2) return { ok: false as const, error: "Middle scan batch failed." };
@@ -334,7 +339,7 @@ it("an early-filed lead from a cross-domain attachment still links to its source
       extras: url === parentUrl ? [attachmentUrl] : [],
     }),
     grokChat: async (system: string) => {
-      if (system === SAME_STORY_SYSTEM || system === DUP_CHECK_SYSTEM)
+      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(system))
         return { ok: true as const, text: "[]" };
       scanCalls += 1;
       return {
@@ -361,7 +366,7 @@ it("an early-filed lead from a cross-domain attachment still links to its source
   Scott, Oct 31 2026: one manual scan filed the DA's no-charge decision three
   times (dev run 107: leads 969, 976, 978), in different batches and in
   different words. This runs the real scan with two batches. Batch two's
-  reworded copy must reach the AI same-story check together with the lead
+  reworded copy must reach the AI repeat check together with the lead
   batch one filed, and the answer must keep it off the Queue as a new lead.
 */
 const DA_FIRST = lead("Boulder County DA's Office announces no charges against Longmont Officer Joshua Barry in Dariss Yearby shooting");
@@ -372,24 +377,20 @@ it("a reworded copy of a story filed in an earlier batch of the same manual scan
   const user = `live-queue-${room}`;
   const { runId, job } = await seedManualScan(user, room);
   let scanCalls = 0;
-  let batchOneLeadOfferedToFinder = false;
+  let batchOneLeadOffered = false;
 
   await scan(job, {
     ingestUrl: async (url: string) => ({ text: pageText(url), titleHint: "Agenda", extras: [] }),
     grokChat: async (system: string, user: string) => {
       if (system === DUP_CHECK_SYSTEM) return { ok: true as const, text: "[]" };
-      if (system === SAME_STORY_SYSTEM) {
-        const data = JSON.parse(user) as {
-          items: { n: number; headline: string }[];
-          leads: { ref: string; headline: string }[];
-        };
-        const first = data.leads.find((row) => row.headline === DA_FIRST.headline);
-        const answers = data.items.map((item) => {
-          if (item.headline === DA_REWORDED.headline && first) {
-            batchOneLeadOfferedToFinder = true;
-            return { n: item.n, same_as: first.ref, why: "same DA decision, reworded" };
-          }
-          return { n: item.n, same_as: null, why: "new" };
+      if (system === SAME_STORY_SYSTEM) return { ok: true as const, text: "[]" };
+      if (system === REPEAT_SYSTEM) {
+        const items = JSON.parse(user) as { n: number; headline: string; near: { ref: string; headline: string }[] }[];
+        const answers = items.map((item) => {
+          const first = item.near.find((row) => row.headline === DA_FIRST.headline);
+          if (item.headline !== DA_REWORDED.headline || !first) return { n: item.n, why: "new", same_as: null };
+          batchOneLeadOffered = true;
+          return { n: item.n, why: "same DA decision, reworded", same_as: first.ref };
         });
         return { ok: true as const, text: JSON.stringify(answers) };
       }
@@ -409,7 +410,7 @@ it("a reworded copy of a story filed in an earlier batch of the same manual scan
 
   const sql = await getSql();
   assert.equal(scanCalls, 2, "the fixture must make exactly two model batches");
-  assert.equal(batchOneLeadOfferedToFinder, true, "batch two's check must see the lead batch one filed");
+  assert.equal(batchOneLeadOffered, true, "batch two's check must see the lead batch one filed");
   const open = await sql<{ headline: string }>`
     select headline from leads where scan_run_id = ${runId} and status = 'new' order by id
   `;
@@ -425,7 +426,7 @@ it("the duplicate check runs on the model the scan switched to, not the one that
   await scan({ ...job, model_choice: "deepseek-flash", model_choice_source: "auto" }, {
     ingestUrl: async (url: string) => ({ text: pageText(url), titleHint: "Agenda", extras: [] }),
     grokChat: async (system, _user, _tokens, options) => {
-      if (system === SAME_STORY_SYSTEM || system === DUP_CHECK_SYSTEM) dupChoices.push(String(options?.choice));
+      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(system)) dupChoices.push(String(options?.choice));
       else if (options?.choice === "deepseek-flash")
         return { ok: false as const, error: "Provider says: you have reached your monthly usage limit (429)" };
       return model.grokChat(system);
@@ -436,4 +437,31 @@ it("the duplicate check runs on the model the scan switched to, not the one that
   });
   assert.ok(dupChoices.length > 0, "the duplicate check ran");
   assert.ok(!dupChoices.includes("deepseek-flash"), `asked ${dupChoices.join(", ")}`);
+});
+
+it("a cancelled scan's receipt keeps the repeat check's answers and says what nobody checked", async () => {
+  const room = roomCounter++;
+  const user = `live-queue-${room}`;
+  const { runId, job } = await seedManualScan(user, room);
+  const model = fakeModel(runId);
+  const sql = await getSql();
+  await assert.rejects(
+    scan(job, {
+      ingestUrl: async (url: string) => ({ text: pageText(url), titleHint: "Agenda", extras: [] }),
+      grokChat: async (system: string) => {
+        const reply = await model.grokChat(system);
+        if (model.calls === 2) await sql`update desk_jobs set cancel_requested = true where id = ${job.id}`;
+        return reply;
+      },
+      setJobStage: async () => {},
+      setJobModelChoice: async () => {},
+    }),
+  );
+  const [receipt] = await sql<{ summary: string; repeat_check: { headline: string; repeat_of: string | null }[] }>`
+    select summary, repeat_check from scan_runs where id = ${runId}`;
+  assert.match(receipt!.summary, /^Cancelled after .* stay on the Queue\. The AI did not answer, so 1 new lead was not checked for repeats\.$/);
+  assert.deepEqual(receipt!.repeat_check.map((row) => [row.headline, row.repeat_of]), [
+    [BATCH_ONE[0]!.headline, null],
+    [BATCH_ONE[1]!.headline, "unchecked"],
+  ]);
 });

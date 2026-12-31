@@ -298,6 +298,7 @@ import {
   kindFromSourceUrl,
   tierFromKind,
   resurfacedSummarySentence,
+  repeatUncheckedSentence,
   scanDecisionsSentence,
 } from "./desk-copy";
 import { MATCH_LOOKBACK_DAYS, type MatchCandidateLead } from "./lead-match";
@@ -307,11 +308,11 @@ import {
   collectDupPairs,
   combineDupCheckOutcomes,
   runDupCheck,
-  runSameStoryCheck,
   dupCheckTimeoutMs,
   type DupCheckOutcome,
   type DupCheckPrinted,
 } from "./dup-check.ts";
+import { REPEAT_LOCAL_GROUP, repeatRecordsJson, runRepeatCheck, type RepeatRecord } from "./repeat-check.ts";
 import { postgresText, sanitizeJsonLeaves, storableText } from "./storable-text";
 import {
   annotateScanRowsWithStallStatus,
@@ -983,7 +984,7 @@ async function queryLeadRows(context: { newsroomId: number }) {
            -- slug beside it could not tell "not the same story" from "never
            -- asked" (see printedDupChip in ./desk-copy.ts).
            l.dup_ai_same, l.dup_ai_why, l.dup_ai_target,
-           l.dup_ai_printed_same, l.dup_ai_printed_why, l.dup_ai_printed_slug,
+           l.dup_ai_printed_same, l.dup_ai_printed_why, l.dup_ai_printed_slug, l.repeat_unchecked,
            -- Unit AK item 5: the Compare view shows both leads side by side
            -- without a second round trip, so the prior lead's why, sources,
            -- dates and kill record travel with the row.
@@ -1375,7 +1376,7 @@ export const getLead = createServerFn({ method: "GET" })
              -- U28: the duplicate check's verdict, so the story page's chip
              -- and its Compare view say the same thing the Queue row does.
              l.dup_ai_same, l.dup_ai_why, l.dup_ai_target,
-             l.dup_ai_printed_same, l.dup_ai_printed_why, l.dup_ai_printed_slug,
+             l.dup_ai_printed_same, l.dup_ai_printed_why, l.dup_ai_printed_slug, l.repeat_unchecked,
              -- Unit AK item 5: the Compare view shows both leads side by side
              -- without a second round trip, so the prior lead's why, sources,
              -- dates and kill record travel with the row.
@@ -2160,6 +2161,10 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
   // D162: leads a manual scan has already filed batch by batch. A run that fails
   // or is cancelled later still says how many of its leads are on the Queue.
   let leadsFiledEarly = 0;
+  let uncheckedFiledEarly = 0;
+  /** Every answer the repeat check gave in this scan, for its receipt. By
+   * headline, so a batch that is checked again replaces its first answers. */
+  const repeatRecords = new Map<string, RepeatRecord>();
   let meetingAwareness: import("./meeting-capture.ts").MeetingAwarenessResult | null = null;
   try {
     const recordTools = jobToolRecorder(await getSql(), job);
@@ -2855,8 +2860,8 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
     on the job, so the check follows that same effective runtime.
 
     A failure here is never fatal and never moves a chip on its own: the
-    outcome is empty, `fileScanLeads` falls back to the word rule, and the only
-    trace is a log line -- the operator asked for no noise about it.
+    outcome is empty and `fileScanLeads` falls back to the word rule. The leads
+    it could not check are marked, and the Queue and the scan summary say so.
   */
     // The model the scan is on NOW. A mid-run switch is written to the job's row
     // but not to `job`, so the duplicate check kept calling the model that had
@@ -2900,30 +2905,58 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
           }, runChat);
           /*
             Two independent questions, one batch: the old pair check still only
-            reads the pairs the word rule flagged, while the same-story finder
-            reads every new item against the recent desk and paper. They share a
-            provider binding and timeout, and a failure in either leaves the
-            other's answer intact.
+            reads the pairs the word rule flagged, while the repeat check
+            (repeat-check.ts) reads every new item against the recent desk and
+            paper. They share a provider binding and timeout, and a failure in
+            either leaves the other's answer intact.
           */
           const pairCheck: Promise<DupCheckOutcome | null> = collected.pairs.length > 0
             ? runDupCheck({ pairs: collected.pairs, skipped: collected.skipped, chat })
             : Promise.resolve(null);
+          const answering = effectiveStoryModelChoice(scanModelChoice);
+          let stopped = false;
           // A local model may need minutes: keep the stall ticker and Cancel alive.
-          const [pairOutcome, sameStoryOutcome] = await waitForModel({
+          const [pairOutcome, repeatOutcome] = await waitForModel({
             jobId: job.id,
             label: modelChoiceLabel(effectiveStoryModelChoice(scanModelChoice)),
             run: () => Promise.all([
               pairCheck,
-              runSameStoryCheck({ candidates, existing, printed, chat }),
+              runRepeatCheck({
+                candidates,
+                existing,
+                printed,
+                chat,
+                // A model on this machine answers one call at a time.
+                ...(answering === "qwen-local" || answering === "local-model"
+                  ? { concurrency: 1, groupSize: REPEAT_LOCAL_GROUP, secondLook: false }
+                  : {}),
+                cancelled: () => stopped,
+              }),
             ]),
+          }).catch((error: unknown) => {
+            // Cancel ends the wait, not the check: tell it to ask nothing more.
+            stopped = true;
+            throw error;
           });
-          outcome = combineDupCheckOutcomes(pairOutcome, sameStoryOutcome);
+          outcome = combineDupCheckOutcomes(pairOutcome, repeatOutcome);
+          for (const record of repeatOutcome.records) repeatRecords.set(record.headline, record);
         }
       } catch (error) {
         if (error instanceof JobCancelledError) throw error;
         // A check that could not run must not be able to change an answer: the
         // word rule stands, exactly as it did before this unit (see dup-check.ts).
         console.error("[scan] duplicate check could not run", error);
+        // The Queue says which leads nobody checked (Scott, Dec 30 2026).
+        outcome = {
+          decisions: new Map(),
+          model: null,
+          failure: "the repeat check could not run",
+          asked: 0,
+          skipped: 0,
+          unchecked: new Set(candidates.keys()),
+        };
+        for (const { headline } of candidates)
+          repeatRecords.set(headline.trim(), { headline: headline.trim(), repeat_of: "unchecked", why: "" });
       }
       if (outcome?.failure) console.error(`[scan] run ${runId}: ${outcome.failure}`);
       return outcome;
@@ -3002,6 +3035,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
         });
         earlyFiling = addScanFilingCounts(earlyFiling, filed);
         leadsFiledEarly = earlyFiling.leadsCreated;
+        uncheckedFiledEarly = earlyFiling.repeatUnchecked;
       } catch (error) {
         if (error instanceof JobCancelledError) throw error;
         // The transaction rolled back: forget the rows it pushed into the
@@ -3795,6 +3829,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
           meetings_captured = ${meetingAwareness?.captured.filter((r) => r.status === "captured").length ?? 0},
           meetings_failed = ${meetingAwareness?.failed.length ?? 0},
           meeting_failures = ${postgresText(JSON.stringify(meetingAwareness?.failures ?? [])).slice(0, 32000)},
+          repeat_check = ${repeatRecords.size ? repeatRecordsJson(repeatRecords.values()) : null},
           summary = null,
           error = ${postgresText(failure).slice(0, 800)}
       where id = ${runId} and newsroom_id = ${owned(context)} and finished_at is null
@@ -4086,6 +4121,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
       firstDroppedReason,
       oldNewsHeld,
       firstOldNews,
+      repeatUnchecked,
     } = addScanFilingCounts(
       // D162: what a manual scan already filed batch by batch, plus this commit.
       // A scheduled scan files nothing early, so its tally starts empty.
@@ -4175,6 +4211,8 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
       firstDroppedReason,
       oldNewsHeld,
       firstOldNews,
+      repeatsHeld: dupCheckHeld,
+      repeatUnchecked,
     });
     const resurfacedSentence = resurfacedSummarySentence({
       // The stamped repeats (killed/open) are carried by `scanDecisionsSentence`
@@ -4238,6 +4276,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
           meetings_captured = ${meetingAwareness?.captured.filter((r) => r.status === "captured").length ?? 0},
           meetings_failed = ${meetingAwareness?.failed.length ?? 0},
           meeting_failures = ${postgresText(JSON.stringify(meetingAwareness?.failures ?? [])).slice(0, 32000)},
+          repeat_check = ${repeatRecordsJson(repeatRecords.values())},
           summary = ${summary}
       where id = ${runId} and newsroom_id = ${owned(context)}
     `;
@@ -4363,7 +4402,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
     const cancelledSummary = error instanceof JobCancelledError
       ? `Cancelled after ${failureReceipt.sourcesCompleted} of ${failureReceipt.sourcesSelected} sources${
           leadsFiledEarly > 0 ? `; ${leadsFiledEarly} lead${leadsFiledEarly === 1 ? "" : "s"} filed before it stopped stay on the Queue` : ""
-        }`
+        }${uncheckedFiledEarly > 0 ? `. ${repeatUncheckedSentence(uncheckedFiledEarly)}` : ""}`
       : null;
     {
       try {
@@ -4386,6 +4425,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
                 meetings_captured = ${meetingAwareness?.captured.filter((r) => r.status === "captured").length ?? 0},
                 meetings_failed = ${meetingAwareness?.failed.length ?? 0},
                 meeting_failures = ${postgresText(JSON.stringify(meetingAwareness?.failures ?? [])).slice(0, 32000)},
+                repeat_check = ${repeatRecords.size ? repeatRecordsJson(repeatRecords.values()) : null},
                 summary = ${cancelledSummary},
                 error = coalesce(error, ${failure.slice(0, 800)})
             where id = ${failureRunId} and newsroom_id = ${job.newsroom_id} and finished_at is null

@@ -7,6 +7,7 @@ import { getSql } from "../db.ts";
 import type { DeskJob } from "./jobs.ts";
 import { applyMigrationsToTestPglite } from "../test-support/pglite-migrations.ts";
 import { DUP_CHECK_SYSTEM, SAME_STORY_SYSTEM } from "./dup-check.ts";
+import { REPEAT_SYSTEM } from "./repeat-check.ts";
 import { localDayInTimeZone } from "./agenda-preview.ts";
 import { parseScanSourceCoverage } from "./scan-source-coverage.ts";
 import { sha256, sourceIdentity } from "./url-guard.ts";
@@ -202,7 +203,7 @@ it("re-shows an unchanged upcoming agenda once per day and stops when a preview 
     const payloads: string[] = [];
     const briefLead = BRIEF_LEADS[briefLeadIndex++ % BRIEF_LEADS.length]!;
     const grokChat = async (...args: unknown[]) => {
-      if (args[0] === SAME_STORY_SYSTEM || args[0] === DUP_CHECK_SYSTEM) {
+      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(String(args[0]))) {
         return { ok: true as const, text: "[]" };
       }
       payloads.push(String(args[1] ?? ""));

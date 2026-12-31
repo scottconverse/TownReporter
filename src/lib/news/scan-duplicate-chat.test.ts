@@ -13,6 +13,21 @@ it('automatic duplicate checks keep the scan model and effort',async()=>{
  assert.deepEqual(seen,[['codex-frontier','medium',4]]);
  assert.equal(got.ok && got.model,'stub-sol');
 });
+it('a model on this machine gets one call at a time, a cloud model does not',async()=>{
+ const most=async(modelChoice:string)=>{
+  let now=0,peak=0;
+  const chat=scanDuplicateChat({modelChoice},async()=>{
+   peak=Math.max(peak,++now);await new Promise(done=>setTimeout(done,5));now-=1;
+   if(peak===1&&modelChoice==='local-model') throw new Error('a failed call must not block the next one');
+   return {ok:true,text:'[]',meta:{model:'m',provider:'stub',durationMs:0,timedOut:false}};
+  });
+  await Promise.allSettled([1,2,3].map(()=>chat('system','pairs',100)));
+  return peak;
+ };
+ assert.equal(await most('qwen-local'),1);
+ assert.equal(await most('local-model'),1);
+ assert.equal(await most('codex-frontier'),3);
+});
 it('a slow local model gets longer, and never more than its own call',()=>{
  assert.equal(dupCheckTimeoutMs('deepseek-flash',2_400_000),90_000);
  assert.equal(dupCheckTimeoutMs('qwen-local',2_400_000),600_000);

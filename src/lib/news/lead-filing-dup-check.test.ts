@@ -277,7 +277,7 @@ describe("U28: the duplicate check settles the link the matcher only guessed at"
 
       const result = await fileScanLeads(sql, { userId: "u" }, 1, 903, [CANDIDATE], existing, PLACE, outcome);
 
-      assert.equal(result.possibleMatched, 1, "a yes leaves the word rule's link alone");
+      assert.equal(result.dupCheckHeld, 1, "a yes keeps the link, holds the row and counts it as a held repeat");
       assert.equal(result.dupCheckCleared, 0);
       const [filed] = (await filedRows(sql)).filter((r) => r.id !== seeded[0]!.id);
       assert.equal(filed!.status, "held", "a same verdict is recoverable from Held, not back on Open");
@@ -569,7 +569,7 @@ describe("the direct same-story answer files by what the row would become", () =
     };
   }
 
-  it("merges a reworded same-scan N pair into the row the earlier candidate filed", async () => {
+  it("holds a reworded same-scan repeat and gives its source to the row the earlier candidate filed", async () => {
     const db = await scratch();
     try {
       const sql = makeSql(db);
@@ -596,20 +596,22 @@ describe("the direct same-story answer files by what the row would become", () =
         sameStoryOutcome([[1, { kind: "new", candidate: 0, why: "same rally and budget fight" }]]),
       );
 
-      assert.equal(result.leadsCreated, 1);
-      assert.equal(result.mergedSameScan, 1);
-      const rows = await sql<{ headline: string; source_urls: string }>`
-        select headline, source_urls from leads order by id
+      assert.equal(result.leadsCreated, 2);
+      const rows = await sql<{ id: number; headline: string; status: string; possible_duplicate_of: number | null; source_urls: string }>`
+        select id, headline, status, possible_duplicate_of, source_urls from leads order by id
       `;
-      assert.equal(rows.length, 1);
+      assert.equal(rows.length, 2);
       assert.equal(rows[0]!.headline, first.headline);
+      assert.equal(rows[0]!.status, "new");
+      assert.equal(rows[1]!.status, "held", "a repeat only the AI saw is held, never dropped");
+      assert.equal(rows[1]!.possible_duplicate_of, rows[0]!.id);
       assert.deepEqual(JSON.parse(rows[0]!.source_urls).sort(), [first.source_urls[0], second.source_urls[0]].sort());
     } finally {
       await db.close();
     }
   });
 
-  it("stamps a reworded match to a KILLED lead and files nothing when there is no new fact", async () => {
+  it("holds a reworded match to a KILLED lead, linked, when there is no new fact", async () => {
     const db = await scratch();
     try {
       const sql = makeSql(db);
@@ -643,13 +645,12 @@ describe("the direct same-story answer files by what the row would become", () =
         sameStoryOutcome([[0, { kind: "lead", leadId: seeded[0]!.id, why: "same arrest, reworded" }]]),
       );
 
-      assert.equal(result.leadsCreated, 0, "no new fact means no second row");
-      assert.equal(result.resurfacedKilled, 1);
-      assert.equal(result.firstDiscardedHeadline, candidate.headline);
-      const rows = await filedRows(sql);
-      assert.equal(rows.length, 1);
-      assert.equal(rows[0]!.resurfaced_count, 1);
-      assert.equal(rows[0]!.last_resurfaced_scan_run_id, 911);
+      assert.equal(result.leadsCreated, 1, "a repeat only the AI saw is held, never dropped");
+      const [filed] = (await filedRows(sql)).filter((row) => row.id !== seeded[0]!.id);
+      assert.equal(filed!.status, "held");
+      assert.equal(filed!.possible_duplicate_of, seeded[0]!.id);
+      assert.equal(filed!.dup_kind, "possible");
+      assert.equal(filed!.dup_ai_why, "same arrest, reworded");
     } finally {
       await db.close();
     }
@@ -832,7 +833,7 @@ describe("the direct same-story answer files by what the row would become", () =
     }
   });
 
-  it("a pair-check no about the SAME printed story the finder named still wins", async () => {
+  it("the repeat check's yes stands over a pair-check no about the same printed story", async () => {
     const db = await scratch();
     try {
       const sql = makeSql(db);
@@ -852,8 +853,9 @@ describe("the direct same-story answer files by what the row would become", () =
       };
       await fileScanLeads(sql, { userId: "u" }, 1, 917, [candidate], [], PLACE, outcome);
       const [filed] = await filedRows(sql);
-      assert.equal(filed!.status, "new");
-      assert.equal(filed!.dup_ai_printed_same, false);
+      assert.equal(filed!.status, "held");
+      assert.equal(filed!.dup_ai_printed_same, true);
+      assert.equal(filed!.dup_ai_printed_why, "same fundraiser");
     } finally {
       await db.close();
     }

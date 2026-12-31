@@ -14,7 +14,7 @@ import { withStoryUrlsForListSources } from "./lead-source-page.ts";
 import { noEventVerdict, standingPageStamp, type LeadEventFields } from "./lead-newsworthiness.ts";
 import type { ScoreParts } from "./lead-score.ts";
 import { OLD_NEWS_MARK, oldNewsDay, plainDay, withoutOldNewsReason } from "./page-date.ts";
-import type { DupCheckOutcome } from "./dup-check.ts";
+import { earlierItemKey, type DupCheckOutcome } from "./dup-check.ts";
 import {
   findMatchingLead,
   matchStrength,
@@ -318,6 +318,8 @@ export async function fileScanLeads(
   /** Leads filed HELD because every page they cite is old. Included in
    * `leadsCreated`, and in no other non-new category. */
   oldNewsHeld: number;
+  /** Leads the repeat check got no answer for. Filed as usual, and marked. */
+  repeatUnchecked: number;
   firstOldNews?: { headline: string; day: string };
   /** The first dropped candidate's headline and the one-line reason, so the
    * scan summary can tell the editor what the pass deliberately left out. */
@@ -345,6 +347,7 @@ export async function fileScanLeads(
   let standingPageDropped = 0;
   let noEventDropped = 0;
   let oldNewsHeld = 0;
+  let repeatUnchecked = 0;
   let firstOldNews: { headline: string; day: string } | undefined;
   let firstDiscardedHeadline: string | undefined;
   let firstDroppedReason: { headline: string; reason: string } | undefined;
@@ -355,8 +358,8 @@ export async function fileScanLeads(
   /* The row each candidate of THIS call became: an inserted row, or the row
    * an earlier candidate was merged into. The same-story finder's N<ref> is
    * only useful if the later candidate can find that row again. A candidate
-   * that was stamped, cleared or dropped has no entry, so an N ref to it is
-   * never guessed. */
+   * that was stamped points at the lead it was stamped onto. One that was
+   * dropped has no entry, so an N ref to it is never guessed. */
   const filedByCandidate = new Map<number, MatchCandidateLead>();
   /* Unit U28: this candidate's 0-based position in `aiLeads`, which is how the
    * duplicate check keys its verdicts (dup-check.ts's `collectDupPairs` numbers
@@ -533,84 +536,76 @@ export async function fileScanLeads(
      * bucket once; a row can carry both a lead link and a printed verdict, so
      * the first (word-rule / developing) reason owns the count rather than
      * letting one row make `filedNew` go negative. */
-    let filedCategory: "possible" | "developing" | "printed" | "old" | null = null;
+    let filedCategory: "possible" | "developing" | "repeat" | "old" | null = null;
     // The headline this candidate actually matched, kept for the verdict
     // lookup below (`matched` itself does not outlive the block).
     let matchedHeadline: string | null = null;
 
     /*
-      The direct same-story finder is additive. A word-rule match always wins;
-      only a candidate the word rule left entirely unmatched can use an L ref
-      or an N ref. P refs are handled after the old printed verdict below, so
-      an existing yes/no remains the answer when one exists.
+      DUP-4 (Dec 30 2026): the repeat check's "same news" decides whatever the
+      word rule thought. Before this, any weak word match, even to an unrelated
+      lead, threw the answer away. The AI is sometimes wrong, so a repeat only
+      it saw is held with its reason, never dropped. Only a strong word match
+      is settled without it. Once the repeat check has said anything about a
+      lead (a repeat, new, or no answer), no weaker rule below may drop that
+      lead or fold it into another row.
     */
-    const sameStory = dupCheck?.sameStory?.get(candidateIndex) ?? null;
-    if (matchId == null && sameStory?.kind === "new") {
-      const target = filedByCandidate.get(sameStory.candidate);
-      if (target) {
-        if (isAgendaPreviewNewsPair(headline, target.headline)) {
-          /* The model's same-story finder named an earlier preview/news row
-           * filed this call, while the deterministic matcher missed the
-           * pair's different wording. Keep both rows and link them with the
-           * possible-duplicate chip instead of merging one into the other. */
-          possibleDuplicateOf = target.id;
-          if (target.status === "killed") initialStatus = "held";
-          dupKind = "possible";
-          filedCategory = "possible";
-        } else {
-          const merged = mergeSourceUrls(target.source_urls, candidateUrls);
+    const wordMatch = matchId != null ? existing.find((l) => l.id === matchId)! : null;
+    /* The pair check sees one pair and no dates. When the repeat check compared
+     * the lead with that same earlier item and called it new, a pair-check yes
+     * neither holds the lead nor is stored: the lead files open and keeps its
+     * chip for the editor. */
+    const comparedWith = dupCheck?.foundNew?.get(candidateIndex);
+    const calledNewBeside = (row: MatchCandidateLead) =>
+      comparedWith != null &&
+      (comparedWith.has(earlierItemKey({ kind: "lead", leadId: row.id })) ||
+        [...filedByCandidate].some(
+          ([candidate, filed]) => filed.id === row.id && comparedWith.has(earlierItemKey({ kind: "new", candidate })),
+        ));
+    const calledNew = wordMatch != null && calledNewBeside(wordMatch);
+    const ruled =
+      comparedWith != null ||
+      dupCheck?.unchecked?.has(candidateIndex) === true ||
+      dupCheck?.sameStory?.has(candidateIndex) === true;
+    const settledByWords =
+      wordMatch != null &&
+      matchStrength(
+        { headline, source_urls: candidateUrls, topic },
+        { headline: wordMatch.headline, source_urls: wordMatch.source_urls, topic: wordMatch.topic },
+        place,
+      ) === "strong";
+    const sameStory = settledByWords ? null : dupCheck?.sameStory?.get(candidateIndex) ?? null;
+    const repeatOf =
+      sameStory?.kind === "new"
+        ? filedByCandidate.get(sameStory.candidate) ?? null
+        : sameStory?.kind === "lead"
+          ? existing.find((lead) => lead.id === sameStory.leadId && MATCHABLE_STATUSES.has(lead.status)) ?? null
+          : null;
+    if (repeatOf) {
+      possibleDuplicateOf = repeatOf.id;
+      dupKind = "possible";
+      if (isAgendaPreviewNewsPair(headline, repeatOf.headline)) {
+        /* A preview and the news lead about the same item are two rows for the
+         * editor to compare, linked by the possible-duplicate chip. */
+        if (repeatOf.status === "killed") initialStatus = "held";
+      } else {
+        initialStatus = "held";
+        if (repeatOf.status === "killed" && newFactsIn({ headline, why, evidence }, repeatOf, place)) dupKind = "developing";
+        if ([...(insertedEarlier ?? []), ...insertedThisRun].includes(repeatOf)) {
+          const merged = mergeSourceUrls(repeatOf.source_urls, candidateUrls);
           await sql`
               update leads set source_urls = ${JSON.stringify(merged)}
-              where id = ${target.id} and newsroom_id = ${newsroomId}
+              where id = ${repeatOf.id} and newsroom_id = ${newsroomId}
             `;
-          target.source_urls = merged;
-          filedByCandidate.set(candidateIndex, target);
-          mergedSameScan += 1;
-          continue;
+          repeatOf.source_urls = merged;
+          await releaseOldNews(repeatOf);
         }
       }
-    }
-    const directLead =
-      matchId == null && sameStory?.kind === "lead"
-        ? existing.find((lead) => lead.id === sameStory.leadId && MATCHABLE_STATUSES.has(lead.status)) ?? null
-        : null;
-    if (directLead) {
-      if (isAgendaPreviewNewsPair(headline, directLead.headline)) {
-        /* A preview and the news lead about the same item are two rows for the
-         * editor to compare. Even when the same-story finder says they are the
-         * same, link them with the possible-duplicate chip instead of stamping
-         * the news lead away as a repeat. */
-        possibleDuplicateOf = directLead.id;
-        if (directLead.status === "killed") initialStatus = "held";
-        dupKind = "possible";
-        filedCategory = "possible";
-      } else if (!newFactsIn({ headline, why, evidence }, directLead, place)) {
-        /* The same story with no new fact is a resurfacing, whether the lead
-         * was killed as a duplicate or is still open. Stamp the existing row
-         * and file nothing; this is what keeps a duplicate kill dead. */
-        await sql`
-            update leads
-            set resurfaced_count = resurfaced_count + 1,
-                last_resurfaced_at = now(),
-                last_resurfaced_scan_run_id = ${runId}
-            where id = ${directLead.id} and newsroom_id = ${newsroomId}
-          `;
-        if (directLead.status === "killed") resurfacedKilled += 1;
-        else resurfacedOpen += 1;
-        firstDiscardedHeadline ??= headline;
-        continue;
-      } else {
-        /* The story developed. Keep a recoverable row, held and linked to the
-         * lead it develops, instead of putting the same story back in Open. */
-        possibleDuplicateOf = directLead.id;
-        initialStatus = "held";
-        dupKind = directLead.status === "killed" ? "developing" : "possible";
-        filedCategory = directLead.status === "killed" ? "developing" : "possible";
-      }
+      filedCategory = initialStatus === "held" && dupKind === "possible" ? "repeat" : dupKind;
     }
 
-    if (matchId != null) {
-      const matched = existing.find((l) => l.id === matchId)!;
+    if (wordMatch && !repeatOf) {
+      const matched = wordMatch;
       matchedHeadline = matched.headline;
       const previewNewsPair = isAgendaPreviewNewsPair(headline, matched.headline);
       const strength = matchStrength(
@@ -628,7 +623,7 @@ export async function fileScanLeads(
          * The verdict is still recorded below. Other pairs keep every rule
          * they had.
          */
-        possibleDuplicateOf = matchId;
+        possibleDuplicateOf = matched.id;
         if (matched.status === "killed") initialStatus = "held";
         dupKind = "possible";
         filedCategory = "possible";
@@ -649,7 +644,7 @@ export async function fileScanLeads(
             where id = ${matchId} and newsroom_id = ${newsroomId}
           `;
         if (killedWithNewFacts) {
-          possibleDuplicateOf = matchId;
+          possibleDuplicateOf = matched.id;
           initialStatus = "held";
           dupKind = "developing";
           filedCategory = "developing";
@@ -657,6 +652,7 @@ export async function fileScanLeads(
           if (matched.status === "killed") resurfacedKilled += 1;
           else resurfacedOpen += 1;
           firstDiscardedHeadline ??= headline;
+          filedByCandidate.set(candidateIndex, matched);
           continue;
         }
       } else {
@@ -705,7 +701,7 @@ export async function fileScanLeads(
           restatesSourcedFacts(headline, candidateUrls, matched.headline, matched.source_urls, place);
         if (verdict && !verdict.same && !noOverruled) {
           dupCheckCleared += 1;
-        } else if (verdict && verdict.same && !newFactsIn({ headline, why, evidence }, matched, place)) {
+        } else if (verdict && verdict.same && !ruled && !newFactsIn({ headline, why, evidence }, matched, place)) {
           /*
             R2 item 1 (2026-10-03): the word rule rates the pair "possible", and
             the desk's duplicate check then READ BOTH and answered "same story"
@@ -729,6 +725,10 @@ export async function fileScanLeads(
             the anchors are dates/amounts/counts, so a paraphrase folds to the
             same tokens and lands here, in the stamp.
 
+            Nor is a lead the repeat check has read (`ruled`, DUP-4): that lead is
+            filed below, held when the pair check says yes, so a wrong yes loses
+            nothing.
+
             No verdict at all (`null`) is not this case: the desk did not ask,
             and "did not ask" must never be read as "same" -- see dup-check.ts.
           */
@@ -742,12 +742,13 @@ export async function fileScanLeads(
           if (matched.status === "killed") resurfacedKilled += 1;
           else resurfacedOpen += 1;
           firstDiscardedHeadline ??= headline;
+          filedByCandidate.set(candidateIndex, matched);
           continue;
         } else {
-          possibleDuplicateOf = matchId;
-          if (matched.status === "killed" || verdict?.same || noOverruled) initialStatus = "held";
+          possibleDuplicateOf = matched.id;
+          if (matched.status === "killed" || (verdict?.same && !calledNew) || noOverruled) initialStatus = "held";
           dupKind = "possible";
-          filedCategory = "possible";
+          filedCategory = (verdict?.same && !calledNew) || noOverruled ? "repeat" : "possible";
         }
       }
     }
@@ -770,32 +771,25 @@ export async function fileScanLeads(
     // target this run did not match is not this row's verdict, and recording it
     // would put another pair's answer in `dup_ai_same`/`dup_ai_target`.
     const leadAnswer = decision?.lead ?? null;
-    const leadVerdict = leadAnswer && leadAnswer.headline === matchedHeadline ? leadAnswer.verdict : null;
-    const pairPrintedVerdict = decision?.printed?.verdict ?? null;
-    const directLeadAnswer = directLead && sameStory?.kind === "lead" ? sameStory : null;
-    /*
-      Oct 31 2026 (dev run 107, leads 969 and 978): the word rule matched one
-      printed story, the pair check said "not the same" about THAT story, and
-      the finder named a DIFFERENT printed story as the same. A "no" about one
-      story is not an answer about another, so it must not cancel the finder's
-      "yes". A "no" about the same story the finder named still wins.
-    */
-    const directPrintedAnswer =
-      sameStory?.kind === "printed" &&
-      (pairPrintedVerdict == null ||
-        (pairPrintedVerdict.same === false && decision?.printed?.slug !== sameStory.slug))
-        ? sameStory
-        : null;
-    // The finder's yes replaces the pair check's no about another story.
+    const matchedVerdict = leadAnswer && leadAnswer.headline === matchedHeadline ? leadAnswer.verdict : null;
+    // A yes the repeat check overruled is not this row's answer.
+    const leadVerdict = matchedVerdict?.same && calledNew ? null : matchedVerdict;
+    const printedOverruled =
+      decision?.printed != null &&
+      decision.printed.verdict.same &&
+      comparedWith?.has(earlierItemKey({ kind: "printed", slug: decision.printed.slug })) === true;
+    const pairPrintedVerdict = printedOverruled ? null : decision?.printed?.verdict ?? null;
+    const directLeadAnswer = repeatOf ? sameStory : null;
+    /* The repeat check reads more than the pair check does, so its yes stands
+     * over a pair-check "no" about any printed story. */
+    const directPrintedAnswer = sameStory?.kind === "printed" ? sameStory : null;
     const printedVerdict = directPrintedAnswer ? null : pairPrintedVerdict;
 
     /* A printed match is a hold, never an Open-list duplicate. This applies to
-     * the old pair check's yes and to the direct finder when the old check did
-     * not answer. The old no still wins: it is an existing verdict, not a gap
-     * for the new call to overwrite. */
+     * the old pair check's yes and to the repeat check's. */
     if (printedVerdict?.same === true || directPrintedAnswer) {
       initialStatus = "held";
-      filedCategory ??= "printed";
+      if (filedCategory !== "developing") filedCategory = "repeat";
     }
 
     /*
@@ -830,8 +824,12 @@ export async function fileScanLeads(
       own lead carrying `possible_duplicate_of` for the editor to judge. This
       rule only ever looks at rows this scan run filed -- never at a row an
       editor has already seen.
+
+      DUP-4: a lead the repeat check has ruled on is never folded here. The
+      check compared it with the other rows of its own scan, so its answer is
+      the better one, and a fold would drop the lead without a trace.
     */
-    if (possibleDuplicateOf != null) {
+    if (possibleDuplicateOf != null && !ruled) {
       const twin = [...(insertedEarlier ?? []), ...insertedThisRun].find(
         (prior) => prior.possible_duplicate_of === possibleDuplicateOf,
       );
@@ -879,12 +877,12 @@ export async function fileScanLeads(
           ${possibleDuplicateOf},
           ${lead.topicUnchosen === true},
           ${dupKind},
-          ${leadVerdict ? leadVerdict.same : directLeadAnswer ? true : null},
-          ${leadVerdict ? storableText(leadVerdict.why).slice(0, 400) || null : directLeadAnswer ? storableText(directLeadAnswer.why).slice(0, 400) || null : null},
-          ${leadVerdict ? storableText(leadAnswer!.headline).slice(0, 180) || null : directLeadAnswer ? storableText(directLead!.headline).slice(0, 180) || null : null},
+          ${directLeadAnswer ? true : leadVerdict ? leadVerdict.same : null},
+          ${storableText((directLeadAnswer ?? leadVerdict)?.why ?? "").slice(0, 400) || null},
+          ${storableText(repeatOf ? repeatOf.headline : leadVerdict ? leadAnswer!.headline : "").slice(0, 180) || null},
           ${printedVerdict ? printedVerdict.same : directPrintedAnswer ? true : null},
           ${printedVerdict ? storableText(printedVerdict.why).slice(0, 400) || null : directPrintedAnswer ? storableText(directPrintedAnswer.why).slice(0, 400) || null : null},
-          ${directPrintedAnswer?.slug ?? decision?.printed?.slug ?? null},
+          ${directPrintedAnswer?.slug ?? (printedVerdict ? decision!.printed!.slug : null)},
           ${aiModel ? storableText(aiModel).slice(0, 120) : null},
           ${aiCheckedAt}
         )
@@ -893,8 +891,12 @@ export async function fileScanLeads(
     leadsCreated += 1;
     if (filedCategory === "possible") possibleMatched += 1;
     else if (filedCategory === "developing") developingFiled += 1;
-    else if (filedCategory === "printed") dupCheckHeld += 1;
+    else if (filedCategory === "repeat") dupCheckHeld += 1;
     else if (filedCategory === "old") oldNewsHeld += 1;
+    if (dupCheck?.unchecked?.has(candidateIndex)) {
+      repeatUnchecked += 1;
+      await sql`update leads set repeat_unchecked = true where id = ${inserted[0]!.id}`;
+    }
     const sourceId = readSources ? leadSourceId(candidateUrls, readSources) : null;
     if (sourceId != null) {
       await sql`update leads set source_id = ${sourceId} where id = ${inserted[0]!.id}`;
@@ -939,6 +941,7 @@ export async function fileScanLeads(
     noEventDropped,
     firstDroppedReason,
     oldNewsHeld,
+    repeatUnchecked,
     firstOldNews,
     // FC18: the rows this call inserted, in order -- the only set a "filed as
     // new" example may be drawn from.
@@ -964,6 +967,7 @@ export function emptyScanFilingCounts(): ScanFilingCounts {
     noEventDropped: 0,
     firstDroppedReason: undefined,
     oldNewsHeld: 0,
+    repeatUnchecked: 0,
     firstOldNews: undefined,
     filedHeadlines: [],
   };
@@ -989,6 +993,7 @@ export function addScanFilingCounts(a: ScanFilingCounts, b: ScanFilingCounts): S
     noEventDropped: a.noEventDropped + b.noEventDropped,
     firstDroppedReason: a.firstDroppedReason ?? b.firstDroppedReason,
     oldNewsHeld: a.oldNewsHeld + b.oldNewsHeld,
+    repeatUnchecked: a.repeatUnchecked + b.repeatUnchecked,
     firstOldNews: a.firstOldNews ?? b.firstOldNews,
     filedHeadlines: [...a.filedHeadlines, ...b.filedHeadlines],
   };

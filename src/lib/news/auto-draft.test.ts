@@ -24,14 +24,15 @@ async function fileLead(opts: {
   status?: string;
   possibleDuplicateOf?: number;
   dupAiPrintedSame?: boolean | null;
+  dupAiSame?: boolean | null;
   why?: string;
 }): Promise<number> {
   const sql = await getSql();
   const [row] = await sql<{ id: number }>`
-    insert into leads (user_id, newsroom_id, headline, why, topic, status, newsworthiness, possible_duplicate_of, dup_ai_printed_same)
+    insert into leads (user_id, newsroom_id, headline, why, topic, status, newsworthiness, possible_duplicate_of, dup_ai_printed_same, dup_ai_same)
     values ('owner', ${NEWSROOM}, ${opts.headline}, ${opts.why ?? "the reason it matters"}, 'council',
             ${opts.status ?? "new"}, ${opts.score}, ${opts.possibleDuplicateOf ?? null},
-            ${opts.dupAiPrintedSame ?? null})
+            ${opts.dupAiPrintedSame ?? null}, ${opts.dupAiSame ?? null})
     returning id
   `;
   return Number(row.id);
@@ -164,6 +165,16 @@ describe("the automatic draft rule (Scott: 14 and up)", () => {
     assert.equal(outcome.considered, 1);
     assert.ok(!asked.includes(repeatOfPrinted));
     assert.ok(!asked.includes(repeatOfKilled));
+  });
+
+  it("skips a lead held as a repeat of one still on the desk, and drafts it once the editor releases it", async () => {
+    const first = await fileLead({ headline: "First on the desk", score: 10 });
+    const repeat = { score: 16, possibleDuplicateOf: first, dupAiSame: true };
+    await fileLead({ headline: "Held repeat", status: "held", ...repeat });
+    const released = await fileLead({ headline: "Released repeat", status: "new", ...repeat });
+    const { asked, commitDraft } = recorder();
+    await autoDraftEligibleLeads(await getSql(), { userId: "owner", newsroomId: NEWSROOM }, { commitDraft });
+    assert.deepEqual(asked, [released]);
   });
 
   it("skips a lead the AI duplicate check marked already printed, but drafts false and null", async () => {

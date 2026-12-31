@@ -97,7 +97,8 @@ async function noteDraftRefusal(
  * never drafted again by this rule), when it is linked as a possible repeat
  * of a lead the paper already published or killed, or when the scan's AI
  * duplicate check marked it as a repeat of a story the paper already printed
- * (`dup_ai_printed_same` is true; null and false still draft), or when the
+ * (`dup_ai_printed_same` is true; null and false still draft) or held it as a
+ * repeat of a lead still on the desk (`dup_ai_same` is true), or when the
  * scan held it as old news (its `why` starts with OLD_NEWS_MARK).
  *
  * One lead's refusal never stops the sweep: the refusal note is kept the way
@@ -155,6 +156,8 @@ export async function autoDraftEligibleLeads(
       )
       /* A repeat of a story the paper already printed, per the AI check. */
       and l.dup_ai_printed_same is not true
+      /* Held as a repeat of a lead still on the desk: that lead gets the draft. */
+      and not (l.status = 'held' and l.dup_ai_same is true)
       /* Held as old news (page-date.ts): the editor decides, with Release or the Draft button. */
       and not (l.status = 'held' and starts_with(coalesce(l.why, ''), ${OLD_NEWS_MARK}))
     order by l.newsworthiness desc, l.id asc
