@@ -365,11 +365,16 @@ export async function runRepeatCheck(input: {
    * editor sees it. */
   const answers = new Map<number, Answer>();
   for (const [candidate, looks] of votes) {
-    const given = finals.get(candidate) ?? looks;
+    // One answer out of three is no majority.
+    const settled = finals.get(candidate) ?? [];
+    const given = settled.length > 1 ? settled : looks;
     if (!given.length) continue;
     const repeats = given.filter((answer) => answer.target);
     const isRepeat = repeats.length * 2 > given.length;
-    answers.set(candidate, isRepeat ? repeats[0]! : given.find((answer) => !answer.target)!);
+    // The looks may name different items. An item of this same scan may still be
+    // dropped at filing, so an earlier lead or a printed story goes first.
+    const named = repeats.find((answer) => answer.target!.kind !== "new") ?? repeats[0]!;
+    answers.set(candidate, isRepeat ? named : given.find((answer) => !answer.target)!);
   }
   const unchecked = new Set(missing());
   const sameStory = new Map<number, SameStoryAnswer>();

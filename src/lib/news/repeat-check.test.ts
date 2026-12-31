@@ -186,6 +186,7 @@ describe("when the model answers badly or not at all", () => {
 
   for (const [given, held] of [
     ["yes yes", true], ["no no", false], ["yes no yes no yes", true], ["no yes no yes no", false], ["no yes yes yes yes", true],
+    ["yes no no yes yes", true], ["yes no yes no no", false],
   ] as const)
     it(`two looks, and the final question when they differ: ${given}`, async () => {
       const says = given.split(" ");
@@ -211,6 +212,44 @@ describe("when the model answers badly or not at all", () => {
     assert.deepEqual(seen[4]!.near.map((row) => row.headline), ["Longmont chooses new flag"]);
     assert.match(seen[4]!.near[0]!.facts!, /6-1/);
     assert.match(seen[4]!.facts!, /on Tuesday/);
+  });
+
+  it("asks in two wordings and shows the list from the other end the second time", async () => {
+    const systems: string[] = [];
+    const seen: Shown[] = [];
+    const answer = judging(() => null, seen);
+    await runRepeatCheck({
+      candidates: [found("Longmont picks a new flag")], printed: [], wait: noWait,
+      existing: [lead(1, "Longmont picks new flag"), lead(2, "Longmont flag survey closes"), lead(3, "Longmont council meets")],
+      chat: async (system, user, max) => { if (isRepeatQuestion(system)) systems.push(system); return answer(system, user, max); },
+    });
+    assert.equal(new Set(systems).size, 2);
+    const [first, second] = seen.map((item) => item.near.map((row) => row.headline));
+    assert.equal(first!.length, 3);
+    assert.deepEqual(second, [...first!].reverse());
+  });
+
+  it("names the printed story when one look names an item of the same scan", async () => {
+    let look = 0;
+    const outcome = await runRepeatCheck({
+      candidates: [found("Longmont picks a new flag"), found("Longmont council picks its new flag")], existing: [], wait: noWait, concurrency: 1,
+      printed: [{ slug: "flag", headline: "Longmont chooses a new flag", published_at: daysAgo(2) }],
+      chat: judging((item) => (item.headline.includes("council") ? refOf(item, look++ ? "chooses" : "picks a new") : null)),
+    });
+    assert.equal(outcome.sameStory?.get(1)?.kind, "printed");
+  });
+
+  it("does not hold a lead on one final answer out of three", async () => {
+    let look = 0;
+    let final = 0;
+    const answer = judging((item) => (look++ ? refOf(item, "new flag") : null));
+    const outcome = await runRepeatCheck({
+      candidates: [candidates[0]!], existing, printed: [], wait: noWait,
+      chat: async (system, user, max) =>
+        system === REPEAT_FINAL_SYSTEM && final++ ? { ok: true, text: "I cannot say" } : answer(system, user, max),
+    });
+    assert.equal(final, 3);
+    assert.equal(outcome.sameStory?.size, 0);
   });
 
   it("keeps a lead open when nobody answers the final question", async () => {
