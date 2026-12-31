@@ -168,7 +168,7 @@ it("the scheduled worker persists actual scan outputs when fetched text contains
     else process.env.ANTHROPIC_API_KEY = oldAnthropic;
   }
 
-  assert.equal(codexCalls, 2, "one scan call plus one same-story check");
+  assert.equal(codexCalls, 5, "one scan call, the long list, two looks at the lead and one more try for its missing answer");
   assert.equal(
     (await sql.query("select 1 from snapshots where source_id=$1", [source.id])).length,
     1,

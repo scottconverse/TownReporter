@@ -7,7 +7,7 @@ import { getSql } from "../db.ts";
 import type { DeskJob } from "./jobs.ts";
 import { applyMigrationsToTestPglite } from "../test-support/pglite-migrations.ts";
 import { DUP_CHECK_SYSTEM, SAME_STORY_SYSTEM } from "./dup-check.ts";
-import { REPEAT_SYSTEM } from "./repeat-check.ts";
+import { isRepeatQuestion } from "./repeat-check.ts";
 import { sampleAgenda } from "./agenda-preview.test.ts";
 
 /*
@@ -95,7 +95,7 @@ it("shows the model the deep agenda items and files an agenda-preview lead", asy
     "Council to consider Ursa Major Technologies economic incentive agreement on first reading";
   const expectedHeadline = `Agenda preview: ${modelHeadline}`;
   const grokChat = async (...args: unknown[]) => {
-    if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(String(args[0]))) return { ok: true as const, text: "[]" };
+    if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM].includes(String(args[0])) || isRepeatQuestion(String(args[0]))) return { ok: true as const, text: "[]" };
     payloads.push(JSON.stringify(args));
     return {
       ok: true as const,

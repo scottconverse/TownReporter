@@ -7,7 +7,7 @@ import { getSql } from "../db.ts";
 import type { DeskJob } from "./jobs.ts";
 import { applyMigrationsToTestPglite } from "../test-support/pglite-migrations.ts";
 import { DUP_CHECK_SYSTEM, SAME_STORY_SYSTEM } from "./dup-check.ts";
-import { REPEAT_SYSTEM } from "./repeat-check.ts";
+import { isRepeatQuestion } from "./repeat-check.ts";
 
 /*
   A page suggested on a website the paper already watches is READ by the scan.
@@ -105,7 +105,7 @@ it("reads a recent suggestion on a watched website and shows it to the model", a
   const fetchedUrls: string[] = [];
   const payloads: string[] = [];
   const grokChat = async (...args: unknown[]) => {
-    if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(String(args[0]))) {
+    if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM].includes(String(args[0])) || isRepeatQuestion(String(args[0]))) {
       return { ok: true as const, text: "[]" };
     }
     payloads.push(JSON.stringify(args));

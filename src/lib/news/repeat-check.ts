@@ -33,6 +33,8 @@ export const REPEAT_NEAR = 12;
 /** New leads judged in one call. With several, the model compared them with
  * each other and named the wrong earlier item. */
 export const REPEAT_GROUP = 1;
+/** Characters shown from the start of a printed story. */
+const PRINTED_OPENING = 500;
 /** For a slow model on this machine: fewer calls, a little less exact. */
 export const REPEAT_LOCAL_GROUP = 6;
 /** New leads per call of the long-list finder. */
@@ -70,18 +72,25 @@ export const repeatRecordsJson = (records: Iterable<RepeatRecord>): string =>
     typeof value === "string" ? value.replace(/\p{Surrogate}/gu, "\uFFFD") : value,
   );
 
-export const REPEAT_SYSTEM = [
+/* Two wordings of one question. Each misses a few repeats, and not the same
+ * ones, so a lead is read once with each. */
+const repeatSystem = (planRule: string): string => [
   "You are the copy desk's repeat checker for a local news site.",
   DECIDE_FROM_THE_TEXT,
   "Each new item comes with a list of earlier items that share words with it: stories already printed or already on the desk.",
   "For each new item decide whether one of ITS earlier items is about the SAME news: the same event, decision, announcement, notice, case or project step, so the editor would not run both. That earlier item must itself report the new item's main fact.",
   "It is a repeat when the words differ, when it comes from another outlet, when it covers a part of what the earlier item covered, or when it adds only a small detail (a price, an hour, a name, a quote, a sponsor).",
-  "Mind the order in time. When the new item reports a step that comes AFTER everything its earlier items report (first planned, now done; first decided, now filed, opened or paid), it is NOT a repeat. When an earlier item already reports that step or one after it, the new item is a repeat.",
+  "Mind the order in time. When the new item reports a step that comes AFTER everything its earlier items report (first planned, now done; first decided, now filed, opened or paid), it is NOT a repeat. When an earlier item already reports that step or one after it, the new item is a repeat." + planRule,
   "It is NOT a repeat when something new has happened since (a vote taken, a later session of a hearing, a ruling, an arrest, an opening, an official filing, a cancellation, a changed date or amount), when it is somebody's opinion, reaction or claim about earlier news, or when it is a different event, place, agency, date or person, even on the same topic or from the same newsletter.",
   "A yearly or repeating thing with a different date, holiday or year is not a repeat.",
   "Judge every new item you are given, echoing its n. First name the deciding fact in one short sentence, then decide.",
   'Reply with a JSON list only: [{"n": <item n>, "why": "<one short sentence>", "same_as": "<ref of the earlier item>" or null}]',
 ].join(" ");
+export const REPEAT_SYSTEM = repeatSystem("");
+export const REPEAT_SYSTEM_PLANS = repeatSystem(
+  " An item about a vote, meeting or deadline that is still to come reports only the plan, so it is a repeat when an earlier item already gave that plan.",
+);
+export const isRepeatQuestion = (system: string): boolean => system === REPEAT_SYSTEM || system === REPEAT_SYSTEM_PLANS;
 
 type Target =
   | { kind: "lead"; leadId: number }
@@ -135,7 +144,8 @@ export function nearestEarlierItems(input: {
     ...input.printed
       .filter((story) => recent(story.published_at))
       .map((story) =>
-        draft({ kind: "printed", slug: story.slug }, story.published_at, story.headline, story.dek,
+        draft({ kind: "printed", slug: story.slug }, story.published_at, story.headline,
+          [story.dek, String(story.body ?? "").replace(/\s+/g, " ").slice(0, PRINTED_OPENING)].filter(Boolean).join(" / "),
           `${story.lead_headline ?? ""} ${story.lead_why ?? ""}`)),
   ];
   const drafts = [
@@ -191,7 +201,7 @@ export async function runRepeatCheck(input: {
   concurrency?: number;
   /** New leads judged in one call. */
   groupSize?: number;
-  /** Ask twice and settle a difference with a third answer. Default true. */
+  /** Ask twice and settle a difference with three more answers. Default true. */
   secondLook?: boolean;
   /** True once the editor cancelled the scan: no further call is made. */
   cancelled?: () => boolean;
@@ -252,8 +262,21 @@ export async function runRepeatCheck(input: {
     });
   }
 
-  /** One look at a few leads. Every other look shows the list from the other end. */
-  const judge = async (group: readonly number[], look: number) => {
+  /* How each look asks: the wording, and the order of the short list. */
+  const nearest = (docs: Doc[]) => docs;
+  const reversed = (docs: Doc[]) => [...docs].reverse();
+  const newest = (docs: Doc[]) => [...docs].sort((a, b) => b.date.localeCompare(a.date));
+  const LOOKS = [
+    { system: REPEAT_SYSTEM, order: nearest },
+    { system: REPEAT_SYSTEM_PLANS, order: reversed },
+    { system: REPEAT_SYSTEM, order: reversed },
+    { system: REPEAT_SYSTEM_PLANS, order: nearest },
+    { system: REPEAT_SYSTEM, order: newest },
+  ] as const;
+
+  /** One look at a few leads. */
+  const judge = async (group: readonly number[], number: number) => {
+    const { system, order } = LOOKS[number]!;
     const heard = new Set<number>();
     const refs = new Map<string, Target>();
     const user = JSON.stringify(
@@ -261,14 +284,14 @@ export async function runRepeatCheck(input: {
         n: position + 1,
         headline: String(input.candidates[candidate]!.headline ?? "").trim(),
         why: String(input.candidates[candidate]!.why ?? "").trim(),
-        near: (look % 2 ? [...near[candidate]!].reverse() : near[candidate]!).map((doc, index) => {
+        near: order(near[candidate]!).map((doc, index) => {
           const ref = `${position + 1}${String.fromCharCode(97 + index)}`;
           refs.set(ref, doc.target);
           return { ref, date: doc.date, headline: doc.headline, why: doc.why };
         }),
       })),
     );
-    const text = await ask(REPEAT_SYSTEM, user, judging);
+    const text = await ask(system, user, judging);
     if (text == null) return;
     for (const row of jsonObjectsIn(text)) {
       const n = Number(row.n);
@@ -299,7 +322,8 @@ export async function runRepeatCheck(input: {
   await look(compared, 0);
   if (input.secondLook ?? true) {
     await look(compared, 1);
-    await look(compared.filter(split), 2);
+    const unsettled = compared.filter(split);
+    for (const number of [2, 3, 4]) await look(unsettled, number);
   }
   // Ask once more, one at a time, for whatever came back cut off or unreadable.
   await look(missing(), 0, 1);

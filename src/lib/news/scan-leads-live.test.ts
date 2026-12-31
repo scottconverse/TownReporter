@@ -7,7 +7,7 @@ import { getSql, withTransaction } from "../db.ts";
 import type { DeskJob } from "./jobs.ts";
 import { applyMigrationsToTestPglite } from "../test-support/pglite-migrations.ts";
 import { DUP_CHECK_SYSTEM, SAME_STORY_SYSTEM } from "./dup-check.ts";
-import { REPEAT_SYSTEM } from "./repeat-check.ts";
+import { isRepeatQuestion } from "./repeat-check.ts";
 
 /*
   D162 (Scott, Oct 19 2026: "why don't you update the queue live while it's
@@ -104,7 +104,7 @@ function fakeModel(runId: number) {
       return dupCalls;
     },
     grokChat: async (system: string) => {
-      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(system)) {
+      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM].includes(system) || isRepeatQuestion(system)) {
         dupCalls += 1;
         return { ok: true as const, text: "[]" };
       }
@@ -217,7 +217,7 @@ it("starts a manual scan's first model batch and files its leads before the last
       return { text: pageText(url), titleHint: "Agenda", extras: [] };
     },
     grokChat: async (system: string) => {
-      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(system)) {
+      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM].includes(system) || isRepeatQuestion(system)) {
         duplicateCalls += 1;
         return { ok: true as const, text: "[]" };
       }
@@ -263,7 +263,7 @@ it("a scheduled scan still waits for every fetch before its first model batch", 
       return { text: pageText("https://scheduled.example.test/agenda"), titleHint: "Agenda", extras: [] };
     },
     grokChat: async (system: string) => {
-      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(system))
+      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM].includes(system) || isRepeatQuestion(system))
         return { ok: true as const, text: "[]" };
       scanCalls += 1;
       if (scanCalls === 1) firstModelCallAfterLastFetch = lastFetchFinished;
@@ -290,7 +290,7 @@ it("a failed middle batch keeps the leads from the batches on either side", asyn
   await scan(job, {
     ingestUrl: async (url: string) => ({ text: pageText(url), titleHint: "Agenda", extras: [] }),
     grokChat: async (system: string) => {
-      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(system))
+      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM].includes(system) || isRepeatQuestion(system))
         return { ok: true as const, text: "[]" };
       scanCalls += 1;
       if (scanCalls === 2) return { ok: false as const, error: "Middle scan batch failed." };
@@ -339,7 +339,7 @@ it("an early-filed lead from a cross-domain attachment still links to its source
       extras: url === parentUrl ? [attachmentUrl] : [],
     }),
     grokChat: async (system: string) => {
-      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(system))
+      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM].includes(system) || isRepeatQuestion(system))
         return { ok: true as const, text: "[]" };
       scanCalls += 1;
       return {
@@ -384,7 +384,7 @@ it("a reworded copy of a story filed in an earlier batch of the same manual scan
     grokChat: async (system: string, user: string) => {
       if (system === DUP_CHECK_SYSTEM) return { ok: true as const, text: "[]" };
       if (system === SAME_STORY_SYSTEM) return { ok: true as const, text: "[]" };
-      if (system === REPEAT_SYSTEM) {
+      if (isRepeatQuestion(system)) {
         const items = JSON.parse(user) as { n: number; headline: string; near: { ref: string; headline: string }[] }[];
         const answers = items.map((item) => {
           const first = item.near.find((row) => row.headline === DA_FIRST.headline);
@@ -426,7 +426,7 @@ it("the duplicate check runs on the model the scan switched to, not the one that
   await scan({ ...job, model_choice: "deepseek-flash", model_choice_source: "auto" }, {
     ingestUrl: async (url: string) => ({ text: pageText(url), titleHint: "Agenda", extras: [] }),
     grokChat: async (system, _user, _tokens, options) => {
-      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(system)) dupChoices.push(String(options?.choice));
+      if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM].includes(system) || isRepeatQuestion(system)) dupChoices.push(String(options?.choice));
       else if (options?.choice === "deepseek-flash")
         return { ok: false as const, error: "Provider says: you have reached your monthly usage limit (429)" };
       return model.grokChat(system);

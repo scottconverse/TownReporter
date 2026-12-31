@@ -4,7 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { fileScanLeads, type SqlTag } from "./lead-filing.ts";
 import { parseDupCheckReply, SAME_STORY_SYSTEM, type DupCheckChat, type DupCheckOutcome, type DupCheckPair, type DupCheckPrinted } from "./dup-check.ts";
 import type { MatchCandidateLead } from "./lead-match.ts";
-import { REPEAT_SYSTEM, repeatRecordsJson, runRepeatCheck } from "./repeat-check.ts";
+import { isRepeatQuestion, repeatRecordsJson, runRepeatCheck } from "./repeat-check.ts";
 import { printedDupChip, repeatHoldReason, scanDecisionsSentence } from "./desk-copy.ts";
 
 /*
@@ -23,7 +23,7 @@ type Shown = { n: number; headline: string; near: { ref: string; headline: strin
 const judging = (pick: (item: Shown) => string | null, seen: Shown[] = []): DupCheckChat =>
   async (system, user) => {
     if (system === SAME_STORY_SYSTEM) return { ok: true, text: "[]" };
-    assert.equal(system, REPEAT_SYSTEM);
+    assert.ok(isRepeatQuestion(system));
     const items = JSON.parse(user) as Shown[];
     seen.push(...items);
     return {
@@ -97,6 +97,16 @@ describe("what the repeat check reads", () => {
     assert.equal(outcome.sameStory?.get(0)?.kind, "printed");
   });
 
+  it("shows the start of a printed story, where the repeated fact often is", async () => {
+    const seen: Shown[] = [];
+    await runRepeatCheck({
+      candidates: [found("Judge halts the Red Hill spraying")], existing: [],
+      printed: [{ slug: "a", headline: "Drones over the hill", dek: "A plan stops.", published_at: daysAgo(4), body: "A federal judge\n\nstopped the spraying." }],
+      chat: judging(() => null, seen),
+    });
+    assert.match(JSON.stringify(seen), /A plan stops\. \/ A federal judge stopped the spraying\./);
+  });
+
   it("gives an item the finder names a place on the short list, even with no shared word", async () => {
     const existing = [
       lead(1, "Deputies take suspect into custody"),
@@ -167,7 +177,9 @@ describe("when the model answers badly or not at all", () => {
       assert.deepEqual(outcome.records.map((row) => row.repeat_of), ["unchecked", "unchecked", "unchecked"]);
     });
 
-  for (const [given, held] of [["yes yes", true], ["yes no yes", true], ["no yes no", false], ["no no", false]] as const)
+  for (const [given, held] of [
+    ["yes yes", true], ["no no", false], ["yes no yes no yes", true], ["no yes no yes no", false], ["no yes yes yes no", true],
+  ] as const)
     it(`takes the majority of the looks: ${given}`, async () => {
       const says = given.split(" ");
       let look = 0;

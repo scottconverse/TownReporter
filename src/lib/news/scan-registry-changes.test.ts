@@ -7,7 +7,7 @@ import { getSql } from "../db.ts";
 import type { DeskJob } from "./jobs.ts";
 import { applyMigrationsToTestPglite } from "../test-support/pglite-migrations.ts";
 import { DUP_CHECK_SYSTEM, SAME_STORY_SYSTEM } from "./dup-check.ts";
-import { REPEAT_SYSTEM } from "./repeat-check.ts";
+import { isRepeatQuestion } from "./repeat-check.ts";
 
 /*
   NAV-P1 (spec 14): the scan feeds the registry.
@@ -88,7 +88,7 @@ it("a changed registry source auto-publishes its change and still files its lead
 
   let scanCalls = 0;
   const grokChat = async (system: string) => {
-    if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM, REPEAT_SYSTEM].includes(system)) {
+    if ([SAME_STORY_SYSTEM, DUP_CHECK_SYSTEM].includes(system) || isRepeatQuestion(system)) {
       return { ok: true as const, text: "[]" };
     }
     scanCalls += 1;

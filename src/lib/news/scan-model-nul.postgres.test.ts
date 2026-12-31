@@ -182,7 +182,7 @@ function scanDeps(sourceText: string) {
         // The scan also asks the duplicate check once (PR 336). That call is
         // not the writing pass; answer it with a failure so filing runs as
         // before, and count only the writing pass.
-        if (/^You are the copy desk's (same-story finder|duplicate checker)/.test(system)) {
+        if (/^You are the copy desk's (same-story finder|duplicate checker|repeat checker)/.test(system)) {
           return { ok: false as const, error: "duplicate check not under test" };
         }
         calls += 1;

@@ -240,6 +240,9 @@ export type DupCheckPrinted = {
   lead_topic?: string | null;
   lead_source_urls?: string[] | null;
   lead_created_at?: string | null;
+  /** The start of the story. The repeat check reads it: a headline and a dek
+   * often leave out the fact a new lead repeats (DUP-4). */
+  body?: string | null;
 };
 
 /** The desk's identity for "candidate N against the lead with this headline".
