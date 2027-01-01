@@ -6,12 +6,14 @@ import { CorrectionOriginMark } from "@/components/correction-origin-mark";
 import { listPublicCorrections } from "@/lib/news/public";
 import { usePaperDateFormatters } from "@/lib/paper-context-state";
 import { DEFAULT_PAPER_IDENTITY } from "@/lib/paper-identity";
+import { canonicalLinks } from "@/lib/seo-tags";
 export const Route = createFileRoute("/corrections")({
   validateSearch: (s: Record<string, unknown>): { article?: string } => ({
     article: typeof s.article === "string" ? s.article.slice(0, 2000) : undefined,
   }),
   head: ({ match }) => ({
     meta: [{ title: `Corrections — ${(match.context.paper ?? DEFAULT_PAPER_IDENTITY).name}` }],
+    links: canonicalLinks("/corrections"),
   }),
   component: Corrections,
 });

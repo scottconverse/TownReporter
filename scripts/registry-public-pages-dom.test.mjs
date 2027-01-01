@@ -64,8 +64,11 @@ const methodsUrl = await moduleUrl("src/lib/news/registry/registry-verify-method
 const phoneUrl = await moduleUrl("src/components/registry-phone.tsx", {
   "@/lib/news/registry/registry-phone": await moduleUrl("src/lib/news/registry/registry-phone.ts"),
 });
+// Head tags only; src/lib/seo-tags.test.ts proves what they say.
+const seoUrl = stubUrl(`export const canonicalLinks = () => [];`);
 const imports = {
   "@tanstack/react-router": routerUrl,
+  "@/lib/seo-tags": seoUrl,
   "@/components/paper-chrome": chromeUrl,
   "@/components/registry-phone": phoneUrl,
   "@/lib/paper-context-state": contextUrl,
@@ -422,6 +425,7 @@ test("the detail page's correction link and the sentence about where it goes", (
 test("the detail page's title and description", () => {
   const head = detailRoute.options.head({
     loaderData: { result: { status: "ok", entry: fullEntry() } },
+    params: { id: "7" },
     match: { context: {} },
   });
   assert.equal(head.meta[0].title, "Helping Hands — Food pantry — The Paper");

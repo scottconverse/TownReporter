@@ -119,6 +119,8 @@ const geoPillsUrl = await moduleUrl("src/components/paper/geo-pills.tsx", {
 });
 
 const imports = {
+  // Head tags only; src/lib/seo-tags.test.ts proves what they say.
+  "@/lib/seo-tags": stubUrl(`export const canonicalLinks = () => [];`),
   "@tanstack/react-router": routerUrl,
   "@tanstack/react-query": queryUrl,
   "@/components/empty-edition": emptyUrl,

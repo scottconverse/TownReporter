@@ -5,10 +5,12 @@ import { InstallButton, ShareIcon } from "@/components/install-bar";
 import { isStandaloneNow, useInstallBarMode, useInstallPrompt } from "@/lib/app-install";
 import { usePaper } from "@/lib/paper-context-state";
 import { DEFAULT_PAPER_IDENTITY } from "@/lib/paper-identity";
+import { canonicalLinks } from "@/lib/seo-tags";
 
 export const Route = createFileRoute("/get-the-app")({
   head: ({ match }) => ({
     meta: [{ title: `Get the app — ${(match.context.paper ?? DEFAULT_PAPER_IDENTITY).name}` }],
+    links: canonicalLinks("/get-the-app"),
   }),
   component: GetTheApp,
 });

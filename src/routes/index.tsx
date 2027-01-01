@@ -31,6 +31,7 @@ import { topicReportingSentence } from "@/lib/paper-phrases";
 import { editionRiverQuery } from "@/lib/news/edition-river";
 import { frontEventsWeek } from "@/lib/news/events-week-public";
 import { hasEvents } from "@/lib/news/events-week";
+import { canonicalLinks } from "@/lib/seo-tags";
 
 export const Route = createFileRoute("/")({
   validateSearch: readerSearch,
@@ -97,6 +98,17 @@ export const Route = createFileRoute("/")({
     const events = hasEvents(eventsWeek.days) ? eventsWeek : null;
     return { sections, listing: page, river, opinion, roundups, events, region };
   },
+  /*
+    Only the plain front page names "/" as its address. A section, a search or
+    another area is a different page, and saying otherwise would ask a search
+    engine to drop it. `readerSearch` again, so a tracking parameter on the
+    address does not count as a different page.
+  */
+  head: ({ match }) => ({
+    links: Object.values(readerSearch(match.search)).some((value) => value !== undefined)
+      ? []
+      : canonicalLinks("/"),
+  }),
   component: FrontPage,
 });
 

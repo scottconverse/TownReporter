@@ -61,6 +61,11 @@ export const pageImports = {
   react: REACT,
   "react/jsx-runtime": JSX,
   "lucide-react": import.meta.resolve("lucide-react"),
+  /* The head tags need the paper's public address and draw nothing on the
+     page; src/lib/seo-tags.test.ts proves what they say. */
+  "@/lib/seo-tags": inlineModule(
+    `export const canonicalLinks = () => []; export const newsArticleMeta = () => [];`,
+  ),
 };
 
 /** A REAL component or module, loaded with only its bare imports redirected. */

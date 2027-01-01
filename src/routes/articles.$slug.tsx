@@ -11,6 +11,7 @@ import { getPublishedArticle, listPublishedArticles } from "@/lib/news/public";
 import { articleDates } from "@/lib/news/story-dates-public";
 import { storyDateRows } from "@/lib/story-dates";
 import { parseUrlList, siteUrl } from "@/lib/paper";
+import { canonicalLinks, newsArticleMeta } from "@/lib/seo-tags";
 import { usePaper, usePaperDateFormatters } from "@/lib/paper-context-state";
 import { DEFAULT_PAPER_IDENTITY } from "@/lib/paper-identity";
 import { usePublicSections } from "@/lib/use-sections";
@@ -167,10 +168,17 @@ export const Route = createFileRoute("/articles/$slug")({
         // every shared link rendered as a bare text card.
         { property: "og:image", content: siteUrl("/og.jpg") },
         { name: "twitter:image", content: siteUrl("/og.jpg") },
+        ...newsArticleMeta({
+          path: `/articles/${params.slug}`,
+          headline: article.headline,
+          description,
+          publishedAt: article.published_at,
+          section: article.topic,
+          paperName: paper.name,
+          corrections: article.corrections,
+        }),
       ],
-      // Only when an origin is configured; `siteUrl` returns the bare path in
-      // local dev, and a relative canonical is not a canonical.
-      links: url.startsWith("http") ? [{ rel: "canonical", href: url }] : [],
+      links: canonicalLinks(`/articles/${params.slug}`),
     };
   },
   /*
