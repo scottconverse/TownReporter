@@ -47,7 +47,7 @@ import {
   anthropicApiKey,
 } from "./provider-registry.ts";
 import { PAPER } from "../paper.ts";
-import { isGeminiOpenAiEndpoint, normalizeProviderModelId } from "./provider-model-id.ts";
+import { currentProviderModelId, isGeminiOpenAiEndpoint, normalizeProviderModelId } from "./provider-model-id.ts";
 import type { LocalCatalog } from "./local-models.ts";
 import {
   LOCAL_MODEL_NOTHING_LOADED,
@@ -619,7 +619,11 @@ async function probeOpenAi(
       !body.data.some(
         (entry) =>
           typeof entry.id === "string" &&
-          normalizeProviderModelId(provider.baseUrl, entry.id) === provider.model,
+          [
+            normalizeProviderModelId(provider.baseUrl, entry.id),
+            // "gemini-flash-latest" is listed by its numbered versions.
+            currentProviderModelId(provider.baseUrl, normalizeProviderModelId(provider.baseUrl, entry.id)),
+          ].includes(provider.model),
       )
     ) {
       return {

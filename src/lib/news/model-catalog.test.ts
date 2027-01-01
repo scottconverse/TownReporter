@@ -10,6 +10,7 @@ import { modelChoicesFor, pastRunModelName } from "./model-choice.ts";
 import {
   defaultModelEffort,
   effectiveModels,
+  modelEffort,
   modelEffortsFor,
   plannerModelFor,
   providerModel,
@@ -212,6 +213,22 @@ describe("effort levels", () => {
     assert.ok(args.includes("model_reasoning_effort=ultra"), args.join(" "));
   });
 
+  it("defaults to a level the model offers when it offers no medium", async () => {
+    await refreshResolvedModels({
+      codexCache: () => JSON.stringify({ models: [
+        { slug: "gpt-6.2-sol", visibility: "list", supported_reasoning_levels: [{ effort: "high" }, { effort: "ultra" }] },
+      ] }),
+      geminiList: async () => "gemini-5-neon-low\tNeon\ngemini-5-neon-high\tNeon",
+      claudeAlias: async () => null,
+    });
+    assert.equal(defaultModelEffort("codex-frontier"), "high");
+    assert.equal(modelEffort("codex-frontier", "low"), "high");
+    const args = buildCodexArgs({ model: "gpt-6.2-sol", reasoningEffort: defaultModelEffort("codex-frontier") });
+    assert.ok(args.includes("model_reasoning_effort=high"), args.join(" "));
+    // The Gemini program takes the level in the model's name.
+    assert.equal(defaultModelEffort("gemini-pro"), "high");
+  });
+
   it("moves a saved run to the newest model, keeping a level that model takes", () => {
     const saved = {
       runtime: "codex-astra", modelChoice: "codex-astra", transport: "codex",
@@ -229,7 +246,9 @@ describe("effort levels", () => {
       const saved = {
         runtime: "codex-sol", modelChoice: "codex-frontier", transport: "codex", model: "gpt-7-sol",
       };
-      assert.equal(parseForcedRuntimeSnapshot(saved)?.model, "gpt-6.2-sol");
+      const run = parseForcedRuntimeSnapshot(saved);
+      assert.ok(run && "model" in run);
+      assert.equal(run.model, "gpt-6.2-sol");
     } finally {
       if (before === undefined) delete process.env.TOWNREPORTER_CODEX_SOL_MODEL;
       else process.env.TOWNREPORTER_CODEX_SOL_MODEL = before;

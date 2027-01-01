@@ -261,7 +261,7 @@ export function CustomAiConnections({
           label={isGeminiOpenAiEndpoint(form.baseUrl) ? "Gemini model id" : "Model id (optional)"}
           hint={
             isGeminiOpenAiEndpoint(form.baseUrl)
-              ? "Required. Google's name for its newest Flash model is prefilled; replace it if your Google account supports a different model."
+              ? "Required. Gemini Flash is prefilled; replace it if your Google account supports a different model."
               : undefined
           }
         >

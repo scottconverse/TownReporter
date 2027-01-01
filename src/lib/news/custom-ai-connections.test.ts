@@ -21,6 +21,8 @@ import {
   testCustomAiConnection,
 } from "./custom-ai-connections.server.ts";
 import { ForbiddenError, ONLY_OWNER_CHANGES_MODEL_CONNECTIONS } from "./membership.ts";
+import { probeProvider } from "./ai.ts";
+import { currentProviderModelId } from "./provider-model-id.ts";
 
 describe("custom OpenAI-compatible connection contract", () => {
   it("normalizes a base URL without changing selection or making a request", () => {
@@ -93,6 +95,26 @@ describe("custom OpenAI-compatible connection contract", () => {
       parseDiscoveredModels(body, "https://generativelanguage.googleapis.com/v1beta/openai"),
       ["gemini-3.5-flash-lite", "gemini-flash-latest"],
     );
+  });
+
+  it("reads a saved newest-Flash connection as ready from Google's numbered list", async () => {
+    const base = "https://generativelanguage.googleapis.com/v1beta/openai";
+    const original = globalThis.fetch;
+    let listed = [{ id: "models/gemini-3.8-flash" }, { id: "models/gemini-3.5-flash-lite" }];
+    globalThis.fetch = (async () => new Response(JSON.stringify({ data: listed }), { status: 200 })) as typeof fetch;
+    const probe = () => probeProvider("custom:11111111-1111-4111-8111-111111111111", 1, {
+      resolveCustom: async () => ({
+        baseUrl: base, modelId: currentProviderModelId(base, "gemini-3.5-flash"), apiKey: "k",
+      }),
+    });
+    try {
+      assert.equal((await probe()).ok, true);
+      // With no Flash of any number in the list, it is still not ready.
+      listed = [{ id: "models/gemini-3.5-flash-lite" }];
+      assert.equal((await probe()).ok, false);
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 
   it("normalizes a manually entered Gemini resource id before it can reach the picker", () => {

@@ -34,6 +34,7 @@
 
 import {
   FALLBACK_MODELS,
+  GEMINI_ID,
   modelDisplayName,
   type ResolvedModels,
   type TrackedEntryId,
@@ -1113,9 +1114,15 @@ export function defaultModelEffort(
   if (!entry || (entry.kind !== "codex" && entry.kind !== "claude-code" && entry.kind !== "gemini-cli")) {
     return null;
   }
-  return entry?.defaultEffort && choices.includes(entry.defaultEffort)
-    ? entry.defaultEffort
-    : "medium";
+  /* A tool's own list may leave a level out, so the default is taken from what
+     this model offers. A Gemini model's name ends in the level the tool was
+     found to list for it (`newestGeminiModels`). */
+  const listed = entry.kind === "gemini-cli"
+    ? (GEMINI_ID.exec(providerModel(entry))?.[4] as ModelEffort | undefined)
+    : undefined;
+  return [listed, entry.defaultEffort, "medium", "high", "low", "xhigh"]
+    .find((level): level is ModelEffort => !!level && choices.includes(level as ModelEffort))
+    ?? choices[0];
 }
 
 /** The effort a picker shows: the editor's pick when this model offers it,
