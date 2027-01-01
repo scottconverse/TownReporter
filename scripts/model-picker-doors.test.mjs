@@ -402,7 +402,7 @@ test("FM3c: rendered shared options and actual local select agree across AI door
         }
         assert.match(
           select.querySelector('option[value="gemini-pro"]').textContent,
-          /Gemini.*Pro.*Pro plan/,
+          /Gemini Neon \(Pro plan\)/,
         );
         assert.match(
           select.querySelector('option[value="custom:gemini-key"]').textContent,

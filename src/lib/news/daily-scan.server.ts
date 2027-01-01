@@ -116,7 +116,7 @@ export async function validateDailyRuntime(
     }
     for (const choice of candidates) {
       try {
-        const snapshot = await validate(newsroomId, choice, modelEffort(choice, effort));
+        const snapshot = await validate(newsroomId, choice, modelEffort(choice, effort), { failoverHop: true });
         const previousLabel = modelChoiceLabel(runtime);
         const nextLabel = modelChoiceLabel(choice);
         return {

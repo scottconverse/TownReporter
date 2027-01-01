@@ -232,7 +232,7 @@ describe("runScanChatWithFailover", () => {
     assert.equal(result.ok, false);
     assert.deepEqual(
       grokCalls,
-      ["claude-frontier", "codex-balanced", "claude-sonnet"],
+      ["claude-frontier", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet"],
       "a hand-picked model not on the ladder walks the hand-pick ladder, not Automatic's rungs",
     );
     assert.equal(probeCalled, true);
@@ -355,6 +355,10 @@ describe("runScanChatWithFailover", () => {
         "qwen-local",
         "codex-balanced",
         "codex-balanced",
+        "gemini-pro",
+        "gemini-pro",
+        "gemini-flash",
+        "gemini-flash",
         "claude-sonnet",
         "claude-sonnet",
       ],

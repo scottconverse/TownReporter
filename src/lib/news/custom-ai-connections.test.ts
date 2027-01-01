@@ -76,15 +76,23 @@ describe("custom OpenAI-compatible connection contract", () => {
   });
 
   it("strips Google Gemini model resource prefixes only for Google's OpenAI endpoint", () => {
-    const body = { data: [{ id: "models/gemini-3.8-flash" }, { id: "models/gemini-2.5-flash" }] };
+    const body = { data: [{ id: "models/gemini-helium" }, { id: "models/gemini-4-neon" }] };
     assert.deepEqual(
       parseDiscoveredModels(body, "https://generativelanguage.googleapis.com/v1beta/openai"),
-      ["gemini-2.5-flash", "gemini-3.8-flash"],
+      ["gemini-4-neon", "gemini-helium"],
     );
     assert.deepEqual(parseDiscoveredModels(body, "https://other.example/v1"), [
-      "models/gemini-2.5-flash",
-      "models/gemini-3.8-flash",
+      "models/gemini-4-neon",
+      "models/gemini-helium",
     ]);
+  });
+
+  it("shows Google's newest-Flash name in place of numbered Flash versions", () => {
+    const body = { data: [{ id: "models/gemini-3.8-flash" }, { id: "models/gemini-2.5-flash" }, { id: "models/gemini-3.5-flash-lite" }] };
+    assert.deepEqual(
+      parseDiscoveredModels(body, "https://generativelanguage.googleapis.com/v1beta/openai"),
+      ["gemini-3.5-flash-lite", "gemini-flash-latest"],
+    );
   });
 
   it("normalizes a manually entered Gemini resource id before it can reach the picker", () => {
@@ -104,12 +112,12 @@ describe("custom OpenAI-compatible connection contract", () => {
       { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai" },
       null,
       (async () =>
-        new Response(JSON.stringify({ data: [{ id: "models/gemini-3.8-flash" }] }), {
+        new Response(JSON.stringify({ data: [{ id: "models/gemini-helium" }] }), {
           status: 200,
           headers: { "content-type": "application/json" },
         })) as typeof fetch,
     );
-    assert.deepEqual(models, ["gemini-3.8-flash"]);
+    assert.deepEqual(models, ["gemini-helium"]);
   });
 
   it("reports only capabilities demonstrated by the explicit test response", () => {

@@ -15,6 +15,7 @@
 */
 import path from "node:path";
 import { tmpdir } from "node:os";
+import { claudeOauthOnly } from "./provider-registry.ts";
 
 /** Names a provider CLI genuinely needs. Windows variable names are case-insensitive. */
 const ALLOWED = [
@@ -213,9 +214,19 @@ export function codexChildEnv(): NodeJS.ProcessEnv {
   return withCodexHome(cliChildEnv());
 }
 
-/** The environment for a Claude child: the allow-list plus its own credentials. */
+/**
+ * The environment for a Claude child: the allow-list plus its own credentials.
+ * Under TOWNREPORTER_CLAUDE_AUTH=oauth the key and token are left behind, so
+ * the CLI uses its own sign-in. (The DeepSeek relay adds its token afterwards.)
+ */
 export function claudeChildEnv(): NodeJS.ProcessEnv {
-  return cliChildEnv(CLAUDE_CREDENTIAL_ENV);
+  const env = cliChildEnv(CLAUDE_CREDENTIAL_ENV);
+  if (claudeOauthOnly()) {
+    for (const name of Object.keys(env)) {
+      if (/^ANTHROPIC_(API_KEY|AUTH_TOKEN)$/i.test(name)) delete env[name];
+    }
+  }
+  return env;
 }
 
 /** The names a temp directory can be named by, in any case a host may use. */

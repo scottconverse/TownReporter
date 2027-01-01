@@ -13,6 +13,8 @@ import { getPaperConfigForEditor } from "@/lib/news/paper-settings";
 import { countDraftsDesk } from "@/lib/news/desk";
 import { holdsFirstPaint } from "@/lib/desk/first-paint";
 import { installDeskTextareaGrow } from "@/lib/desk/textarea-grow";
+import { resolvedModels } from "@/lib/news/provider-availability";
+import { setResolvedModels } from "@/lib/news/provider-registry";
 
 export const Route = createFileRoute("/desk")({
   component: DeskGate,
@@ -114,6 +116,23 @@ function DeskGate() {
     retry: false,
   });
 
+  /*
+    Which model each cloud entry runs, for the names the pickers print. Applied
+    inside the read and held for first paint, so no desk screen mounts with an
+    older name; asked again so a new model appears without a reload.
+  */
+  const models = useQuery({
+    queryKey: ["resolved-models"],
+    queryFn: async () => {
+      const resolved = await resolvedModels();
+      setResolvedModels(resolved);
+      return resolved;
+    },
+    enabled: Boolean(user),
+    retry: false,
+    refetchInterval: 60_000,
+  });
+
   useEffect(() => {
     if (user) return;
     const hint = window.setTimeout(
@@ -187,7 +206,7 @@ function DeskGate() {
         </div>
       );
     }
-    if (holdsFirstPaint(drafts)) {
+    if (holdsFirstPaint(drafts, models)) {
       return (
         <ScreenPending
           title="Opening the desk"

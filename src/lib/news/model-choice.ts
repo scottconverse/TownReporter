@@ -19,12 +19,14 @@ import {
   providerRunsToolPass,
   providersFor,
   providerEntry,
+  providerModel,
   OCR_AUTOMATIC_ORDER,
   type AutomaticChoiceId,
   type AutomaticRungId,
   type PickerProviderId,
   type ProviderSurface,
 } from "./provider-registry.ts";
+import { GEMINI_ID } from "./model-catalog.ts";
 import { LOCAL_MODEL_UNCONFIGURED, localServerName } from "./preflight.ts";
 
 export type ModelChoiceOption = {
@@ -68,7 +70,10 @@ export const FAILOVER_TRAIL_SEPARATOR = " → ";
  */
 export function pickerOptionText(option: ModelChoiceOption): string {
   const detail = option.optionDetail ?? option.detail;
-  return detail ? `${option.label} — ${detail}` : option.label;
+  const text = detail ? `${option.label} — ${detail}` : option.label;
+  // Model names come from the tools, so their length is not ours to set. A
+  // line that would clip keeps the name; the title carries the rest.
+  return text.length > PICKER_OPTION_TEXT_MAX ? option.label : text;
 }
 
 /**
@@ -95,7 +100,7 @@ export function pickerOptionTitle(option: ModelChoiceOption): string {
 const AUTOMATIC: ModelChoiceOption = {
   value: "auto",
   label: "Automatic",
-  detail: `Recommended ladder: ${ladderSentence()}`,
+  get detail() { return `Recommended ladder: ${ladderSentence()}`; },
   optionDetail: "Recommended ladder",
 };
 
@@ -129,10 +134,11 @@ export function modelChoicesFor(surface: ProviderSurface): readonly ModelChoiceO
         `PICKER_PROVIDER_IDS`, which server-side membership checks read.
       */
       .filter((entry) => entry.id !== "codex-balanced")
+      // Read through, never copied: the name follows the model that runs.
       .map((entry) => ({
         value: entry.id as StoryModelChoice,
-        label: entry.label,
-        detail: entry.detail,
+        get label() { return entry.label; },
+        get detail() { return entry.detail; },
         optionDetail: entry.optionDetail,
       })),
   ];
@@ -423,7 +429,8 @@ export function modelChoiceLabel(value: unknown, scope: ProviderSurface = "story
  * ("claude-opus-5-5-20261001"); either side's tag is dropped before comparing.
  */
 function servesRecordedModel(registryModel: string, recordedId: string): boolean {
-  const bare = (id: string) => id.replace(/:[^:]*$/, "");
+  // A Gemini effort suffix is how hard the same model thought, not another model.
+  const bare = (id: string) => id.replace(/:[^:]*$/, "").replace(GEMINI_ID, "$1");
   const model = bare(registryModel);
   const recorded = bare(recordedId);
   if (recorded === model) return true;
@@ -457,8 +464,8 @@ export function pastRunModelName(input: {
   // Two choices can serve one model id (codex-balanced and codex-frontier both
   // run gpt-6.1-sol), so the choice that ran names it before the registry does.
   const choiceEntry = typeof choice === "string" ? providerEntry(choice) : null;
-  if (choiceEntry && servesRecordedModel(choiceEntry.model, actualModelId)) return choiceLabel;
-  const owners = PROVIDER_REGISTRY.filter((entry) => servesRecordedModel(entry.model, actualModelId));
+  if (choiceEntry && servesRecordedModel(providerModel(choiceEntry), actualModelId)) return choiceLabel;
+  const owners = PROVIDER_REGISTRY.filter((entry) => servesRecordedModel(providerModel(entry), actualModelId));
   return owners.length === 1 ? owners[0].label : actualModelId;
 }
 
@@ -705,7 +712,7 @@ export function opinionProviderProblem(
 
     So each rung names itself and the one step that fixes it, and
     `checkOpinionReadiness` adds the sentence that says which models Opinion
-    has at all (see `OPINION_MODEL_UNIVERSE`). Every other failure -- an
+    has at all (see `opinionModelUniverse`). Every other failure -- an
     unreachable server, a rejected login -- is already specific and passes
     through untouched.
   */

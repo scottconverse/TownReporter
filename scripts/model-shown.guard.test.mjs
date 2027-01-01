@@ -120,11 +120,9 @@ describe("the Writer bar names the model that ran, and the pick (Oct 11 rule)", 
       },
       "Fixture body",
     );
-    assert.match(
-      text,
-      new RegExp(`Last draft: ${escapeRegExp(actualLabel)}`),
-      `Last draft must name the model that wrote the draft (${actualLabel})`,
-    );
+    // No served model was recorded, so the line names the writer without a
+    // version: the desk never saw which one ran.
+    assert.match(text, /Last draft: Codex Sol \(balanced\),/, "Last draft must name the model that wrote the draft");
     assert.ok(
       text.includes(pickedLabel),
       `the picked model (${pickedLabel}) must still be named on the page`,

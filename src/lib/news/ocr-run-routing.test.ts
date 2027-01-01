@@ -193,7 +193,7 @@ describe("ordinary public-document OCR model routing", () => {
         forcedPlan: { kind: "codex", model: "gpt-5.6-terra" },
         visionFallbackPlans: [
           { kind: "claude-code", model: "claude-sonnet" },
-          { kind: "codex", model: "gpt-6-astra" },
+          { kind: "codex", model: "gpt-6.3-astra" },
         ],
         adapters: {
           codex: async (_image, _timeoutMs, model) => {
@@ -260,7 +260,7 @@ describe("ordinary public-document OCR model routing", () => {
         },
       });
       assert.match(result.text, /water contract was approved/);
-      assert.deepEqual(selected, [{ transport: "codex", model: "gpt-6.1-sol" }]);
+      assert.deepEqual(selected, [{ transport: "codex", model: "gpt-6.2-sol" }]);
     } finally {
       if (priorCodex === undefined) delete process.env.TOWNREPORTER_CODEX;
       else process.env.TOWNREPORTER_CODEX = priorCodex;
@@ -305,8 +305,8 @@ describe("ordinary public-document OCR model routing", () => {
 
       assert.match(result.text, /water contract was approved/);
       assert.deepEqual(selected, [
-        { transport: "codex", model: "gpt-6.1-sol" },
-        { transport: "claude-code", model: "claude-sonnet-5-5" },
+        { transport: "codex", model: "gpt-6.2-sol" },
+        { transport: "claude-code", model: "claude-sonnet-5-6" },
       ]);
     } finally {
       if (priorCodex === undefined) delete process.env.TOWNREPORTER_CODEX;
@@ -328,7 +328,7 @@ describe("ordinary public-document OCR model routing", () => {
       delete process.env.TOWNREPORTER_CODEX_TERRA_MODEL;
       // Writing now tries DeepSeek, Local model, balanced Codex,
       // then Claude Sonnet last. OCR keeps its own vision-capable Codex -> Claude order.
-      assert.deepEqual([...automaticLadder()], ["deepseek-flash", "qwen-local", "codex-balanced", "claude-sonnet"]);
+      assert.deepEqual([...automaticLadder()], ["deepseek-flash", "qwen-local", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet"]);
 
       const selected: string[] = [];
       const result = await productionOcr(singleRenderedPdfFixture(), {
@@ -355,7 +355,7 @@ describe("ordinary public-document OCR model routing", () => {
       });
 
       assert.match(result.text, /water contract was approved/);
-      assert.deepEqual(selected, ["gpt-6.1-sol", "claude-sonnet-5-5"]);
+      assert.deepEqual(selected, ["gpt-6.2-sol", "claude-sonnet-5-6"]);
     } finally {
       if (priorTerraModel === undefined) delete process.env.TOWNREPORTER_CODEX_TERRA_MODEL;
       else process.env.TOWNREPORTER_CODEX_TERRA_MODEL = priorTerraModel;
@@ -517,7 +517,7 @@ describe("ordinary public-document OCR model routing", () => {
         modelChoice: "auto",
       },
       {
-        probe: async () => ({ ok: true, label: "Codex Sol 6.1 (balanced)", choice: "codex-balanced" }),
+        probe: async () => ({ ok: true, label: "Codex Sol 6.2 (balanced)", choice: "codex-balanced" }),
         paper: async () => ({ name: "Test Paper", city: "Longmont", state: "Colorado" }),
         search: async () => [],
         capture: async () => ({ version_id: 1, capture_event_id: 2 }),

@@ -152,9 +152,8 @@ describe("planDarkRoundFailover", () => {
     let modelChoiceSet = false;
     let stageSet = false;
 
-    /* Balanced Codex has Claude Sonnet after it on the writing ladder (Gemini
-       left the ladder Oct 26 2026). An explicit choice advances to that ready
-       rung on a technical failure. */
+    /* Balanced Codex has Gemini Neon after it on the writing ladder. An
+       explicit choice advances to that ready rung on a technical failure. */
     const result = await planDarkRoundFailover(
       job({ model_choice_source: "editor" }),
       CODEX_AUTH_FAILURE,
@@ -170,11 +169,11 @@ describe("planDarkRoundFailover", () => {
     );
 
     assert.deepEqual(result, {
-      next: "claude-sonnet",
-      label: "Claude Sonnet 5.5",
-      switchedBecause: "Codex Sol 6.1 sign-in lapsed",
+      next: "gemini-pro",
+      label: "Gemini Neon (Pro plan)",
+      switchedBecause: "Codex Sol 6.2 sign-in lapsed",
     });
-    assert.deepEqual(probed, ["claude-sonnet"]);
+    assert.deepEqual(probed, ["gemini-pro"]);
     assert.equal(modelChoiceSet, true);
     assert.equal(stageSet, true);
   });
@@ -221,7 +220,7 @@ describe("planDarkRoundFailover", () => {
     const result = await planDarkRoundFailover(job(), "The writing model declined this request", {
       probe: async () => {
         probed = true;
-        return { ok: true, label: "Codex Sol 6.1 (balanced)", choice: "codex-balanced" };
+        return { ok: true, label: "Codex Sol 6.2 (balanced)", choice: "codex-balanced" };
       },
     });
 
@@ -253,7 +252,7 @@ describe("runCheckpointedDarkStages", () => {
         events.push(`failover:${stage}`);
         return {
           next: "codex-balanced",
-          label: "Codex Sol 6.1 (balanced)",
+          label: "Codex Sol 6.2 (balanced)",
           switchedBecause: "Claude timed out",
         };
       },
@@ -267,7 +266,7 @@ describe("runCheckpointedDarkStages", () => {
       "research:claude-sonnet",
       "synthesis:claude-sonnet",
       "failover:synthesis",
-      "stage:Claude timed out → Codex Sol 6.1 (balanced) retrying synthesis",
+      "stage:Claude timed out → Codex Sol 6.2 (balanced) retrying synthesis",
       "synthesis:codex-balanced",
     ]);
   });

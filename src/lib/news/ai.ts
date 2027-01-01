@@ -31,6 +31,7 @@ import {
   type ProviderId,
   effectiveBudget,
   isAutomaticRungId,
+  modelEffortsForModel,
   operatorBackupModel,
   plannerModelFor,
   openAiCompatibleModelEfforts,
@@ -43,6 +44,7 @@ import {
   type ProviderEntry,
   type ProviderOverrides,
   type ModelEffort,
+  anthropicApiKey,
 } from "./provider-registry.ts";
 import { PAPER } from "../paper.ts";
 import { isGeminiOpenAiEndpoint, normalizeProviderModelId } from "./provider-model-id.ts";
@@ -356,13 +358,13 @@ export function resolveLlm(): LlmConfig | null {
  * for when a story has to be right. Default `high`.
  */
 export function resolveAnthropic(): AnthropicConfig | null {
-  const apiKey = env("ANTHROPIC_API_KEY");
+  const apiKey = anthropicApiKey();
   if (!apiKey) return null;
   const raw = env("ANTHROPIC_EFFORT")?.toLowerCase();
   const effort = (EFFORTS as readonly string[]).includes(raw ?? "") ? (raw as Effort) : "high";
   return {
     apiKey,
-    model: env("ANTHROPIC_MODEL") || "claude-opus-5-5",
+    model: env("ANTHROPIC_MODEL") || providerEntry("claude-frontier")!.model,
     effort,
     label: "Claude",
   };
@@ -381,7 +383,7 @@ export function resolveClaudeCode(): ClaudeCodeConfig | null {
   if (typeof window !== "undefined") return null;
   if (env("TOWNREPORTER_CLAUDE_CODE") === "0") return null;
   return {
-    model: env("ANTHROPIC_MODEL") || "claude-opus-5-5",
+    model: env("ANTHROPIC_MODEL") || providerEntry("claude-frontier")!.model,
     label: "Claude Code",
   };
 }
@@ -1294,7 +1296,14 @@ export async function grokChat(
   }
   if (provider.kind === "codex") {
     const { codexChat } = await codexServer();
-    return codexChat({ system, user, model, timeoutMs, reasoningEffort: opts?.reasoningEffort });
+    // A step that names another model (the planner) may not take every level
+    // of the editor's pick; it gets the highest of its own instead.
+    const levels = modelEffortsForModel(model);
+    const picked = opts?.reasoningEffort;
+    const reasoningEffort = picked && model !== provider.model && levels.length && !levels.includes(picked)
+      ? levels[levels.length - 1]
+      : picked;
+    return codexChat({ system, user, model, timeoutMs, reasoningEffort });
   }
   const llm = provider;
   const failureLabel = custom?.ok ? `Custom provider ${llm.label} (${model})` : llm.label;

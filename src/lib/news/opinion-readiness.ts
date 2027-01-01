@@ -7,6 +7,7 @@ import {
   type OpinionModelChoice,
 } from "./model-choice.ts";
 import type { LocalModelOverride } from "./ai.ts";
+import { providerEntry } from "./provider-registry.ts";
 
 type VoiceProbe = { ok: true; voice: { path: string } } | { ok: false; error: string };
 
@@ -45,8 +46,9 @@ type CandidateProbe =
  * fact about the attempts, and each rung's own sentence (see
  * `opinionProviderProblem`) says what is missing for that one.
  */
-export const OPINION_MODEL_UNIVERSE =
-  `Opinion's Automatic writes with ${OPINION_AUTOMATIC_LADDER.map((rung) => modelChoiceLabel(rung, "opinion")).join(", then ")}, and none of them answered. Two more models are yours to pick by name in Opinion's model menu: a local model, or a saved connection. DeepSeek is also the model the desk's story writer drafts with, and Opinion reaches it first.`;
+export function opinionModelUniverse(): string {
+  return `Opinion's Automatic writes with ${OPINION_AUTOMATIC_LADDER.map((rung) => modelChoiceLabel(rung, "opinion")).join(", then ")}, and none of them answered. Two more models are yours to pick by name in Opinion's model menu: a local model, or a saved connection. DeepSeek is also the model the desk's story writer drafts with, and Opinion reaches it first.`;
+}
 
 /**
  * The first rung of Opinion's Automatic ladder that answers right now, or
@@ -95,7 +97,7 @@ async function probeClaudeFrontier(): Promise<CandidateProbe> {
     };
   }
   const { probeClaudeCode } = await import("./ai-claude-code.server.ts");
-  const result = await probeClaudeCode("Claude Opus 5.5");
+  const result = await probeClaudeCode(providerEntry("claude-frontier")!.label);
   return result.ok ? { ...result, choice: "claude-frontier" } : result;
 }
 
@@ -162,7 +164,7 @@ export async function checkOpinionReadiness(
       rung it just tried. Automatic only -- an editor who picked one model on
       purpose is owed that model's own answer, not a list of the others.
     */
-    if (choice === "auto") problems.push(OPINION_MODEL_UNIVERSE);
+    if (choice === "auto") problems.push(opinionModelUniverse());
     problems.push(...providerProblems);
   }
   // Automatic must remain Automatic on the queued request. Readiness proves
@@ -180,7 +182,7 @@ export async function checkOpinionReadiness(
     voiceReady,
     voiceProblem,
     modelProblems: selected ? [] : providerProblems.length ? [
-      ...(choice === "auto" ? [OPINION_MODEL_UNIVERSE] : []),
+      ...(choice === "auto" ? [opinionModelUniverse()] : []),
       ...providerProblems,
     ] : [],
     why: problems.join(" "),

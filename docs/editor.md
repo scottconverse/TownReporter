@@ -709,7 +709,7 @@ Do not send yourself to the public `/evidence/…` pages for unpublished capture
 
 ### Models and warnings on Dark Desk
 
-The **Digging model** picker is the shared picker (see [Models](#models)). Automatic here tries DeepSeek v4.1 Flash 1214, then a loaded Local model, then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5; if synthesis times out, only that stage moves on, and completed searches are not repeated. A model you name is tried first; a content refusal stops the run. If no model is ready, the round does not start and nothing is spent. When a round moves to DeepSeek after another model fails, DeepSeek gets its own thinking effort and time limit. After a stop, **Keep investigating** and **Retry** use the model and thinking effort currently shown in **Digging model for this file**. The retry note names the queued model, for example **Retry queued on DeepSeek v4.1 Flash 1214.** **Retry on next model** names the model that will run, for example **Retry on next model (DeepSeek v4.1 Flash 1214)**.
+The **Digging model** picker is the shared picker (see [Models](#models)). Automatic here tries DeepSeek v4.1 Flash 1214, then a loaded Local model, then Codex Sol (balanced), then Claude Sonnet; if synthesis times out, only that stage moves on, and completed searches are not repeated. A model you name is tried first; a content refusal stops the run. If no model is ready, the round does not start and nothing is spent. When a round moves to DeepSeek after another model fails, DeepSeek gets its own thinking effort and time limit. After a stop, **Keep investigating** and **Retry** use the model and thinking effort currently shown in **Digging model for this file**. The retry note names the queued model, for example **Retry queued on DeepSeek v4.1 Flash 1214.** **Retry on next model** names the model that will run, for example **Retry on next model (DeepSeek v4.1 Flash 1214)**.
 
 Warnings arrive as **Before you continue** with an “anyway” button: the paper is not set up (**Open this investigation anyway**), a round is running on another model (**Stop and restart with <model>**), or more than 8 rounds an hour (**Run anyway**). The Reddit check is capped at 6 an hour with no override.
 
@@ -755,7 +755,7 @@ An editorial is an unsigned draft of the paper’s position until you publish it
 1. Press **+ New editorial**, or the card **Have the AI write an editorial →**.
 2. Give it a position in **Subject, source text, or links**, and/or add documents (**Add documents**, up to 20; PDF, Word, Excel, PowerPoint, text, images with OCR). Keep the writing instruction separate from the evidence. **Anything you want it to know (optional)** is for the angle.
 3. Choose **Drafting scope**: **Research public sources** or **Use only supplied material**.
-4. Choose the **Writing model**. Opinion opens on **Automatic**. Opinion’s own Automatic tries **DeepSeek v4.1 Flash 1214**, then **Codex Sol 6.1**, then **Claude Sonnet 5.5**. It has no Local model rung unless the installation has named a backup model, which then comes right after DeepSeek. A named choice is tried first; a technical failure can move only the unfinished call; a refusal is final.
+4. Choose the **Writing model**. Opinion opens on **Automatic**. Opinion’s own Automatic tries **DeepSeek v4.1 Flash 1214**, then **Codex Sol**, then **Claude Sonnet**. It has no Local model rung unless the installation has named a backup model, which then comes right after DeepSeek. A named choice is tried first; a technical failure can move only the unfinished call; a refusal is final.
 5. Press **Write an editorial**.
 
 The desk writes with the paper’s **editorial voice**, a text file that also holds the research protocol. If none is saved, the page says “The paper’s editorial voice has not been saved.” The owner sets it in the **Paper’s editorial voice** panel on this page (paste it or **Load voice from a text file**, at least 500 characters, then **Save paper’s voice**). An editor can press **Write anyway** to use a neutral house voice.
@@ -800,18 +800,18 @@ Behind every AI button on the desk is the same **model picker**. It is labelled 
 | Choice | What it is |
 |---|---|
 | **Automatic — Recommended ladder** | The desk tries models in a fixed order (below) |
-| **Codex Astra 6**, **Codex Sol 6.1**, **Codex Luna 6** | OpenAI models, through the Codex program signed in on this machine |
-| **Gemini 3.8 Flash (Pro plan)**, **Gemini 3.1 Pro (Pro plan)** | Google models, through the Gemini program signed in to your Google Pro plan. A named pick only; never part of Automatic |
-| **Claude Fable 5.2**, **Claude Opus 5.5**, **Claude Sonnet 5.5**, **Claude Haiku 5.5** | Anthropic models, through the Claude Code program signed in on this machine |
+| **Codex Astra**, **Codex Sol**, **Codex Luna** (each with its current version) | OpenAI models, through the Codex program signed in on this machine |
+| **Gemini Neon (Pro plan)**, **Gemini Helium (Pro plan)** | Google models, through the Gemini program signed in to your Google Pro plan. Both are also steps of Automatic |
+| **Claude Fable**, **Claude Opus**, **Claude Sonnet**, **Claude Haiku** (each with its current version) | Anthropic models, through the Claude Code program signed in on this machine |
 | **Local model** | A model already loaded in LM Studio, Ollama or llama.cpp on this computer |
 | **DeepSeek v4.1 Flash 1214** | The paper’s default writer, run through Ollama and the Claude Code program, with thinking off |
 | **<name> (key)** | A saved API connection you added yourself |
 
 A model that is not ready shows the reason after its name.
 
-**What Automatic does.** It tries, in order: **DeepSeek v4.1 Flash 1214**, then **Local model** (only if one is already loaded; TownReporter never loads one for you), then **Codex Sol 6.1 (balanced)**, then **Claude Sonnet 5.5**. If the first reaches a usage limit, becomes unavailable, loses its login or runs out of time, the unfinished call moves to the next one that is ready, once, and the desk shows the move. A content refusal stops the run. Gemini is never on the ladder. Opus is never picked by Automatic. An installation can also name a backup model ([how](local-models.md)); it then takes the Local model place without needing to be loaded already.
+**What Automatic does.** It tries, in order: **DeepSeek v4.1 Flash 1214**, then **Local model** (only if one is already loaded; TownReporter never loads one for you), then **Codex Sol (balanced)**, then **Gemini Neon**, then **Gemini Helium**, then **Claude Sonnet**. A computer without the Gemini program passes the two Gemini steps by. If the first reaches a usage limit, becomes unavailable, loses its login or runs out of time, the unfinished call moves to the next one that is ready, once, and the desk shows the move. A content refusal stops the run. Opus is never picked by Automatic. An installation can also name a backup model ([how](local-models.md)); it then takes the Local model place without needing to be loaded already.
 
-**Opinion has its own shorter Automatic:** DeepSeek v4.1 Flash 1214, then Codex Sol 6.1, then Claude Sonnet 5.5. See [Opinion](#opinion).
+**Opinion has its own shorter Automatic:** DeepSeek v4.1 Flash 1214, then Codex Sol, then Claude Sonnet. See [Opinion](#opinion).
 
 **A model you name** is tried first. A technical failure can move only the unfinished call to the next ready model; a content refusal is final.
 
@@ -846,7 +846,7 @@ The second tab, **Connections**, has three groups.
 - **Local & self-hosted.** One card per local server (LM Studio, Ollama, llama.cpp), showing its models, which is in memory and which the desk uses, and **Use this one** for the owner. **Test all connections** (top of the page) re-reads every sign-in and looks for servers; it asks no model a question.
 - **Ollama.** TownReporter finds a running Ollama on 11434 and uses it. It changes nothing. If nothing answers, a warning box shows on Today and on Models with **Check again**. TownReporter never downloads or installs Ollama. If Ollama is installed but stopped, TownReporter starts its own copy on port 11435 before a scan or AI job and waits up to 60 s. It never blocks a job. The DeepSeek rung and local-model lookup use 11435 while our copy is the one running. They go back to 11434 when it answers again. TownReporter stops only the copy it started, by saved PID. The owner can press **Sign in to Ollama**. It runs `ollama signin` and shows the link. The sign-in is optional.
 
-The Claude Fable choice is **Claude Fable 5.2**.
+The Claude Fable choice is **Claude Fable**.
 
 When a draft fails because a login lapsed, the error carries a **Sign in to Claude Code** or **Sign in to Codex** button that takes you to the sign-in with the link ready.
 

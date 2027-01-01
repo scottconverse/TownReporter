@@ -95,11 +95,13 @@ function withEnvValue<T>(vars: Record<string, string | undefined>, fn: () => T):
 
 describe("model-specific thinking effort", () => {
   it("offers only values accepted by each exact Codex model", () => {
-    assert.deepEqual(modelEffortsFor("codex-astra"), ["low", "medium", "high", "xhigh", "max"]);
-    for (const choice of ["codex-frontier", "codex-balanced", "codex-luna"] as const) {
-      assert.deepEqual(modelEffortsFor(choice), ["low", "medium", "high", "xhigh", "max"]);
+    assert.deepEqual(modelEffortsFor("codex-astra"), ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]);
+    for (const choice of ["codex-frontier", "codex-balanced"] as const) {
+      assert.deepEqual(modelEffortsFor(choice), ["low", "medium", "high", "xhigh", "max", "ultra"]);
       assert.equal(defaultModelEffort(choice), "medium");
     }
+    assert.deepEqual(modelEffortsFor("codex-luna"), ["low", "medium", "high", "xhigh", "max"]);
+    assert.equal(defaultModelEffort("codex-luna"), "medium");
     for (const choice of ["claude-fable", "claude-frontier", "claude-sonnet", "claude-haiku"] as const) {
       assert.deepEqual(modelEffortsFor(choice), ["low", "medium", "high", "xhigh", "max"]);
       assert.equal(defaultModelEffort(choice), "medium");
@@ -297,12 +299,12 @@ describe("the provider registry is the one description of a writing model", () =
 });
 
 describe("the Automatic ladder is derived, not typed out", () => {
-  it("orders Automatic with DeepSeek first and Claude Sonnet last, with no Gemini rung", () => {
+  it("orders Automatic with DeepSeek first and Claude Sonnet last, Gemini after Codex", () => {
     // 0.6.63, Unit Y item 1, on the owner's measured blind research test:
     // DeepSeek v4.1 Flash 1214 30.9, Qwen3.6-35B 15.8, Terra 15.3. Oct 18, 2026:
     // Automatic uses any subscribed model, so Claude Sonnet is the last rung.
     const ladder = automaticLadder();
-    assert.deepEqual(ladder, ["deepseek-flash", "qwen-local", "codex-balanced", "claude-sonnet"]);
+    assert.deepEqual(ladder, ["deepseek-flash", "qwen-local", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet"]);
     for (const id of ladder) {
       assert.ok(providerEntry(id), `ladder names ${id}, which is not in the registry`);
     }
@@ -310,7 +312,7 @@ describe("the Automatic ladder is derived, not typed out", () => {
     // ladder providers are the non-selectable local rung and the picker rungs.
     assert.deepEqual(
       ladder.filter((id) => providersFor("story").some((entry) => entry.id === id)),
-      ["deepseek-flash", "codex-balanced", "claude-sonnet"],
+      ["deepseek-flash", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet"],
     );
     assert.deepEqual(
       ladder.filter((id) => !providersFor("story").some((entry) => entry.id === id)),
@@ -318,7 +320,7 @@ describe("the Automatic ladder is derived, not typed out", () => {
     );
   });
 
-  it("orders Opinion's own Automatic with DeepSeek first, then Codex Sol 6.1, then Sonnet", () => {
+  it("orders Opinion's own Automatic with DeepSeek first, then Codex Sol 6.2, then Sonnet", () => {
     /*
       Unit U29, the owner's decision of 2026-09-30 ("use deepseek ... deepseek
       is the best model at the lowest price we have"). Read from the registry's
@@ -384,7 +386,7 @@ describe("the Automatic ladder is derived, not typed out", () => {
     // endpoint), which this test's environment does not have, so the only
     // rung left standing is Codex. Naming the endpoints makes them stand.
     withEnv({ TOWNREPORTER_CODEX: "0" }, () => {
-      assert.deepEqual(enabledAutomaticLadder(), ["claude-sonnet"]);
+      assert.deepEqual(enabledAutomaticLadder(), ["gemini-pro", "gemini-flash", "claude-sonnet"]);
       assert.deepEqual(
         withEnvValue(
           {
@@ -393,14 +395,14 @@ describe("the Automatic ladder is derived, not typed out", () => {
           },
           () => enabledAutomaticLadder(),
         ),
-        ["deepseek-flash", "qwen-local", "claude-sonnet"],
+        ["deepseek-flash", "qwen-local", "gemini-pro", "gemini-flash", "claude-sonnet"],
       );
       // The static list is unchanged: it is read at module load by ai.ts, and
       // the probe loop already copes with a rung that turns out to be gone.
-      assert.deepEqual(automaticLadder(), ["deepseek-flash", "qwen-local", "codex-balanced", "claude-sonnet"]);
+      assert.deepEqual(automaticLadder(), ["deepseek-flash", "qwen-local", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet"]);
     });
     withEnv({ TOWNREPORTER_CLAUDE_CODE: "0", TOWNREPORTER_CODEX: "0" }, () => {
-      assert.deepEqual(enabledAutomaticLadder(), []);
+      assert.deepEqual(enabledAutomaticLadder(), ["gemini-pro", "gemini-flash"]);
     });
   });
 
@@ -417,7 +419,7 @@ describe("the Automatic ladder is derived, not typed out", () => {
         },
         () => enabledAutomaticLadder(),
       ),
-      ["qwen-local", "claude-sonnet"],
+      ["qwen-local", "gemini-pro", "gemini-flash", "claude-sonnet"],
     );
   });
 });
@@ -428,20 +430,20 @@ describe("environment overrides are config, not code", () => {
       assert.equal(providerModel(providerEntry("codex-balanced")!), "gpt-9-terra");
     });
     withEnv({}, () => {
-      assert.equal(providerModel(providerEntry("codex-balanced")!), "gpt-6.1-sol");
+      assert.equal(providerModel(providerEntry("codex-balanced")!), "gpt-6.2-sol");
     });
   });
 
-  it("the registry entry called Claude Opus runs Opus 5.5 (claude-opus-5-5)", () => {
-    assert.equal(providerEntry("claude-frontier")?.model, "claude-opus-5-5");
+  it("the registry entry called Claude Opus runs Opus 5.6 (claude-opus-5-6)", () => {
+    assert.equal(providerEntry("claude-frontier")?.model, "claude-opus-5-6");
   });
 
   it("does not let ANTHROPIC_MODEL redefine the entry called Claude Opus", () => {
-    // The menu says "Claude Opus 5.5". An install that points ANTHROPIC_MODEL at
+    // The menu says "Claude Opus 5.6". An install that points ANTHROPIC_MODEL at
     // Sonnet must not make that label a lie; the variable still steers the
     // no-explicit-choice default path in resolveProvider().
     withEnv({ ANTHROPIC_MODEL: "claude-sonnet-5" }, () => {
-      assert.equal(providerModel(providerEntry("claude-frontier")!), "claude-opus-5-5");
+      assert.equal(providerModel(providerEntry("claude-frontier")!), "claude-opus-5-6");
     });
   });
 
@@ -470,15 +472,15 @@ describe("the planner substitution rule", () => {
   it("substitutes a cheaper model from the SAME provider, never another's", () => {
     withEnv({}, () => {
       // Claude plans on Haiku: same searches as Opus, more claims, a quarter
-      // of the cost. All Codex entries plan on Sol 6.1.
+      // of the cost. All Codex entries plan on Sol 6.2.
       assert.match(plannerModelFor("claude-frontier"), /haiku/i);
       assert.match(plannerModelFor("claude-fable"), /haiku/i);
       assert.match(plannerModelFor("claude-sonnet"), /haiku/i);
       assert.match(plannerModelFor("claude-haiku"), /haiku/i);
-      assert.equal(plannerModelFor("codex-astra"), "gpt-6.1-sol");
-      assert.equal(plannerModelFor("codex-luna"), "gpt-6.1-sol");
-      assert.equal(plannerModelFor("codex-balanced"), "gpt-6.1-sol");
-      assert.equal(plannerModelFor("codex-frontier"), "gpt-6.1-sol");
+      assert.equal(plannerModelFor("codex-astra"), "gpt-6.2-sol");
+      assert.equal(plannerModelFor("codex-luna"), "gpt-6.2-sol");
+      assert.equal(plannerModelFor("codex-balanced"), "gpt-6.2-sol");
+      assert.equal(plannerModelFor("codex-frontier"), "gpt-6.2-sol");
       /*
         Audit finding TW-001: the gateway gets NO opinion. Returning a Claude
         identifier here meant every Dark Desk hop against LM Studio or Ollama

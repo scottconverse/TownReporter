@@ -169,7 +169,7 @@ export function CustomAiConnections({
               name: "Gemini",
               baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
               apiKey: "",
-              modelId: "gemini-2.5-flash",
+              modelId: "gemini-flash-latest",
             });
           }}
         >
@@ -261,7 +261,7 @@ export function CustomAiConnections({
           label={isGeminiOpenAiEndpoint(form.baseUrl) ? "Gemini model id" : "Model id (optional)"}
           hint={
             isGeminiOpenAiEndpoint(form.baseUrl)
-              ? "Required. Gemini Flash is prefilled; replace it if your Google account supports a different model."
+              ? "Required. Google's name for its newest Flash model is prefilled; replace it if your Google account supports a different model."
               : undefined
           }
         >

@@ -20,8 +20,10 @@ import { delimiter, dirname, join } from "node:path";
 import { assertNotAnArgument } from "./voice.server.ts";
 import { resolveCliPath, spawnPlan } from "./cli-spawn.server.ts";
 import { cliAppDataDir, claudeChildEnv } from "./cli-child-env.server.ts";
+import { isClaudeFamilyModel } from "./model-catalog.ts";
+import { looksLikeProviderAuthFailure } from "./preflight.ts";
 import type { ChatResult, ChatResultMetadata } from "./ai-result-metadata.ts";
-import { CLAUDE_CLI_EFFORTS, type ModelEffort } from "./provider-registry.ts";
+import { CLAUDE_CLI_EFFORTS, claudeOauthOnly, type ModelEffort } from "./provider-registry.ts";
 
 /**
  * Mirrors the limit in `assertNotAnArgument` (voice.server.ts): the point
@@ -323,6 +325,16 @@ async function retryClaudeCliOnce<T extends { ok: boolean; error?: unknown; last
 export const CLAUDE_CLI_MISSING =
   "Claude Code CLI not found. Install it (npm i -g @anthropic-ai/claude-code) and sign in with `claude`, set CLAUDE_CLI_PATH to its binary, or set ANTHROPIC_API_KEY instead.";
 
+/** What an OAuth-only installation says when Claude is signed out. */
+export const CLAUDE_OAUTH_SIGNED_OUT =
+  "Claude is signed out on this server. Run `claude auth login` on the computer that runs TownReporter, then try again.";
+
+/** Under OAuth-only, a sign-in failure names the one command that fixes it. */
+function namingSignIn<T extends { ok: boolean; error?: string }>(result: T): T {
+  if (result.ok || !claudeOauthOnly() || !looksLikeProviderAuthFailure(result.error)) return result;
+  return { ...result, error: CLAUDE_OAUTH_SIGNED_OUT };
+}
+
 export function probeClaudeCode(
   label = "Claude",
 ): Promise<{ ok: true; label: string } | { ok: false; error: string }> {
@@ -371,7 +383,9 @@ async function runProbeClaudeCode(label = "Claude"): Promise<
       }
       finish({
         ok: false,
-        error: "Claude is signed out. Open Claude Code, sign in, then try again.",
+        error: claudeOauthOnly()
+          ? CLAUDE_OAUTH_SIGNED_OUT
+          : "Claude is signed out. Open Claude Code, sign in, then try again.",
       });
     });
   });
@@ -407,6 +421,66 @@ function killTree(child: { pid?: number; kill: (sig?: NodeJS.Signals) => boolean
   } catch {
     /* already gone */
   }
+}
+
+/**
+ * The model a `--model` family alias resolves to, or null. The CLI has no list
+ * command, but the first line of a streamed run names the model it chose. The
+ * run is stopped at that line, before it can answer.
+ */
+export async function resolveClaudeAlias(alias: string, timeoutMs = 30_000): Promise<string | null> {
+  const bin = await findClaudeCli();
+  if (!bin) return null;
+  const args = [
+    ...buildClaudeCodeArgs({ model: alias, system: "Reply ok.", stream: true }),
+    "--input-format", "stream-json",
+    ...DEEPSEEK_NO_MCP_ARGS,
+  ];
+  return new Promise((resolve) => {
+    let child: ReturnType<typeof spawn>;
+    try {
+      const plan = spawnPlan(bin, args);
+      child = spawn(plan.command, plan.args, {
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "ignore"],
+        cwd: process.env.TMPDIR || process.env.TEMP || process.cwd(),
+        env: claudeChildEnv(),
+      });
+    } catch {
+      resolve(null);
+      return;
+    }
+    let pending = "";
+    let settled = false;
+    const finish = (model: string | null, stop = true) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (stop) killTree(child);
+      resolve(model);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    timer.unref?.();
+    child.stdout?.on("data", (chunk) => {
+      pending += String(chunk);
+      const lines = pending.split("\n");
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
+        try {
+          const event = JSON.parse(line) as { type?: unknown; subtype?: unknown; model?: unknown };
+          if (event.type !== "system" || event.subtype !== "init") continue;
+          const model = String(event.model ?? "").replace(/\[1m\]$/i, "");
+          return finish(isClaudeFamilyModel(model, alias) ? model : null);
+        } catch {
+          /* not an event line */
+        }
+      }
+    });
+    child.on("error", () => finish(null, false));
+    child.on("close", () => finish(null, false));
+    child.stdin?.on("error", () => {});
+    child.stdin?.write(`${JSON.stringify({ type: "user", message: { role: "user", content: "ok" } })}\n`);
+  });
 }
 
 /** DeepSeek v4.1 Flash context window, the CLI's `CLAUDE_CODE_MAX_CONTEXT_TOKENS`. */
@@ -796,7 +870,8 @@ async function runClaudeCodeChat(opts: {
 export function claudeCodeChat(
   opts: Parameters<typeof runClaudeCodeChat>[0],
 ): Promise<ClaudeCodeResult> {
-  return retryClaudeCliOnce(() => runClaudeCodeChat(opts));
+  const result = retryClaudeCliOnce(() => runClaudeCodeChat(opts));
+  return opts.deepSeek ? result : result.then(namingSignIn);
 }
 
 /* ------------------------------------------------------------------ *
@@ -1179,7 +1254,8 @@ async function runClaudeCodeAgentRun(opts: {
 export function claudeCodeAgentRun(
   opts: Parameters<typeof runClaudeCodeAgentRun>[0],
 ): ReturnType<typeof runClaudeCodeAgentRun> {
-  return retryClaudeCliOnce(() => runClaudeCodeAgentRun(opts));
+  const result = retryClaudeCliOnce(() => runClaudeCodeAgentRun(opts));
+  return opts.deepSeek ? result : result.then(namingSignIn);
 }
 
 /** OCR input transport, with the same full tools as ordinary chat. */
@@ -1265,7 +1341,7 @@ async function runClaudeCodeReadChat(opts: {
 export function claudeCodeReadChat(
   opts: Parameters<typeof runClaudeCodeReadChat>[0],
 ): Promise<ClaudeCodeResult> {
-  return retryClaudeCliOnce(() => runClaudeCodeReadChat(opts));
+  return retryClaudeCliOnce(() => runClaudeCodeReadChat(opts)).then(namingSignIn);
 }
 
 /** Pull the answer out of `--output-format json`. Exported for tests. */

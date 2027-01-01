@@ -18,3 +18,14 @@ export function normalizeProviderModelId(baseUrl: string, id: string): string {
     ? id.slice("models/".length)
     : id;
 }
+
+/**
+ * Google's endpoint lists every version of a model. A saved or discovered
+ * numbered Flash id reads as Google's own alias for the newest Flash, so a
+ * connection does not stay on, or show, an old one.
+ */
+export function currentProviderModelId(baseUrl: string, id: string): string {
+  return isGeminiOpenAiEndpoint(baseUrl) && /^gemini-\d+(?:\.\d+)?-flash$/i.test(id)
+    ? "gemini-flash-latest"
+    : id;
+}

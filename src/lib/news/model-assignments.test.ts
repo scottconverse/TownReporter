@@ -461,11 +461,11 @@ describe("the lines the who-does-what selects show", () => {
       assert.ok(option, `story must offer ${value}`);
       return jobOptionLabel(option);
     };
-    assert.equal(label("codex-frontier"), "Codex Sol 6.1 · sign-in");
-    // "Claude Opus 5.5 · sign-in" is past JOB_OPTION_LABEL_MAX, so the compact
+    assert.equal(label("codex-frontier"), "Codex Sol 6.2 · sign-in");
+    // "Claude Opus 5.6 · sign-in" is past JOB_OPTION_LABEL_MAX, so the compact
     // select shows the bare name; the option's title keeps the sign-in half.
-    assert.equal(label("claude-frontier"), "Claude Opus 5.5");
-    assert.equal(label("claude-sonnet"), "Claude Sonnet 5.5");
+    assert.equal(label("claude-frontier"), "Claude Opus 5.6");
+    assert.equal(label("claude-sonnet"), "Claude Sonnet 5.6");
     assert.equal(label("auto"), "Automatic (ladder)");
   });
 
@@ -479,8 +479,8 @@ describe("the lines the who-does-what selects show", () => {
 
   it("uses Pro shorthand only in Gemini's compact assignment cell", () => {
     for (const [value, full, compact] of [
-      ["gemini-flash", "Gemini 3.8 Flash (Pro plan)", "Gemini 3.8 Flash (Pro)"],
-      ["gemini-pro", "Gemini 3.1 Pro (Pro plan)", "Gemini 3.1 Pro (Pro)"],
+      ["gemini-flash", "Gemini Helium (Pro plan)", "Gemini Helium (Pro)"],
+      ["gemini-pro", "Gemini Neon (Pro plan)", "Gemini Neon (Pro)"],
     ]) {
       const option = jobModelOptions("story-draft").find((one) => one.value === value);
       assert.ok(option);
@@ -517,8 +517,8 @@ describe("the lines the who-does-what selects show", () => {
     }
     const frontier = jobModelOptions("story-draft").find((one) => one.value === "codex-astra");
     assert.ok(frontier);
-    assert.equal(jobOptionLabel(frontier), "Codex Astra 6 · sign-in");
-    assert.match(jobOptionTitle(frontier), /Runs gpt-6-astra/);
+    assert.equal(jobOptionLabel(frontier), "Codex Astra 6.3");
+    assert.match(jobOptionTitle(frontier), /Runs gpt-6.3-astra/);
   });
 
   it("calls a newsroom's own endpoint an API connection, by its name", () => {
@@ -549,7 +549,7 @@ describe("the lines the who-does-what selects show", () => {
     const seen = new Set<string>();
     for (const effort of Object.keys(JOB_EFFORT_WORDS) as ModelEffort[]) {
       const word = JOB_EFFORT_WORDS[effort];
-      assert.ok(word.length > 0 && word.length <= 6, `${effort} draws "${word}"`);
+      assert.ok(word.length > 0 && word.length <= 10, `${effort} draws "${word}"`);
       assert.equal(jobEffortOptionTitle(effort), MODEL_EFFORT_LABELS[effort]);
       seen.add(word);
     }

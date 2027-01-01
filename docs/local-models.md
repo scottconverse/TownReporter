@@ -132,7 +132,7 @@ ends, questions — and parsed with the app's own `parseJsonBlock`.
 | ---------------------------- | ------------ | ----------- | ---------- | ---- |
 | `gemma-4-12b-it-qat` (local) | 22           | 31 s        | $0         | 1    |
 | `qwen3.6-35b-a3b` (local)    | **26**       | 37 s        | $0         | 4    |
-| `claude-haiku-4-5`           | **50**       | 63 s        | ~$0.08/hop | 3    |
+| Claude Haiku (measured then) | **50**       | 63 s        | ~$0.08/hop | 3    |
 
 Every successful local run: 26, 24, 30. Every successful Haiku run: 53, 50.
 The gap is consistent, not sampling noise. **Local finds about 52% of what
@@ -204,10 +204,10 @@ Story routing and a separate Opinion frontier path:
 | Work               | Current provider rule                                                                                                             |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | Scan and Dark Desk | Automatic: a configured `LLM_*` gateway when present; otherwise the ladder below. Or an explicit picker choice including Local model |
-| Story — Automatic  | configured `LLM_*` gateway when present; otherwise Automatic's ladder — DeepSeek v4.1 Flash 1214, then the local model this computer has loaded if there is one, then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5. Gemini is never on it. |
-| Story — named      | Codex Astra 6, Luna 6, Sol 6.1 (balanced) or Sol 6.1; Claude Fable 5.2, Opus 5.5, Sonnet 5.5 or Haiku 5.5; Gemini 3.8 Flash or 3.1 Pro; DeepSeek v4.1 Flash 1214; Local model; or a saved custom connection is tried first; recognized technical failures move only the unfinished call (an explicit Local model pick fails closed and is never handed to a cloud model) |
-| Dark — Automatic   | configured gateway when present; otherwise the same ladder — DeepSeek v4.1 Flash 1214, then the local model this computer has loaded if there is one, then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5; technical retry is per failed call and does not replay searches or completed reads |
-| Opinion            | Automatic uses DeepSeek v4.1 Flash → Codex Sol 6.1 → Claude Sonnet 5.5 (the local model is not on it); a named choice is tried first and the same technical-only per-call retry applies |
+| Story — Automatic  | configured `LLM_*` gateway when present; otherwise Automatic's ladder — DeepSeek v4.1 Flash 1214, then the local model this computer has loaded if there is one, then Codex Sol (balanced), Gemini Neon, Gemini Helium, then Claude Sonnet. |
+| Story — named      | Codex Astra, Luna, Sol (balanced) or Sol; Claude Fable, Opus, Sonnet or Haiku; Gemini Neon or Helium; DeepSeek v4.1 Flash 1214; Local model; or a saved custom connection is tried first; recognized technical failures move only the unfinished call (an explicit Local model pick fails closed and is never handed to a cloud model) |
+| Dark — Automatic   | configured gateway when present; otherwise the same ladder — DeepSeek v4.1 Flash 1214, then the local model this computer has loaded if there is one, then Codex Sol (balanced), then Claude Sonnet; technical retry is per failed call and does not replay searches or completed reads |
+| Opinion            | Automatic uses DeepSeek v4.1 Flash → Codex Sol → Claude Sonnet (the local model is not on it); a named choice is tried first and the same technical-only per-call retry applies |
 
 Pointing `LLM_BASE_URL` at LM Studio therefore makes that gateway the configured
 provider for Scan and Dark Desk and the forced provider for **Story Automatic**.
@@ -330,11 +330,11 @@ Two things it deliberately does NOT get for free:
   a new `kind` and a new adapter.
 - **A planner model.** `plannerModel` is left unset. Substituting a cheaper
   model only makes sense inside one provider's own family — asking a local
-  endpoint for `claude-haiku-4-5` is audit finding TW-001, and the failure is
+  endpoint for a Claude Haiku model is audit finding TW-001, and the failure is
   silent: the planner falls back to keyword matching without a word.
 
 **Opinion offers it too.** Opinion shares the provider registry with the other
-desks: Automatic uses Opinion's own ladder (DeepSeek v4.1 Flash, Codex Sol 6.1, Claude Sonnet 5.5), while every named
+desks: Automatic uses Opinion's own ladder (DeepSeek v4.1 Flash, Codex Sol, Claude Sonnet), while every named
 Codex and Claude model, Local model and custom choice is the requested first
 runtime. A recognized technical failure can move only the unfinished call and
 records requested and actual model and effort. A provider refusal or invalid
@@ -585,9 +585,9 @@ Claude provide vision paths when their prerequisites are met. A text-only
 provider is refused for this path with the reason stated. OCR starts with the model selected for the run and,
 after a recognized technical failure, can try the next ready vision-capable
 cloud runtime. **Unattended OCR has its own order, and it is not the writing
-ladder:** Codex Sol 6.1 (balanced), then Claude Sonnet 5.5, then a local model marked `· vision`. The
+ladder:** Codex Sol (balanced), then Claude Sonnet, then a local model marked `· vision`. The
 writing ladder for stories and scans (DeepSeek v4.1 Flash 1214, then the local model
-this computer has loaded, then Codex Sol 6.1 balanced, then Claude Sonnet 5.5) never re-points OCR. Claude here uses Sonnet or
+this computer has loaded, then Codex Sol (balanced), then Claude Sonnet) never re-points OCR. Claude here uses Sonnet or
 Haiku, never an automatic Opus default. This
 does not guarantee that a particular scan will be readable. A **local** model can only do it if it
 was built to accept images at all — an ordinary text-only local model

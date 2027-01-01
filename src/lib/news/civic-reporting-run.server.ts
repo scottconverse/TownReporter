@@ -91,7 +91,7 @@ import { insertProposedNewsroomSource } from "./source-seeds.server.ts";
 import { ingestDocument, type PdfPage } from "./ingest.ts";
 import { effectiveStoryModelChoice, modelChoiceLabel, storyModelChoice } from "./model-choice.ts";
 import { grokChat, probeProvider, providerBudget, type EffectiveProviderChoice } from "./ai.ts";
-import { KIND_BUDGETS, modelEffort, PROVIDER_REGISTRY, providerEntry, type ModelEffort } from "./provider-registry.ts";
+import { isModelEffort, KIND_BUDGETS, modelEffort, PROVIDER_REGISTRY, providerEntry, type ModelEffort } from "./provider-registry.ts";
 import { readProviderOverrides } from "./provider-settings.ts";
 import { dekRuleProblems, firstSentenceForDek } from "./dek-fallback.ts";
 import { storyReadiness } from "./story-readiness.ts";
@@ -3678,10 +3678,6 @@ function runReceiptModelFields(pin: Record<string, unknown>): Pick<RunReceipt,
     modelEndpoint: String(pin.modelEndpoint ?? ""),
     runtimeProvider: String(pin.runtimeProvider ?? ""),
   };
-}
-
-function isModelEffort(value: unknown): value is ModelEffort {
-  return value === "none" || value === "low" || value === "medium" || value === "high" || value === "xhigh" || value === "max";
 }
 
 /**

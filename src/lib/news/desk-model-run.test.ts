@@ -448,10 +448,10 @@ describe("failOverAndRetry", () => {
 
     assert.ok("error" in result);
     /* A failed first rung probes all three later rungs once, in order.
-       The message names Claude Sonnet 5.5, the final rung that was tried. */
-    assert.deepEqual(probed, ["qwen-local", "codex-balanced", "claude-sonnet"], "each later rung is probed once");
-    assert.match(result.error, /Automatic tried Claude Sonnet 5\.5 next, but it was not ready/);
-    assert.match(result.error, /Claude Sonnet 5\.5 is not ready on this machine\./);
+       The message names Claude Sonnet 5.6, the final rung that was tried. */
+    assert.deepEqual(probed, ["qwen-local", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet"], "each later rung is probed once");
+    assert.match(result.error, /Automatic tried Claude Sonnet 5\.6 next, but it was not ready/);
+    assert.match(result.error, /Claude Sonnet 5\.6 is not ready on this machine\./);
   });
 });
 
@@ -580,9 +580,9 @@ describe("Story provider failure and stage failover", () => {
     });
     assert.equal(result.ok, false);
     if (result.ok) return;
-    assert.deepEqual(probed, ["qwen-local", "codex-balanced", "claude-sonnet"], "each later rung is probed once");
-    assert.match(result.error, /Automatic tried Claude Sonnet 5\.5 next/);
-    assert.match(result.error, /Claude Sonnet 5\.5 is not ready/);
+    assert.deepEqual(probed, ["qwen-local", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet"], "each later rung is probed once");
+    assert.match(result.error, /Automatic tried Claude Sonnet 5\.6 next/);
+    assert.match(result.error, /Claude Sonnet 5\.6 is not ready/);
     assert.doesNotMatch(result.error, /Opinion request/);
   });
 });
@@ -593,12 +593,12 @@ for (const message of ["Custom provider Gemini (gemini-3.5-flash) timed out afte
   const result = await runPinnedCallWithFailover({
     snapshot:{modelChoice:"custom:gemini"}, source:"editor",
     run: async snapshot => snapshot.modelChoice === "custom:gemini" ? {ok:false,error:message} : {ok:true,text:"draft"},
-    probe: async () => ({ok:true,choice:"codex-balanced",label:"Codex Sol 6.1 (balanced)"}),
+    probe: async () => ({ok:true,choice:"codex-balanced",label:"Codex Sol 6.2 (balanced)"}),
     resolve: async () => ({modelChoice:"codex-balanced"}),
     onSwitch: async receipt => { hop = receipt; },
   });
   assert.equal(result.result.ok,true);
-  assert.match(JSON.stringify(hop),/Codex Sol 6.1/);
+  assert.match(JSON.stringify(hop),/Codex Sol 6.2/);
   assert.ok(JSON.stringify(hop).includes(message));
 });
 

@@ -219,7 +219,7 @@ test("the Story picker offers Automatic plus exactly the registry's story provid
   const html = render();
   /*
     D273: one row per model. `codex-balanced` and `codex-frontier` are the same
-    model, so the menu draws only the one "Codex Sol 6.1" row; the registry
+    model, so the menu draws only the one "Codex Sol 6.2" row; the registry
     entry stays for Automatic's ladder and for stored values.
   */
   const expected = [
@@ -266,8 +266,8 @@ test("the Opinion picker offers the registry's opinion providers with one Codex 
   ];
   const rendered = [...html.matchAll(/<option[^>]*>([^<]+)<\/option>/g)].map((m) => m[1].split(" — ")[0].trim());
   assert.deepEqual(rendered, expected);
-  assert.ok(rendered.includes("Codex Sol 6.1"), "Opinion must offer Codex Sol 6.1");
-  assert.equal(rendered.filter((label) => label.startsWith("Codex Sol 6.1")).length, 1, "one Sol row, not two");
+  assert.ok(rendered.includes("Codex Sol 6.2"), "Opinion must offer Codex Sol 6.2");
+  assert.equal(rendered.filter((label) => label.startsWith("Codex Sol 6.2")).length, 1, "one Sol row, not two");
   assert.doesNotMatch(html, /Local Qwen|Zen MiMo/);
 });
 
@@ -282,7 +282,7 @@ test("Opinion setup help explains its voice prerequisite without advertising Sto
 test("disabled picker retains accessible setup help, associated label, and technical-fallback explanation", () => {
   const html = render({ value: "codex-frontier", disabled: true });
   assert.match(html, /<select[^>]* disabled=""/);
-  assert.match(html, /Prefers Codex Sol 6\.1 for this run/);
+  assert.match(html, /Prefers Codex Sol 6\.2 for this run/);
   assert.match(html, /technical failure.*unfinished call.*next ready writing model/);
   assert.match(html, /content refusal stops the run/);
   assert.match(html, /<summary[^>]*>Set up a writing model<\/summary>/);
@@ -475,7 +475,7 @@ test("a stored SuperGrok choice shows Automatic, explains itself, and offers no 
   // Automatic will actually do, read from the ladder itself. The middle rung
   // reads "Local model" since 0.6.69 (Unit AL item 4): it names no model of its
   // own, because it runs whatever LM Studio has loaded.
-  assert.match(html, /DeepSeek v4\.1 Flash 1214, Local model, Codex Sol 6\.1 \(balanced\), then Claude Sonnet 5\.5/);
+  assert.match(html, /DeepSeek v4\.1 Flash 1214, Local model, Codex Sol 6\.2 \(balanced\), Gemini Neon \(Pro plan\), Gemini Helium \(Pro plan\), then Claude Sonnet 5\.6/);
 });
 
 test("a stored SuperGrok choice on the forced surface falls back to Automatic", () => {

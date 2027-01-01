@@ -64,7 +64,7 @@ test("walk 4: Gemini reserves thinking room and exposes Google's output-limit fi
         ladder: ["codex-balanced"],
         run: async (snapshot) =>
           snapshot.modelChoice === "custom:gemini" ? result : { ok: true, text: "complete" },
-        probe: async () => ({ ok: true, choice: "codex-balanced", label: "Codex Sol 6.1" }),
+        probe: async () => ({ ok: true, choice: "codex-balanced", label: "Codex Sol 6.2" }),
         resolve: async (modelChoice) => ({ modelChoice }),
         onSwitch: async (receipt) => {
           hops.push(receipt.error);
@@ -261,7 +261,7 @@ test("B07/FB06: Server health does not call a missing Codex or an empty LM Studi
     availability:{"codex-balanced":true,"local-model":true,"qwen-local":true} as never,
   });
   const empty = read(false);
-  const codex = empty.find(line => line.name === "Codex Sol 6.1 (balanced)")!;
+  const codex = empty.find(line => line.name === "Codex Sol 6.2 (balanced)")!;
   assert.equal(codex.chip?.source,"status");
   if (codex.chip?.source === "status") assert.equal(codex.chip.status.installed,false);
   const localRung = empty.find(line => line.chip?.source === "words" && line.chip.label === "No model loaded");

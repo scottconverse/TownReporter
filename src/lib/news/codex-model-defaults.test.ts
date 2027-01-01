@@ -39,9 +39,9 @@ process.stdout.write(JSON.stringify({type:'item.completed',item:{type:'agent_mes
       assert.ok(efforts.includes(defaultModelEffort(entry.id)!), entry.id);
     }
     for (const [sol, terra, expected] of [
-      [undefined, undefined, "gpt-6.1-sol"],
+      [undefined, undefined, "gpt-6.2-sol"],
       [" ", "gpt-6-sol", "gpt-6-sol"],
-      [" gpt-6.1-sol ", "gpt-6-sol", "gpt-6.1-sol"],
+      [" gpt-6.2-sol ", "gpt-6-sol", "gpt-6.2-sol"],
     ]) {
       process.env.TOWNREPORTER_CODEX_SOL_MODEL = sol ?? "";
       process.env.TOWNREPORTER_CODEX_TERRA_MODEL = terra ?? "";

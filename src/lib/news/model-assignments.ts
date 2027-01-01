@@ -379,6 +379,8 @@ export const JOB_EFFORT_WORDS: Readonly<Record<ModelEffort, string>> = {
   high: "high",
   xhigh: "xhigh",
   max: "max",
+  ultra: "ultra",
+  persistent: "persistent",
 };
 
 export function jobEffortLabel(effort: ModelEffort): string {

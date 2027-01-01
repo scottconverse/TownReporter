@@ -35,14 +35,14 @@ const password = "desk-flows-e2e-pass";
 const leadHeadline = `Planning board meets on the Kimbark parcel ${stamp}`;
 const expectedModelNames = [
   "Automatic",
-  "Codex Astra 6",
-  "Codex Sol 6.1",
+  "Codex Astra 6.3",
+  "Codex Sol 6.2",
   "Codex Luna 6",
-  "Gemini 3.8 Flash (Pro plan)",
-  "Gemini 3.1 Pro (Pro plan)",
+  "Gemini Helium (Pro plan)",
+  "Gemini Neon (Pro plan)",
   "Claude Fable 5.2",
-  "Claude Opus 5.5",
-  "Claude Sonnet 5.5",
+  "Claude Opus 5.6",
+  "Claude Sonnet 5.6",
   "Claude Haiku 5.5",
   "Local model",
   "DeepSeek v4.1 Flash 1214",
@@ -391,7 +391,7 @@ async function main() {
   // preflight suite covers missing-provider guidance.
   await queueModel.selectOption("codex-frontier");
   if ((await queueModel.inputValue()) !== "codex-frontier") {
-    throw new Error("Queue row did not retain the explicit Codex Sol 6.1 selection");
+    throw new Error("Queue row did not retain the explicit Codex Sol 6.2 selection");
   }
   if (
     (await row.locator("[aria-describedby]").getAttribute("aria-describedby")) ===
@@ -487,7 +487,7 @@ async function main() {
     throw new Error(`the bulk picker does not match the shared model list: ${JSON.stringify(bulkNames)}`);
   }
   const balancedCodex = bulkOptions.find((option) => option.value === "codex-frontier");
-  if (!balancedCodex) throw new Error("the bulk picker is missing Codex Sol 6.1 (codex-frontier)");
+  if (!balancedCodex) throw new Error("the bulk picker is missing Codex Sol 6.2 (codex-frontier)");
   await bulkWritingModel.selectOption(balancedCodex.value);
   // The scan picker emits its own "Thinking effort" select in the Queue body
   // row above the list, so the read is scoped to the bulk strip whose choice

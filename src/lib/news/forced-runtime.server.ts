@@ -1,6 +1,7 @@
 import { researchSystem } from "./research-guidance.ts";
 import { resolveLocalModelChoice } from "./provider-settings.ts";
 import { isCustomModelChoice, type CustomModelChoice } from "./model-choice.ts";
+import { currentSavedModel } from "./model-catalog.ts";
 import {
   PICKER_PROVIDER_IDS,
   isAutomaticRungId,
@@ -12,6 +13,7 @@ import {
   type ProviderId,
   type RetiredProviderId,
   modelEffort,
+  modelEffortsForModel,
   storedEffortIsLegal,
   type ModelEffort,
 } from "./provider-registry.ts";
@@ -109,7 +111,7 @@ export async function validateForcedRuntime(
   newsroomId: number,
   runtime: ForcedRuntime,
   effort?: ModelEffort | null,
-  options?: { automaticRung?: boolean },
+  options?: { automaticRung?: boolean; failoverHop?: boolean },
 ): Promise<ForcedRuntimeSnapshot> {
   if (runtime === "local" || runtime === "local-model") {
     const local = await resolveLocalModelChoice(newsroomId, "forced");
@@ -184,11 +186,14 @@ export async function validateForcedRuntime(
     throw new Error("The selected batch model is unavailable in this build.");
   }
   // Gemini readiness warns in the picker. A named pick still runs and can
-  // report the program's own failure through the existing provider hop.
-  if (entry.kind !== "gemini-cli") {
+  // report the program's own failure through the existing provider hop. A
+  // failover hop onto Gemini is checked, so a machine without it moves on.
+  if (entry.kind !== "gemini-cli" || options?.failoverHop) {
     const ready = entry.kind === "claude-code"
       ? await (await import("./ai-claude-code.server.ts")).probeClaudeCode(entry.label)
-      : await (await import("./ai-codex.server.ts")).probeCodex(entry.label);
+      : entry.kind === "codex"
+        ? await (await import("./ai-codex.server.ts")).probeCodex(entry.label)
+        : await (await import("./ai-gemini-cli.server.ts")).probeGeminiCli(entry.label);
     if (!ready.ok) throw new Error(ready.error);
   }
   return {
@@ -379,9 +384,17 @@ export function parseForcedRuntimeSnapshot(
       row.model.trim() &&
       row.transport === entry.kind
     ) {
-      const parsedEffort = row.modelEffort === undefined ? null : modelEffort(choice, row.modelEffort);
-      if (row.modelEffort !== undefined && !storedEffortIsLegal(choice, row.modelEffort)) return null;
-      return { ...row, ...(parsedEffort ? { modelEffort: parsedEffort } : {}) } as ForcedRuntimeSnapshot;
+      // A saved level is legal if the entry offers it now, or the model the
+      // run saved did.
+      const saved = row.modelEffort as ModelEffort | undefined;
+      if (saved !== undefined && !storedEffortIsLegal(choice, saved)
+        && !(entry.kind === "codex" && modelEffortsForModel(row.model).includes(saved))) return null;
+      // A run saved under an older model runs the newest of its family.
+      const model = currentSavedModel(row.model, providerModel(entry), saved);
+      const takes = saved !== undefined
+        && (entry.kind === "codex" ? modelEffortsForModel(model).includes(saved) : storedEffortIsLegal(choice, saved));
+      const parsedEffort = saved === undefined ? null : takes ? saved : modelEffort(choice, saved);
+      return { ...row, model, ...(parsedEffort ? { modelEffort: parsedEffort } : {}) } as ForcedRuntimeSnapshot;
     }
   }
   return null;

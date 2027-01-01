@@ -1,5 +1,7 @@
 import { modelChoiceLabel } from "./model-choice.ts";
-import { isGeminiOpenAiEndpoint, normalizeProviderModelId } from "./provider-model-id.ts";
+import { currentProviderModelId, isGeminiOpenAiEndpoint, normalizeProviderModelId } from "./provider-model-id.ts";
+
+export { currentProviderModelId };
 import { providerResponseDetail } from "./provider-error-detail.ts";
 
 export type CustomAiConnectionInput = {
@@ -76,9 +78,9 @@ export function parseDiscoveredModels(body: unknown, baseUrl?: string): string[]
     ...new Set(
       data.flatMap((row) => {
         if (!row || typeof row !== "object" || !("id" in row)) return [];
-        const id = normalizeProviderModelId(
+        const id = currentProviderModelId(
           baseUrl ?? "",
-          String((row as { id: unknown }).id).trim(),
+          normalizeProviderModelId(baseUrl ?? "", String((row as { id: unknown }).id).trim()),
         );
         return id ? [id] : [];
       }),
@@ -299,7 +301,7 @@ const fromRow = (r: Row): StoredCustomAiConnection => ({
   name: r.name,
   baseUrl: r.base_url,
   encryptedApiKey: r.encrypted_api_key,
-  modelId: r.model_id,
+  modelId: r.model_id && currentProviderModelId(r.base_url, r.model_id),
   enabled: r.enabled,
 });
 
@@ -417,7 +419,7 @@ export async function resolveCustomAiChoice(
   return {
     name: row.name,
     baseUrl: row.base_url,
-    modelId: row.model_id,
+    modelId: currentProviderModelId(row.base_url, row.model_id),
     apiKey: decryptApiKey(row.encrypted_api_key),
   };
 }

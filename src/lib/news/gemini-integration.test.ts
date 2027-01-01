@@ -1,8 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { automaticLadder, providersFor, providerEntry, modelEffort } from "./provider-registry.ts";
+import { automaticLadder, FORCED_FAILOVER_LADDER, providersFor, providerEntry, modelEffort } from "./provider-registry.ts";
 import { grokChat } from "./ai.ts";
 import { fileURLToPath } from "node:url";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { planAutomaticFailover, automaticFailoverReason } from "./automatic-failover.ts";
 import { validateForcedRuntime, runForcedChat } from "./forced-runtime.server.ts";
 import { resetGeminiCliCache } from "./ai-gemini-cli.server.ts";
@@ -12,29 +15,41 @@ test("Gemini Pro plan models are named picks on every writing surface", () => {
     assert.ok(providersFor(surface).some(entry => entry.id === "gemini-flash"));
     assert.ok(providersFor(surface).some(entry => entry.id === "gemini-pro"));
   }
-  assert.equal(providerEntry("gemini-flash")?.label, "Gemini 3.8 Flash (Pro plan)");
+  assert.equal(providerEntry("gemini-flash")?.label, "Gemini Helium (Pro plan)");
   assert.equal(modelEffort("gemini-pro", "medium"), "medium");
 });
-test("Automatic never puts Gemini on its ladder (Scott, Oct 26 2026)", () => {
-  assert.deepEqual(automaticLadder(), ["deepseek-flash", "qwen-local", "codex-balanced", "claude-sonnet"]);
-  for (const id of automaticLadder()) {
-    assert.notEqual(providerEntry(id)?.kind, "gemini-cli", `${id} is a Gemini rung`);
-  }
-});
-test("a failing run never moves to Gemini, even when Gemini is the only ready model", async () => {
-  // Scan 97 (Oct 26 2026) went DeepSeek -> Codex Sol -> Gemini Flash. Every
-  // starting point and every source must now skip Gemini.
-  const geminiOnlyProbe = async (choice: string) => choice.startsWith("gemini-")
-    ? { ok: true as const, choice: "gemini-flash" as const, label: "Gemini" }
+test("Automatic and failover use Gemini Neon then Helium, between Codex Sol and Claude Sonnet", async () => {
+  assert.deepEqual(automaticLadder(), [
+    "deepseek-flash", "qwen-local", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet",
+  ]);
+  const ready = (ids: string[]) => async (choice: string) => ids.includes(choice)
+    ? { ok: true as const, choice: choice as "gemini-pro", label: choice }
     : { ok: false as const, error: "not available" };
-  for (const current of ["deepseek-flash", "qwen-local", "codex-balanced", "local-model", "claude-sonnet"]) {
-    for (const source of ["auto", "editor", "scheduled"] as const) {
-      const hop = await planAutomaticFailover({
-        source, current, error: "Codex usage limit reached", probe: geminiOnlyProbe,
-        allowExplicitLocalFailover: source === "scheduled",
-      });
-      assert.ok(!hop?.next.startsWith("gemini-"), `${current} (${source}) moved to ${hop?.next}`);
+  const hop = async (current: string, ids: string[]) => (await planAutomaticFailover({
+    source: "auto", current, error: "Codex usage limit reached", probe: ready(ids),
+  }))?.next;
+  assert.equal(await hop("codex-balanced", ["gemini-pro", "gemini-flash", "claude-sonnet"]), "gemini-pro");
+  assert.equal(await hop("gemini-pro", ["gemini-flash", "claude-sonnet"]), "gemini-flash");
+  // A machine without the Gemini program passes both rungs by.
+  assert.equal(await hop("codex-balanced", ["claude-sonnet"]), "claude-sonnet");
+  assert.deepEqual([...FORCED_FAILOVER_LADDER], ["codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet"]);
+});
+test("a failover hop onto Gemini is refused on a machine without the program", async () => {
+  const saved = { ...process.env };
+  const nowhere = await mkdtemp(join(tmpdir(), "no-agy-"));
+  Object.assign(process.env, { GEMINI_CLI_PATH: join(nowhere, "agy.exe"), USERPROFILE: nowhere, HOME: nowhere, PATH: nowhere });
+  resetGeminiCliCache();
+  try {
+    await assert.rejects(
+      validateForcedRuntime(1, "gemini-pro", "medium", { failoverHop: true }),
+      /Gemini program was not found/,
+    );
+  } finally {
+    for (const name of ["GEMINI_CLI_PATH", "USERPROFILE", "HOME", "PATH"]) {
+      if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name];
     }
+    resetGeminiCliCache();
+    await rm(nowhere, { recursive: true, force: true });
   }
 });
 test("the selected Gemini program returns its own failure words to the hop", async () => {
@@ -43,7 +58,7 @@ test("the selected Gemini program returns its own failure words to the hop", asy
     "gemini-cli": async (provider, request) => {
       called = true;
       assert.equal(provider.kind, "gemini-cli");
-      assert.equal(request.model, "gemini-3.1-pro-high");
+      assert.equal(request.model, "gemini-4-neon-medium");
       assert.equal(request.reasoningEffort, "medium");
       return { ok: false, error: "Gemini says: Google Pro usage limit reached" };
     },
@@ -65,11 +80,11 @@ test("a real fake-Gemini transport failure hops with Gemini's own reason", async
     if (failed.ok) return;
     assert.match(failed.error, /Google Pro usage limit reached/);
     const hop = await planAutomaticFailover({ source: "editor", current: "gemini-pro", error: failed.error,
-      probe: async (choice) => choice === "codex-balanced"
-        ? { ok: true, choice: "codex-balanced", label: "Codex Sol 6.1 (balanced)" }
+      probe: async (choice) => choice === "gemini-flash"
+        ? { ok: true, choice: "gemini-flash", label: "Gemini Helium (Pro plan)" }
         : { ok: false, error: "not available" },
     });
-    assert.equal(hop?.next, "codex-balanced");
+    assert.equal(hop?.next, "gemini-flash");
     assert.equal(hop?.reason, "quota");
   } finally {
     if (saved.path === undefined) delete process.env.GEMINI_CLI_PATH; else process.env.GEMINI_CLI_PATH = saved.path;
@@ -95,7 +110,7 @@ test("an unavailable Gemini program stays a named forced choice and reports its 
     assert.equal(snapshot.modelChoice, "gemini-pro");
     assert.equal(snapshot.transport, "gemini-cli");
     if (snapshot.transport !== "gemini-cli") return;
-    assert.equal(snapshot.model, "gemini-3.1-pro-low");
+    assert.equal(snapshot.model, "gemini-4-neon-low");
     const result = await runForcedChat<import("./ai.ts").GrokOk | import("./ai.ts").GrokErr>(snapshot, "JSON", "Draft", 100, undefined, {
       codex: async () => { throw new Error("Unexpected Codex"); },
       claude: async () => { throw new Error("Unexpected Claude"); },

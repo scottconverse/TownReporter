@@ -13,6 +13,7 @@ import { delimiter, join } from "node:path";
 import type { ChatResult, ChatResultMetadata } from "./ai-result-metadata.ts";
 import { cliChildEnv, withCodexHome } from "./cli-child-env.server.ts";
 import { resolveCliPath, spawnPlan } from "./cli-spawn.server.ts";
+import { GEMINI_ID } from "./model-catalog.ts";
 import type { ModelEffort } from "./provider-registry.ts";
 
 export const GEMINI_CLI_MISSING =
@@ -121,24 +122,25 @@ export async function findGeminiCli(): Promise<string | null> {
 /**
  * Map a selector onto the effort variant the CLI exposes.
  *
- * Flash has low/medium/high; Pro has low/high, so medium becomes high. The
- * base is captured, not the suffix the catalog entry happens to carry. Returns
- * null for a model this transport does not know.
+ * Every current family has low, medium and high. The base is captured, not the
+ * suffix the catalog entry happens to carry. Returns null for a name that is
+ * not a Gemini model with an effort.
  */
 export function geminiModelForEffort(model: string, effort?: ModelEffort | null): string | null {
-  const flash = /^(gemini-3\.8-flash)-(low|medium|high)$/.exec(model);
-  if (flash) {
-    if (!effort) return model;
-    const suffix =
-      effort === "none" || effort === "low" ? "low" : effort === "medium" ? "medium" : "high";
-    return `${flash[1]}-${suffix}`;
-  }
-  const pro = /^(gemini-3\.1-pro)-(low|high)$/.exec(model);
-  if (pro) {
-    if (!effort) return model;
-    return `${pro[1]}-${effort === "none" || effort === "low" ? "low" : "high"}`;
-  }
-  return null;
+  const match = GEMINI_ID.exec(model);
+  if (!match) return null;
+  if (!effort) return model;
+  const suffix =
+    effort === "none" || effort === "low" ? "low" : effort === "medium" || effort === "high" ? effort : "xhigh";
+  return `${match[1]}-${suffix}`;
+}
+
+/** What `agy models` prints, or null when it cannot be asked. */
+export async function listGeminiModels(): Promise<string | null> {
+  const cli = await findGeminiCli();
+  if (!cli) return null;
+  const run = await runGemini(cli, ["models"], "", PROBE_TIMEOUT_MS);
+  return run.code === 0 && !run.timedOut ? run.stdout : null;
 }
 
 /** Full-tool argv, shared by production calls and live verification. */

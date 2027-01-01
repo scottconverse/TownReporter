@@ -14,7 +14,7 @@ To publish the landing: GitHub repo **Settings → Pages → Deploy from a branc
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Node**                    | 22 or newer (`node -v`). Types in this repo are Node 22.                                                                                                                                                                               |
 | **npm**                     | Comes with Node. `npm install` is enough.                                                                                                                                                                                              |
-| **A model**                 | Every writing picker offers the same list: Automatic; DeepSeek v4.1 Flash 1214; Codex Astra 6, Luna 6, Sol 6.1 (balanced) and Sol 6.1; Claude Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5; Gemini 3.8 Flash and 3.1 Pro; Local model; and saved custom connections. The paper's default is DeepSeek v4.1 Flash 1214. |
+| **A model**                 | Every writing picker offers the same list: Automatic; DeepSeek v4.1 Flash 1214; Codex Astra, Luna and Sol; Claude Fable, Opus, Sonnet and Haiku; Gemini Helium and Carbon (each the newest of its family that the signed-in program offers); Local model; and saved custom connections. The paper's default is DeepSeek v4.1 Flash 1214. |
 | **Chromium via Playwright** | Once: `npx playwright install chromium`. Meeting transcripts and JS civic sites need it.                                                                                                                                               |
 | **A database**              | Optional for a look (embedded PGLite). Required for a real newsroom (Postgres).                                                                                                                                                        |
 | **Optional tools**          | LibreOffice (reads Excel, PowerPoint and LibreOffice files), `yt-dlp` and `ffmpeg` (meeting capture), `textflowkit` (speech-to-text for captionless meetings), an IMAP mailbox (newsletters). Each is detected; none is required. The model section below and [Part 3 of the manual](manual.md#part-3--running-it) say how each is found. |
@@ -49,7 +49,7 @@ on an editor's action:
 
 | What               | Triggered by                                      | Where it goes                                                                                                                                                                                                                                                                                    |
 | ------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Model calls**    | Scan, Draft, Dark Desk, Opinion                   | Each desk records its per-run choice first. A recognized technical failure can retry only the unfinished call on the next ready runtime and records requested/actual model and effort; a content refusal is terminal. Automatic walks DeepSeek v4.1 Flash 1214, the loaded Local model, Codex Sol 6.1 (balanced), then Claude Sonnet 5.5 — never Opus, and never Gemini (a named pick only). |
+| **Model calls**    | Scan, Draft, Dark Desk, Opinion                   | Each desk records its per-run choice first. A recognized technical failure can retry only the unfinished call on the next ready runtime and records requested/actual model and effort; a content refusal is terminal. Automatic walks DeepSeek v4.1 Flash 1214, the loaded Local model, Codex Sol (balanced), then Claude Sonnet — never Opus, and never Gemini (a named pick only). |
 | **Source fetches** | Watched pages, packets, PDFs, YouTube transcripts | The sites that host them. Normal web requests, guarded at connect time against private addresses (the SSRF guard).                                                                                                                                                                               |
 | **Searches**       | Public-source research, PULL, and Dark Desk hops  | A third-party search chain, tried in order: Exa's hosted endpoint (`https://mcp.exa.ai/mcp`), then DuckDuckGo, Bing, Brave and Wikipedia (`src/lib/news/search-web.ts`). None needs an API key. Drafting scope **Use only supplied material** skips discovery/search for that draft, but still opens URLs you supply. PULL and Dark Desk remain separate external-research actions. |
 
@@ -126,8 +126,8 @@ The following is the low-level configured-provider resolution. Story, Scan and D
 | #   | Set this                                      | What runs                                                                   |
 | --- | --------------------------------------------- | --------------------------------------------------------------------------- |
 | 1   | `LLM_BASE_URL` or `LLM_API_KEY` + `LLM_MODEL` | any OpenAI-compatible endpoint; Story Automatic tries this gateway first    |
-| 2   | `ANTHROPIC_API_KEY`                           | credentials for selected Claude models; Claude Sonnet 5.5 is the last rung of every Automatic ladder |
-| 3   | _nothing_                                     | stories, scans and Dark Desk walk the Automatic ladder — DeepSeek v4.1 Flash 1214, then the local model on this computer (whichever one LM Studio has loaded), then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5; Opinion walks DeepSeek v4.1 Flash, then Codex Sol 6.1, then Claude Sonnet 5.5. Gemini is on neither ladder. |
+| 2   | `ANTHROPIC_API_KEY`                           | credentials for selected Claude models; Claude Sonnet is the last rung of every Automatic ladder |
+| 3   | _nothing_                                     | stories, scans and Dark Desk walk the Automatic ladder — DeepSeek v4.1 Flash 1214, then the local model on this computer (whichever one LM Studio has loaded), then Codex Sol (balanced), then Claude Sonnet; Opinion walks DeepSeek v4.1 Flash, then Codex Sol, then Claude Sonnet. Gemini is on neither ladder. |
 
 There is no fourth rung. Grok (xAI) was removed as a provider: `XAI_API_KEY`
 is ignored, the SuperGrok sign-in is gone, and an install that still sets the
@@ -184,6 +184,19 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 `ANTHROPIC_EFFORT` is the cost dial, and applies to the API path only. Lower is cheaper and faster; higher reads better.
 
+#### Claude by sign-in only
+
+```
+TOWNREPORTER_CLAUDE_AUTH=oauth
+```
+
+A key in the computer's environment is picked up even when `.env` never names
+it, and it wins over the sign-in. Set this when Claude must run on the sign-in:
+the desk then never uses `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` for
+Claude (drafts, page reading, readiness checks or the Claude Code program). When
+Claude is signed out, run `claude auth login` on the computer that runs
+TownReporter. DeepSeek inside Claude Code is not affected.
+
 #### Any other model — three vars, no extra package
 
 TownReporter POSTs to `{LLM_BASE_URL}/chat/completions` with `Authorization:
@@ -195,7 +208,7 @@ unfinished model call to the next ready cloud runtime; a refusal is terminal.
 ```
 LLM_BASE_URL=http://127.0.0.1:4000/v1
 LLM_API_KEY=sk-...
-LLM_MODEL=claude-sonnet-4-5
+LLM_MODEL=<model id your gateway serves>
 ```
 
 | Gateway                                                                         | Example `LLM_BASE_URL`         | Notes                                                                                                           |
@@ -238,7 +251,7 @@ sign in for you.
 Every active Queue row and the story workbench default to **Automatic**. A
 configured `LLM_*` gateway is forced for Automatic. Without one, TownReporter
 uses DeepSeek v4.1 Flash 1214 first, then the local model this computer has loaded
-if there is one, then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5, and stores the first ready provider on the job before it is
+if there is one, then Codex Sol (balanced), then Claude Sonnet, and stores the first ready provider on the job before it is
 enqueued. Every pass in that Story run uses the same
 effective provider unless it reaches a usage limit, becomes unavailable,
 loses its login, or times out mid-run. Automatic then moves the unfinished
@@ -256,17 +269,30 @@ configured, TownReporter also discovers Ollama, LM Studio, or llama.cpp
 running on their default ports. See
 [local-models.md](local-models.md) for the one-command way to get started.
 
+The Codex, Claude and Gemini names follow the newest model of each family that
+the signed-in program offers, without an update to TownReporter. The desk reads
+Codex's own list (`models_cache.json` in the Codex folder), asks `agy models`,
+and asks Claude Code what its `fable`, `opus`, `sonnet` and `haiku` aliases
+resolve to (a run that is stopped as soon as it names the model). When a program
+cannot be asked, the desk keeps the newest model it knew of when the release
+shipped. `TOWNREPORTER_MODEL_DISCOVERY=0` turns the
+asking off. If Google renames a Gemini family again, that needs a new release.
+
+The thinking-effort levels are each program's own. Codex levels are read from
+the same list (up to `ultra`, and `persistent` where a model has it); Gemini
+Neon and Helium take `low` to `xhigh`; Claude takes `low` to `max`.
+
 | Choice | Default identity | Prerequisite / boundary |
 | ------ | ---------------- | ----------------------- |
 | DeepSeek v4.1 Flash 1214 | `deepseek-v4.1-flash:1214-cloud`, effort None by default | Ollama at `http://127.0.0.1:11434/v1` with the model available, and the Claude Code program (the desk runs DeepSeek inside it; without the program it falls back to plain HTTP with no tools). |
-| Codex Astra 6 / Luna 6 / Sol 6.1 (balanced) / Sol 6.1 | `gpt-6-astra` / `gpt-6-luna` / `gpt-6.1-sol` / `gpt-6.1-sol` | Install/open Codex and sign in. TownReporter reuses its OAuth state; it never reads the token. |
-| Claude Fable 5.2 / Opus 5.5 / Sonnet 5.5 / Haiku 5.5 | `claude-fable-5-2` / `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5` | Signed-in Claude Code, or `ANTHROPIC_API_KEY`. |
-| Gemini 3.8 Flash / 3.1 Pro (Pro plan) | `gemini-3.8-flash-<effort>` / `gemini-3.1-pro-<effort>` | The signed-in Gemini program `agy`. Never chosen by Automatic. |
+| Codex Astra / Luna / Sol (balanced) / Sol | newest `gpt-<n>-astra` / `-luna` / `-sol` / `-sol` | Install/open Codex and sign in. TownReporter reuses its OAuth state; it never reads the token. |
+| Claude Fable / Opus / Sonnet / Haiku | newest of each family | Signed-in Claude Code, or `ANTHROPIC_API_KEY` (see `TOWNREPORTER_CLAUDE_AUTH` above). |
+| Gemini Neon / Helium (Pro plan) | `gemini-*-neon-<effort>` / `gemini-helium-<effort>` | The signed-in Gemini program `agy`. Steps of Automatic after Codex Sol; skipped on a computer without `agy`. |
 | Local model | whatever `LLM_MODEL` names | Discovered LM Studio/Ollama/llama.cpp model, or `LLM_BASE_URL` set (plus `LLM_MODEL`, and `LLM_API_KEY` if the server wants one). `TOWNREPORTER_LOCAL=0` takes it out of the pickers. |
 
 Compatibility overrides (set only to change the model id sent to Codex;
-`..._TERRA_MODEL` is the historical name for the one behind **Sol 6.1
-(balanced)**, `..._SOL_MODEL` for **Sol 6.1**):
+`..._TERRA_MODEL` is the historical name for the one behind **Sol
+(balanced)**, `..._SOL_MODEL` for **Sol**):
 
 ```env
 # TOWNREPORTER_CODEX_TERRA_MODEL=
@@ -294,13 +320,13 @@ the reporting task.
 Opinion displays Automatic, all named Codex, Claude and Gemini models, Local
 model, plus DeepSeek v4.1 Flash and saved custom connections, and opens on
 Automatic. **Opinion's own
-Automatic** tries DeepSeek v4.1 Flash, then Codex Sol 6.1, then Claude Sonnet 5.5
+Automatic** tries DeepSeek v4.1 Flash, then Codex Sol, then Claude Sonnet
 once if the one before it is unavailable.
 That is the Opinion ladder only, and DeepSeek is the one rung it shares with the
 desk's own ladder. Stories, scans and Dark Desk walk the desk's
 own Automatic ladder: DeepSeek v4.1 Flash 1214, then the local model on this computer
-(whichever one LM Studio has loaded), then Codex Sol 6.1 (balanced), then Claude
-Sonnet 5.5. Gemini is a hand pick on every surface. Explicit choices remain the requested first
+(whichever one LM Studio has loaded), then Codex Sol (balanced), then Claude
+Sonnet. Gemini is a hand pick on every surface. Explicit choices remain the requested first
 runtime and can move only an unfinished call after a recognized technical
 failure. An invalid
 delivery -- a refusal, an assistant note, an incomplete piece --
@@ -326,14 +352,14 @@ so they need re-ingest or operator review before page citation. Claude Opus
 a reachable provider is not a guarantee that a particular scan can be read. A
 text-only provider is refused for OCR with the reason stated, and the run moves
 to a vision path rather than trying a model that cannot read an image. Automatic
-OCR follows its own order — Codex Sol 6.1 (balanced), then Claude Sonnet 5.5
+OCR follows its own order — Codex Sol (balanced), then Claude Sonnet
 (an `ANTHROPIC_API_KEY` when one is set, otherwise the signed-in Claude Code
 program), then a discovered local vision model. DeepSeek and Gemini are not
 offered for OCR. A local model can only
 do it if it is a *vision* model -- pick one marked
 **`· vision`** in the picker (or in the Server page's local-model table).
 A historical built-runtime renderer check was performed with mock transcription. A single
-source-path Codex/Terra run read 11 of 44 pages from a scanned council packet;
+source-path Codex run read 11 of 44 pages from a scanned council packet;
 pages 1 and 3 were visually checked, page 10 failed, and pages 13–44 were
 not attempted under the existing cap. That ingestion run did not prove
 full-packet or packet-quality acceptance. See
@@ -385,9 +411,8 @@ Rules the app enforces, not conventions:
 Without the variable, the Opinion desk says so and spends nothing. Everything
 else on the desk works.
 
-The Opinion picker controls the writing model exactly. Named Claude choices use
-Fable 5.2, Opus 5.5, Sonnet 5.5, or Haiku 5.5 as labelled; named Codex choices use
-Astra 6, Luna 6, Sol 6.1 (balanced), or Sol 6.1 as labelled.
+The Opinion picker controls the writing model exactly. Named Claude and Codex
+choices run the model named in their label.
 
 Note the length, and the cost. A piece takes ten to forty minutes, because the
 voice researches before it writes. Three measured runs:
@@ -400,7 +425,7 @@ voice researches before it writes. Three measured runs:
 
 `EDITORIAL_TIMEOUT_MS` sets a ceiling **per research or writing pass**, not per
 editorial, and defaults to 45 minutes. A complete provider pair can therefore
-take about 90 minutes plus orchestration overhead. Automatic can move down the Opinion ladder (DeepSeek, Codex Sol 6.1, Claude Sonnet 5.5) after a technical failure, increasing the total duration; it does not fall back to Local model. Explicit Local
+take about 90 minutes plus orchestration overhead. Automatic can move down the Opinion ladder (DeepSeek, Codex Sol, Claude Sonnet) after a technical failure, increasing the total duration; it does not fall back to Local model. Explicit Local
 model makes one writing call from supplied material, with no separate research
 pass. The
 historical timings above are not a current maximum. The desk enqueues a job and
@@ -639,8 +664,8 @@ Two things stop working there, both by design:
 
 Also note there is normally no Codex or Claude Code CLI on a serverless host —
 set `ANTHROPIC_API_KEY` or the `LLM_*` trio for Scan, Dark Desk, and Story
-instead. Opinion Automatic requires a ready rung (DeepSeek on Ollama, Codex Sol 6.1
-or signed-in Claude Sonnet 5.5) and the configured voice file. Every explicit named Claude or
+instead. Opinion Automatic requires a ready rung (DeepSeek on Ollama, Codex Sol
+or signed-in Claude Sonnet) and the configured voice file. Every explicit named Claude or
 Codex model, Local model, or custom choice is tried first; a recognized
 technical failure can move only the unfinished call and records requested and
 actual model and effort. Explicit Local
@@ -855,7 +880,7 @@ TownReporter/
 
 ## Current Opinion document and review workflow
 
-Opinion and Write a story share large-document upload, OCR, long pasted text and URL intake. Opinion opens on Automatic, which tries DeepSeek v4.1 Flash, then Codex Sol 6.1, then Claude Sonnet 5.5. Claude and Codex read the complete configured voice using native instruction-file options and research with it in hand; DeepSeek, Local model and saved connections have no web tools, so the desk searches and reads for them. Failed requests retain saved material for restoration. A provider refusal creates no draft. A saved editorial missing its required claims-and-sources appendix remains marked for review and is flagged for completion before publication. Written-source name matches support corrections; unresolved identities remain visible. See [the current desk guide](editor-desk.md) for the complete editor flow.
+Opinion and Write a story share large-document upload, OCR, long pasted text and URL intake. Opinion opens on Automatic, which tries DeepSeek v4.1 Flash, then Codex Sol, then Claude Sonnet. Claude and Codex read the complete configured voice using native instruction-file options and research with it in hand; DeepSeek, Local model and saved connections have no web tools, so the desk searches and reads for them. Failed requests retain saved material for restoration. A provider refusal creates no draft. A saved editorial missing its required claims-and-sources appendix remains marked for review and is flagged for completion before publication. Written-source name matches support corrections; unresolved identities remain visible. See [the current desk guide](editor-desk.md) for the complete editor flow.
 
 ## 0.6.52 operator notes
 

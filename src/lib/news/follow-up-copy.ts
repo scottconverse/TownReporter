@@ -201,7 +201,7 @@ export function followUpTargets(raw: string | null | undefined): string[] {
 export function followUpModelEffort(raw: string | null | undefined): ModelEffort | null {
   try {
     const value: unknown = JSON.parse(raw || "[]")?.modelEffort;
-    const efforts: readonly ModelEffort[] = ["none", "low", "medium", "high", "xhigh", "max"];
+    const efforts: readonly ModelEffort[] = ["none", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
     return typeof value === "string" && efforts.includes(value as ModelEffort) ? value as ModelEffort : null;
   } catch { return null; }
 }

@@ -460,8 +460,7 @@ export function editorError(raw: string | null | undefined, what = "continue wit
   }
   const modelTimeout = /^(.+?)\s+request\s+timed\s+out\b/i.exec(t)?.[1]?.trim();
   if (modelTimeout) {
-    const who = modelTimeout === "Codex" ? "Codex Sol 6.1" : modelTimeout;
-    return `${who} did not answer in time. What was already found is still here.`;
+    return `${modelTimeout} did not answer in time. What was already found is still here.`;
   }
   if (/timeout|timed out|network/i.test(t)) {
     return "A search or page load timed out. What was already found is still here.";
@@ -1003,6 +1002,9 @@ export function suggestFocusLeads<
  * not see why the desk disagreed; the copy names that difference.
  */
 function providerSignInCopy(raw: string, again: string): string {
+  if (/claude auth login/i.test(raw)) {
+    return `Claude is signed out on this server. Run \`claude auth login\` on the computer that runs TownReporter, then ${again}.`;
+  }
   switch (providerAuthTarget(raw)) {
     case "codex":
       return `Codex on this machine needs you to sign in again — its saved login expired. Open Codex, sign in, then ${again}. Clicking again before that will fail the same way.`;

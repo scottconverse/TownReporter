@@ -1,5 +1,7 @@
 import { readinessFailureMessage, type ProviderAvailability } from "./writer-bar.ts";
-import { PICKER_PROVIDER_IDS, providerEnabled, providerEntry } from "./provider-registry.ts";
+import { effectiveModels, PICKER_PROVIDER_IDS, providerEnabled, providerEntry } from "./provider-registry.ts";
+import type { ResolvedModels } from "./model-catalog.ts";
+import { refreshResolvedModels } from "./model-catalog.server.ts";
 import { probeProvider, resolveProvider } from "./ai.ts";
 import { refreshLocalCatalog, type LocalCatalog } from "./local-models.ts";
 import { ollamaCloudWarning, pendingOllamaCloudCalls, recordOllamaCloudCall } from "./ollama-cloud-readiness.server.ts";
@@ -74,6 +76,13 @@ export async function testOllamaCloudWarnings(fetcher: typeof fetch = fetch): Pr
       else if (body.choices?.[0]?.message?.content?.trim()) recordOllamaCloudCall(endpoint, model, response.status, "");
     } catch { /* Keep the last measured warning until a model answers. */ }
   }));
+}
+
+/** The model behind each cloud entry. The Codex list is read now; the slower
+ * program calls answer in the background and are there for the next ask. */
+export function getResolvedModels(): ResolvedModels {
+  void refreshResolvedModels();
+  return effectiveModels();
 }
 
 export function getLocalModelCatalog(): Promise<LocalCatalog> {

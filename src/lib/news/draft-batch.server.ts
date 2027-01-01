@@ -112,7 +112,7 @@ modelChoiceExplicit = false,
       probe: async (candidate) => {
         try {
           const snapshot = await validate(newsroomId, candidate as ForcedRuntime, modelEffort(candidate, effort),
-          );
+            { failoverHop: true });
           snapshots.set(candidate, snapshot);
           return { ok: true as const, label: modelChoiceLabel(candidate), choice: snapshot.modelChoice ,
           };

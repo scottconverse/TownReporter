@@ -36,6 +36,7 @@ import {
   providerModel,
   OCR_AUTOMATIC_ORDER,
   type ProviderKind,
+  anthropicApiKey,
 } from "./provider-registry.ts";
 import { automaticFailoverReason, looksLikeContentRefusal } from "./automatic-failover.ts";
 import { OCR_BATCH_PAGE_LIMIT } from "./ocr-batches.ts";
@@ -216,7 +217,7 @@ async function resolveVisionLocal(
   after these rungs by the builders below rather than named in this list.
 */
 const NO_VISION_AVAILABLE =
-  "No vision-capable model is available to read this scan. OCR's unattended order is Codex Sol 6.1, then Claude (an ANTHROPIC_API_KEY when one is set, otherwise the signed-in Claude Code CLI), then a local model marked vision (· vision in the picker) — and none of them answered.";
+  "No vision-capable model is available to read this scan. OCR's unattended order is Codex Sol, then Claude (an ANTHROPIC_API_KEY when one is set, otherwise the signed-in Claude Code CLI), then a local model marked vision (· vision in the picker) — and none of them answered.";
 
 function injectedAutomaticPlans(opts: OcrOptions): Plan[] {
   const adapters = opts.adapters as OcrAdapters | undefined;
@@ -258,7 +259,7 @@ async function productionAutomaticPlans(opts: OcrOptions, firstOnly = false): Pr
       const codex = await probeCodex();
       if (codex.ok) plans.push({ kind: "codex", model: providerModel(entry) });
     } else if (entry.kind === "claude-code") {
-      const apiKey = env("ANTHROPIC_API_KEY");
+      const apiKey = anthropicApiKey();
       if (apiKey) {
         plans.push({ kind: "anthropic", apiKey, model: providerModel(entry) });
       } else {
@@ -401,7 +402,7 @@ async function resolvePlan(opts: OcrOptions): Promise<Plan | PlanFailure> {
   if (!entry) return { needsOcr: true, reason: `"${provider}" is not a model this desk knows.` };
 
   if (entry.kind === "claude-code") {
-    const apiKey = env("ANTHROPIC_API_KEY");
+    const apiKey = anthropicApiKey();
     if (apiKey) return { kind: "anthropic", apiKey, model: providerModel(entry) };
     const { probeClaudeCode } = await claudeOcrServer();
     const claude = await probeClaudeCode();

@@ -24,6 +24,10 @@ function moduleUrl(source, fileName, imports = {}) {
   The registry is the source of the option list as of 0.6.2, so it has to be
   transpiled and injected too: a data: URL cannot resolve a relative import.
 */
+const catalogUrl = moduleUrl(
+  await readFile(new URL("../src/lib/news/model-catalog.ts", import.meta.url), "utf8"),
+  "model-catalog.ts",
+);
 const registryUrl = moduleUrl(
   await readFile(
     process.env.FM3C_REGISTRY_SOURCE ??
@@ -31,6 +35,7 @@ const registryUrl = moduleUrl(
     "utf8",
   ),
   "provider-registry.ts",
+  { "./model-catalog.ts": catalogUrl },
 );
 const registry = await import(registryUrl);
 const preflightUrl = moduleUrl(
@@ -46,7 +51,7 @@ const preflightUrl = moduleUrl(
 const choices = moduleUrl(
   await readFile(new URL("../src/lib/news/model-choice.ts", import.meta.url), "utf8"),
   "model-choice.ts",
-  { "./provider-registry.ts": registryUrl, "./preflight.ts": preflightUrl },
+  { "./provider-registry.ts": registryUrl, "./preflight.ts": preflightUrl, "./model-catalog.ts": catalogUrl },
 );
 const choiceModule = await import(choices);
 

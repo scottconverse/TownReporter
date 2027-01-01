@@ -112,6 +112,10 @@ export function providerAuthTarget(detail: string): ProviderAuthTarget {
 }
 
 function providerAuthGuidance(detail: string): string {
+  // Only an OAuth-only installation's Claude failure names this command.
+  if (/claude auth login/i.test(detail)) {
+    return "Claude is signed out. Run `claude auth login` on the computer that runs TownReporter, then start this action again. Nothing was queued or spent.";
+  }
   const target = providerAuthTarget(detail);
   if (target === "unknown") return GUIDANCE["provider-auth"];
   return PROVIDER_AUTH_GUIDANCE[target];
@@ -180,6 +184,20 @@ export function isLocalModelNotReady(message: string): boolean {
   return message === LOCAL_MODEL_NOTHING_LOADED || / is not loaded in .*\. Load it there, or pick Use whatever is loaded\.$/.test(message);
 }
 
+/** The two messages that offer an API key, without it, for an OAuth-only
+ * installation (TOWNREPORTER_CLAUDE_AUTH=oauth). Read by the server only. */
+function oauthOnlyGuidance(kind: PreflightKind): string | null {
+  const setting = typeof process === "undefined" ? undefined : process.env.TOWNREPORTER_CLAUDE_AUTH;
+  if (setting?.trim().toLowerCase() !== "oauth") return null;
+  if (kind === "unconfigured") {
+    return "No model is set up yet. Run `claude auth login` on the computer that runs TownReporter, or point LLM_BASE_URL at any OpenAI-compatible endpoint — a local model counts. See docs/setup.md. Nothing is spent until one of those answers.";
+  }
+  if (kind === "cli-missing") {
+    return "Claude Code is not installed here. Install it with `npm i -g @anthropic-ai/claude-code` and run `claude auth login`, or set CLAUDE_CLI_PATH to its binary. See docs/setup.md.";
+  }
+  return null;
+}
+
 /**
  * Classify by the provider's message.
  *
@@ -229,7 +247,7 @@ export function scanPreflight(probe: ProbeResult, modelChoice?: string): Preflig
       ? LOCAL_MODEL_UNCONFIGURED
       : kind === "provider-auth"
         ? providerAuthGuidance(detail)
-        : GUIDANCE[kind];
+        : oauthOnlyGuidance(kind) ?? GUIDANCE[kind];
 
   return {
     ok: false,
