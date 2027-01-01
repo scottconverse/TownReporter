@@ -4,6 +4,7 @@ import { PaperShell } from "@/components/paper-chrome";
 import { usePaper } from "@/lib/paper-context-state";
 import { DEFAULT_PAPER_IDENTITY } from "@/lib/paper-identity";
 import { civicReportingLine } from "@/lib/paper-phrases";
+import { canonicalLinks } from "@/lib/seo-tags";
 
 export const Route = createFileRoute("/about")({
   /*
@@ -13,6 +14,7 @@ export const Route = createFileRoute("/about")({
   */
   head: ({ match }) => ({
     meta: [{ title: `About this paper — ${(match.context.paper ?? DEFAULT_PAPER_IDENTITY).name}` }],
+    links: canonicalLinks("/about"),
   }),
   component: About,
 });

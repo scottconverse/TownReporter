@@ -15,6 +15,7 @@ import {
 } from "@/lib/news/registry/registry-correction";
 import { verifyMethodWords } from "@/lib/news/registry/registry-verify-methods";
 import { registryEntryHeading } from "@/lib/news/registry/registry-entry-copy";
+import { canonicalLinks } from "@/lib/seo-tags";
 
 /**
  * One community resource at its own address, `/registry/<service id>`
@@ -42,7 +43,7 @@ export const Route = createFileRoute("/registry_/$id")({
     return { result, origin };
   },
   notFoundComponent: () => <NotListed />,
-  head: ({ loaderData, match }) => {
+  head: ({ loaderData, params, match }) => {
     const paper = (match.context.paper ?? DEFAULT_PAPER_IDENTITY).name;
     const entry = loaderData?.result.status === "ok" ? loaderData.result.entry : null;
     if (!entry) return { meta: [{ title: `Community resources — ${paper}` }] };
@@ -53,6 +54,7 @@ export const Route = createFileRoute("/registry_/$id")({
       .replace(/\s+/g, " ")
       .trim();
     return {
+      links: canonicalLinks(`/registry/${encodeURIComponent(params.id)}`),
       meta: [
         {
           title: `${registryEntryHeading(entry.organizationName, entry.serviceName)} — ${paper}`,

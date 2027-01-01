@@ -24,6 +24,7 @@ import {
   registryDirectionsHref,
 } from "@/lib/news/registry/registry-card";
 import { telHref } from "@/lib/news/registry/registry-phone";
+import { canonicalLinks } from "@/lib/seo-tags";
 
 /**
  * The public Registry (spec 15.1, 18.2 and 24, Phase 1).
@@ -71,6 +72,13 @@ export const Route = createFileRoute("/registry")({
     return { result, origin };
   },
   head: ({ match }) => ({
+    // A searched or filtered list is not a page of its own; a numbered page is.
+    links:
+      match.search.q || match.search.category || match.search.language
+        ? []
+        : canonicalLinks(
+            Number(match.search.page) > 1 ? `/registry?page=${Number(match.search.page)}` : "/registry",
+          ),
     meta: [
       { title: `Community resources — ${(match.context.paper ?? DEFAULT_PAPER_IDENTITY).name}` },
       {
