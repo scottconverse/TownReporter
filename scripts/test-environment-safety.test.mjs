@@ -6,6 +6,24 @@ import { join } from "node:path";
 import test from "node:test";
 import { safeTestEnvironment } from "./test-environment.mjs";
 
+test("tests and walks do not ask the machine's model programs unless they bring their own", () => {
+  const env = safeTestEnvironment({});
+  assert.equal(env.TOWNREPORTER_MODEL_DISCOVERY, "0");
+  assert.equal(env.GEMINI_CLI_PATH, "scripts/fakes/no-gemini-program");
+  const own = safeTestEnvironment({ TOWNREPORTER_MODEL_DISCOVERY: "1", GEMINI_CLI_PATH: "my-fake" });
+  assert.equal(own.TOWNREPORTER_MODEL_DISCOVERY, "1");
+  assert.equal(own.GEMINI_CLI_PATH, "my-fake");
+
+  const url = new URL("./browser-guard.mjs", import.meta.url).href;
+  const walk = spawnSync(process.execPath, ["--input-type=module", "--eval",
+    `await import(${JSON.stringify(url)}); process.stdout.write(process.env.TOWNREPORTER_MODEL_DISCOVERY + " " + process.env.GEMINI_CLI_PATH)`], {
+    env: { ...process.env, TOWNREPORTER_MODEL_DISCOVERY: undefined, GEMINI_CLI_PATH: undefined },
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  assert.equal(walk.stdout, "0 scripts/fakes/no-gemini-program", walk.stderr);
+});
+
 test("the ordinary suite strips inherited database opt-ins and hosted-runtime settings", () => {
   const env = safeTestEnvironment({
     DATABASE_URL: "postgres://live.example/townreporter",

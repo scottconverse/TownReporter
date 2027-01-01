@@ -4,11 +4,11 @@ import { test } from "node:test";
 import { assertDevDatabase, resolveProofTarget } from "./nightly-proof-config.mjs";
 
 test("allows the Test database and refuses live or redirected connections", async () => {
-  const target = "postgres://tr_test_admin@127.0.0.1:5547/townreporter_test_20261008_145822";
+  const target = "postgres://tr_test_admin@127.0.0.1:40123/townreporter_test_20261008_145822";
   assert.doesNotThrow(() => assertDevDatabase(target));
   for (const url of [
     "postgres://postgres@127.0.0.1:5433/townreporter",
-    target.replace("5547", "5433"),
+    target.replace("40123", "5433"),
     `${target}?database=townreporter`,
     target.replace("127.0.0.1", "example.com"),
     target.replace("tr_test_admin", "postgres"),
@@ -23,7 +23,7 @@ test("allows the Test database and refuses live or redirected connections", asyn
   assert.equal(config.databaseUrl, target);
   assert.equal(config.base, "http://127.0.0.1:3400");
   await assert.rejects(
-    resolveProofTarget({ DATABASE_URL: target.replace("5547", "5433") }),
+    resolveProofTarget({ DATABASE_URL: target.replace("40123", "5433") }),
     /Refusing/,
   );
 });

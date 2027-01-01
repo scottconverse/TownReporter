@@ -525,10 +525,10 @@ export async function enqueueJob(opts: {
   */
   let resultJson = opts.resultJson ?? "{}";
   if (opts.modelChoice?.startsWith("custom:")) {
-    const { ensureCustomAiConnectionsSchema } = await import("./custom-ai-connections.server.ts");
+    const { ensureCustomAiConnectionsSchema, currentProviderModelId } = await import("./custom-ai-connections.server.ts");
     await ensureCustomAiConnectionsSchema();
-    const connection = (await sql<{name:string;model_id:string | null}>`select name,model_id from custom_ai_connections where id=${opts.modelChoice.slice(7)} and newsroom_id=${newsroomId}`)[0];
-    if (connection) resultJson = JSON.stringify({...JSON.parse(resultJson),customModelLabel:modelChoiceLabel(opts.modelChoice,"story",{name:connection.name,modelId:connection.model_id})});
+    const connection = (await sql<{name:string;base_url:string;model_id:string | null}>`select name,base_url,model_id from custom_ai_connections where id=${opts.modelChoice.slice(7)} and newsroom_id=${newsroomId}`)[0];
+    if (connection) resultJson = JSON.stringify({...JSON.parse(resultJson),customModelLabel:modelChoiceLabel(opts.modelChoice,"story",{name:connection.name,modelId:connection.model_id && currentProviderModelId(connection.base_url, connection.model_id)})});
   }
   const lane = laneForKind(opts.kind);
   const created = await sql<DeskJob>`

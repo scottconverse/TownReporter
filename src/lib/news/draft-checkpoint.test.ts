@@ -193,7 +193,7 @@ test("Story retries only the failed writer call and keeps completed research", a
       if (providerCalls.length === 2) {
         await new Promise((resolve) => setTimeout(resolve, 40));
         const [progress] = await sql.query<{ step_text: string }>("select step_text from desk_jobs where id=$1", [job.id]);
-        assert.match(progress.step_text, /Waiting on Claude Sonnet 5\.5/);
+        assert.match(progress.step_text, /Waiting on Gemini Neon \(Pro plan\)/);
       }
       return providerCalls.length === 1
         ? { ok: false as const, error: "Codex request timed out after 150s, 0 bytes out" }
@@ -212,14 +212,13 @@ test("Story retries only the failed writer call and keeps completed research", a
   assert.equal(reportCalls, 1, "the reporting pipeline must not restart");
   assert.equal(upstreamResearchCalls, 1, "completed ingestion/search/report gathering must be reused");
   /*
-    Claude Sonnet is the rung after balanced Codex (Gemini left the ladder
-    Oct 26 2026). This explicit Codex choice moves forward without repeating
+    Gemini Neon is the rung after balanced Codex. This explicit Codex choice moves forward without repeating
     completed research; the selected low effort follows the unfinished
     writer call.
   */
   assert.deepEqual(providerCalls, [
     { choice: "codex-balanced", effort: "low" },
-    { choice: "claude-sonnet", effort: "low" },
+    { choice: "gemini-pro", effort: "low" },
   ]);
 });
 
@@ -452,7 +451,7 @@ test("the draft receipt records the model the runner reported as actualModelId",
       assert.equal(written?.ok,true);
       return {headline:"Served model lead",dek:"",body:"The runner reported the model it ran.",topic:"council",source_urls:[],integrity_notes:"",memory_entities:[],form:"news",provenance:[],found_note:"",findings:[],unanswered:[],claims:[],research_memo:{}} as unknown as ReportedDraftResult;
     },
-    chat:async()=>({ok:true as const,text:"writer result",meta:{provider:"claude-code",model:"claude-opus-5-5",durationMs:1,timedOut:false}}),
+    chat:async()=>({ok:true as const,text:"writer result",meta:{provider:"claude-code",model:"claude-opus-5-6",durationMs:1,timedOut:false}}),
     probe:async(choice)=>({ok:true,label:modelChoiceLabel(choice),choice:choice as EffectiveProviderChoice}),
     setJobStage:async()=>undefined,
     setJobModelChoice:async(_id,choice)=>{job.model_choice=choice;},
@@ -460,5 +459,5 @@ test("the draft receipt records the model the runner reported as actualModelId",
   });
   const [stored]=await sql.query<{status:string;result_json:string}>("select status,result_json from desk_jobs where id=$1",[job.id]);
   assert.equal(stored.status,"completed");
-  assert.equal(JSON.parse(stored.result_json).actualModelId,"claude-opus-5-5");
+  assert.equal(JSON.parse(stored.result_json).actualModelId,"claude-opus-5-6");
 });

@@ -2,8 +2,8 @@ flowchart TB
     CALL["A model-backed desk action"] --> KIND{"Story / Scan / Dark picker?"}
     KIND -->|yes: Automatic| Q1{"LLM_BASE_URL configured?"}
     Q1 -->|yes| OAI["Try that gateway first"]
-    Q1 -->|no| READY["First ready rung<br/>DeepSeek v4.1 Flash 1017<br/>then the loaded Local model<br/>then Codex Sol 6.1 balanced<br/>then Claude Sonnet 5.5"]
-    KIND -->|yes: named choice| ONE["Try that recorded provider first<br/>(Gemini is only ever a named choice)"]
+    Q1 -->|no| READY["First ready rung<br/>DeepSeek v4.1 Flash 1214<br/>then the loaded Local model<br/>then Codex Sol and Gemini<br/>then Claude Sonnet"]
+    KIND -->|yes: named choice| ONE["Try that recorded provider first<br/>(the desk starts with your pick)"]
     OAI --> SAVE["Persist the effective provider on the job"]
     READY --> SAVE
     ONE --> SAVE

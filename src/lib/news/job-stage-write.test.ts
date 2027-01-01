@@ -64,11 +64,11 @@ describe("a stage boundary on a job that has a stage list", () => {
     const id = freshSubject();
     const job = await enqueueDraft("picker-switch-history", id);
     await setJobFailoverNote(job.id, `This draft moved to DeepSeek v4.1 Flash 1214 because ${label} sign-in lapsed`);
-    await setJobFailoverNote(job.id, "This draft moved to Codex Sol 6.1 (balanced) because DeepSeek v4.1 Flash 1214 reached its usage limit");
+    await setJobFailoverNote(job.id, "This draft moved to Codex Sol 6.2 (balanced) because DeepSeek v4.1 Flash 1214 reached its usage limit");
     const note = (await stored(id))!.failover_note;
     assert.ok(note.includes(`${label} sign-in lapsed`));
     assert.ok(note.indexOf(label) < note.lastIndexOf("DeepSeek v4.1 Flash 1214 reached its usage limit"));
-    assert.match(note, /DeepSeek v4.1 Flash 1214 reached its usage limit.*Codex Sol 6\.1/);
+    assert.match(note, /DeepSeek v4.1 Flash 1214 reached its usage limit.*Codex Sol 6\.2/);
   });
   it("updates the waiting line for a Dark Desk job after a model switch", async () => {
     const sql = await getSql();
@@ -85,11 +85,11 @@ describe("a stage boundary on a job that has a stage list", () => {
     await setJobModelRuntime(job.id, "codex-balanced", "medium");
     await setJobFailoverNote(
       job.id,
-      "This round moved to Codex Sol 6.1 (balanced) because DeepSeek v4.1 Flash 1214 timed out",
+      "This round moved to Codex Sol 6.2 (balanced) because DeepSeek v4.1 Flash 1214 timed out",
     );
     const [row] = await sql<DeskJob>`select * from desk_jobs where id = ${job.id}`;
-    assert.equal(row!.step_text, "Waiting on Codex Sol 6.1 · 12s");
-    assert.match(row!.failover_note, /^This round moved to Codex Sol 6\.1/);
+    assert.equal(row!.step_text, "Waiting on Codex Sol 6.2 · 12s");
+    assert.match(row!.failover_note, /^This round moved to Codex Sol 6\.2/);
     await sql`delete from desk_jobs where id = ${job.id}`;
   });
 
@@ -98,8 +98,8 @@ describe("a stage boundary on a job that has a stage list", () => {
     const job = await enqueueDraft("picker-progress-switch", id);
     await reportProgress(job.id, { step: "Waiting on DeepSeek v4.1 Flash 1214 · 12s" });
     await setJobModelRuntime(job.id, "codex-balanced", "medium");
-    await setJobFailoverNote(job.id, "This draft moved to Codex Sol 6.1 (balanced) because DeepSeek v4.1 Flash 1214 reached its usage limit");
-    assert.match((await stored(id))!.step_text!, /Waiting on Codex Sol 6\.1/);
+    await setJobFailoverNote(job.id, "This draft moved to Codex Sol 6.2 (balanced) because DeepSeek v4.1 Flash 1214 reached its usage limit");
+    assert.match((await stored(id))!.step_text!, /Waiting on Codex Sol 6\.2/);
   });
   it("moves the chip row for an arrival and leaves it for a step", async () => {
     const sql = await getSql();

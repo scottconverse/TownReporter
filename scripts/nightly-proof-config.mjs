@@ -17,7 +17,7 @@ export function assertDevDatabase(url) {
   if (
     !["postgres:", "postgresql:"].includes(parsed.protocol) ||
     parsed.hostname !== "127.0.0.1" ||
-    parsed.port !== "5547" ||
+    parsed.port !== "40123" ||
     parsed.username !== "tr_test_admin" ||
     parsed.password ||
     parsed.search ||
@@ -25,7 +25,7 @@ export function assertDevDatabase(url) {
     !testName.test(parsed.pathname.slice(1))
   ) {
     throw new Error(
-      "Refusing DATABASE_URL: use tr_test_admin, password-less, on 127.0.0.1:5547/townreporter_test_<stamp>",
+      "Refusing DATABASE_URL: use tr_test_admin, password-less, on 127.0.0.1:40123/townreporter_test_<stamp>",
     );
   }
   return parsed.href;
@@ -60,7 +60,7 @@ export async function resolveProofTarget(env = process.env, run = runFile) {
         "-h",
         "127.0.0.1",
         "-p",
-        "5547",
+        "40123",
         "-U",
         "tr_test_admin",
         "-d",
@@ -81,8 +81,8 @@ export async function resolveProofTarget(env = process.env, run = runFile) {
       },
     );
     const name = stdout.trim();
-    if (!testName.test(name)) throw new Error("No stamped Test database found on 127.0.0.1:5547");
-    databaseUrl = `postgres://tr_test_admin@127.0.0.1:5547/${name}`;
+    if (!testName.test(name)) throw new Error("No stamped Test database found on 127.0.0.1:40123");
+    databaseUrl = `postgres://tr_test_admin@127.0.0.1:40123/${name}`;
   }
   return {
     base: baseUrl.href.replace(/\/$/, ""),

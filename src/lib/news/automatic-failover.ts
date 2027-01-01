@@ -167,7 +167,7 @@ export function automaticFailoverReason(
   if (looksLikeContentRefusal(detail)) return null;
   if (/reply was cut off/i.test(detail ?? "")) return "cutoff";
   if (looksLikeUnreadableReply(detail)) return "unreadable";
-  if (/returned an empty draft/i.test(detail ?? "")) return "empty";
+  if (/returned an empty draft|^Gemini returned an empty reply/i.test(detail ?? "")) return "empty";
   // G24-FO-3: a CLI timeout that wrote nothing at all may be a quiet 429
   // retry. It is still a timeout, but the reason says what the silence may
   // mean rather than a bare "timed out".
@@ -178,7 +178,9 @@ export function automaticFailoverReason(
   if (looksLikeTimeoutOrNoOutput(detail)) return "timeout";
   if (looksLikeProviderQuota(detail)) return "quota";
   if (looksLikeProviderAuthFailure(detail)) return "auth";
-  if (looksLikeProviderUnavailable(detail) || /^Gemini says:|^Gemini request failed/i.test(detail ?? "")) return "unavailable";
+  if (looksLikeProviderUnavailable(detail)
+    || /^Gemini says:|^Gemini request failed|^Gemini model .+ is not available|did not list any Gemini models/i.test(detail ?? ""))
+    return "unavailable";
   return null;
 }
 

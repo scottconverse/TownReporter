@@ -290,7 +290,10 @@ assert.ok(Dialog, "the real Dialog must load: every test below mounts it");
 /* The real source chain. Leaves first, in the order they are imported. */
 const urlGuardUrl = await load("src/lib/news/url-guard.ts");
 const killReasonsUrl = await load("src/lib/news/kill-reasons.ts");
-const providerRegistryUrl = await load("src/lib/news/provider-registry.ts");
+const modelCatalogUrl = await load("src/lib/news/model-catalog.ts");
+const providerRegistryUrl = await load("src/lib/news/provider-registry.ts", {
+  "./model-catalog.ts": modelCatalogUrl,
+});
 const paperUrl = await load("src/lib/paper.ts");
 const preflightUrl = await load("src/lib/news/preflight.ts", {
   "./provider-registry.ts": providerRegistryUrl,
@@ -365,6 +368,7 @@ const requestInputUrl = await load("src/lib/news/request-input.ts", {
   "./routine-notice-source-limit.ts": routineSourceLimitUrl,
 });
 const modelChoiceUrl = await load("src/lib/news/model-choice.ts", {
+  "./model-catalog.ts": modelCatalogUrl,
   "./provider-registry.ts": providerRegistryUrl,
   "./preflight.ts": preflightUrl,
 });

@@ -35,6 +35,12 @@ function moduleUrl(source, fileName, imports = {}) {
 const registryUrl = moduleUrl(
   await readFile(new URL("../src/lib/news/provider-registry.ts", import.meta.url), "utf8"),
   "provider-registry.ts",
+  {
+    "./model-catalog.ts": moduleUrl(
+      await readFile(new URL("../src/lib/news/model-catalog.ts", import.meta.url), "utf8"),
+      "model-catalog.ts",
+    ),
+  },
 );
 const registry = await import(registryUrl);
 

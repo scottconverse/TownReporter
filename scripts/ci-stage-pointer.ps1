@@ -72,7 +72,7 @@ function Get-FreePort {
     $listener.Start()
     $candidate = $listener.LocalEndpoint.Port
     $listener.Stop()
-    if ($candidate -ge 1024 -and $candidate -ne 3000 -and $candidate -ne 3100 -and $candidate -ne 5433) { return $candidate }
+    if ($candidate -ge 1024 -and $candidate -ne 3000 -and $candidate -ne 3100 -and $candidate -ne 5433 -and $candidate -ne 20123) { return $candidate }
   }
   throw 'could not find a free port in the ephemeral range.'
 }

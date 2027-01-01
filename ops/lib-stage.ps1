@@ -81,8 +81,8 @@ function Get-TownReporterStagePaths {
   Is this a port a staged copy is allowed to be on? Returns $null when it is,
   and a plain-words reason when it is not.
 
-  Three ports can never be one: 3000 is the live paper (ops\stage.ps1 refuses
-  it by name), 5433 is the database, and the caller's own app/postgres ports
+  Some ports can never be one: 3000 is the live paper (ops\stage.ps1 refuses
+  it by name), 5433 and 20123 are the database, and the caller's own app/postgres ports
   are what the watchdog is already watching -- starting a second copy of the
   app on the port the paper is on turns "bring the test copy back" into "take
   the paper down". A hand-edited or corrupt ops\.stage.json is the threat
@@ -97,7 +97,7 @@ function Test-TownReporterStagePortSafe {
   )
   if ($Port -lt 1024 -or $Port -gt 65535) { return "port $Port is not a usable port" }
   if ($Port -eq 3000) { return 'port 3000 belongs to the live paper' }
-  if ($Port -eq 5433) { return 'port 5433 belongs to the database' }
+  if (@(5433, 20123) -contains $Port) { return "port $Port belongs to the database" }
   if ($AppPort -gt 0 -and $Port -eq $AppPort) { return "port $Port is the paper's own port" }
   if ($PgPort -gt 0 -and $Port -eq $PgPort) { return "port $Port is the database's port" }
   return $null

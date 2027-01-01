@@ -32,6 +32,14 @@
   ./provider-settings.ts, which is the half that touches the database.
 */
 
+import {
+  FALLBACK_MODELS,
+  GEMINI_ID,
+  modelDisplayName,
+  type ResolvedModels,
+  type TrackedEntryId,
+} from "./model-catalog.ts";
+
 /**
  * How the desk actually talks to a provider.
  *
@@ -55,7 +63,11 @@ export type ProviderSurface = "story" | "scan" | "follow-up" | "opinion" | "dark
 
 /** Per-request reasoning depth. Entries declare this only when their actual
  * transport accepts a run-scoped setting. */
-export type ModelEffort = "none" | "low" | "medium" | "high" | "xhigh" | "max";
+export const MODEL_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"] as const;
+export type ModelEffort = (typeof MODEL_EFFORTS)[number];
+export function isModelEffort(value: unknown): value is ModelEffort {
+  return (MODEL_EFFORTS as readonly unknown[]).includes(value);
+}
 export const MODEL_EFFORT_LABELS: Readonly<Record<ModelEffort, string>> = {
   none: "None — fastest",
   low: "Low — faster",
@@ -63,6 +75,8 @@ export const MODEL_EFFORT_LABELS: Readonly<Record<ModelEffort, string>> = {
   high: "High — deeper",
   xhigh: "Extra high — longest",
   max: "Maximum — hardest work",
+  ultra: "Ultra — delegates on its own",
+  persistent: "Persistent — keeps working",
 };
 
 export type ProviderBudget = {
@@ -314,7 +328,8 @@ export type ProviderEntry = {
 };
 
 function env(key: string): string | undefined {
-  const value = process.env[key];
+  // The browser evaluates this module and has no environment.
+  const value = typeof process === "undefined" ? undefined : process.env[key];
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
@@ -435,10 +450,54 @@ export const PIPELINE_BUDGET: ProviderBudget = {
   reserveMs: 180_000,
 };
 
+/* The newest model per family, as learned by ./model-catalog.server.ts (server)
+   or sent to the desk (browser). On globalThis because the built server holds
+   two copies of this module. */
+const RESOLVED = Symbol.for("townreporter.resolved-models");
+type Holder = { [RESOLVED]?: ResolvedModels };
+
+export function setResolvedModels(models: ResolvedModels): void {
+  const holder = globalThis as Holder;
+  holder[RESOLVED] = { ...holder[RESOLVED], ...models };
+}
+
+export function resetResolvedModelsForTests(): void {
+  delete (globalThis as Holder)[RESOLVED];
+}
+
+function currentModel(id: TrackedEntryId): string {
+  return (globalThis as Holder)[RESOLVED]?.[id] || FALLBACK_MODELS[id];
+}
+
+/**
+ * An entry whose model, and so whose name, follows what its tool offers.
+ * `label` names the model that will actually run, environment override included.
+ * `familyLabel` carries no version.
+ */
+function tracked(
+  entry: Omit<ProviderEntry, "id" | "label" | "familyLabel" | "model"> & { id: TrackedEntryId },
+  family: string,
+  suffix = "",
+): ProviderEntry {
+  // Descriptors, not a spread: a spread would read the getters before the
+  // registry they look into exists.
+  const out = {} as ProviderEntry;
+  return Object.defineProperties(out, {
+    ...Object.getOwnPropertyDescriptors(entry),
+    familyLabel: { enumerable: true, value: `${family}${suffix}` },
+    model: { enumerable: true, get: () => currentModel(entry.id) },
+    label: {
+      enumerable: true,
+      get: () => {
+        const model = providerModel(out);
+        return `${modelDisplayName(model) ?? `${family} (${model})`}${suffix}`;
+      },
+    },
+  });
+}
+
 /** The Haiku half of the Dark Desk planner split. See `plannerModelFor`. */
-export const CLAUDE_PLANNER_MODEL = "claude-haiku-4-5-20251001";
-const CODEX_SOL_MODEL = "gpt-6.1-sol";
-const CODEX_LUNA_MODEL = "gpt-6-luna";
+const claudePlannerModel = () => currentModel("claude-haiku");
 
 const EVERY_SURFACE: Record<ProviderSurface, boolean> = {
   story: true,
@@ -471,6 +530,8 @@ export const OCR_AUTOMATIC_ORDER = ["codex-balanced", "claude-sonnet"] as const;
   file because the rung entry below carries it as `efforts`.
 */
 const DEEPSEEK_V4_1_FLASH_EFFORTS: readonly ModelEffort[] = ["none", "low", "high", "max"];
+/* The Gemini program takes the level as the model id's suffix. */
+const GEMINI_EFFORTS: readonly ModelEffort[] = ["low", "medium", "high", "xhigh"];
 
 /**
  * Every provider this desk can be pointed at, in picker order.
@@ -482,44 +543,36 @@ const DEEPSEEK_V4_1_FLASH_EFFORTS: readonly ModelEffort[] = ["none", "low", "hig
  * no transport.
  */
 export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
-  {
+  tracked({
     id: "codex-astra",
-    label: "Codex Astra 6",
-    familyLabel: "Codex Astra",
-    detail: "Runs gpt-6-astra",
+    get detail() { return `Runs ${currentModel("codex-astra")}`; },
     kind: "codex",
-    model: "gpt-6-astra",
     envOverrides: {},
     budget: KIND_BUDGETS.codex,
-    plannerModel: CODEX_SOL_MODEL,
+    get plannerModel() { return resolvedCodexSolModel(); },
     enabled: () => notSwitchedOff("TOWNREPORTER_CODEX"),
     offSwitchEnv: "TOWNREPORTER_CODEX",
     offeredFor: EVERY_SURFACE,
-  },
-  {
+  }, "Codex Astra"),
+  tracked({
     id: "codex-luna",
-    label: "Codex Luna 6",
-    familyLabel: "Codex Luna",
-    detail: "Runs gpt-6-luna",
+    get detail() { return `Runs ${currentModel("codex-luna")}`; },
     kind: "codex",
-    model: CODEX_LUNA_MODEL,
     envOverrides: {},
     budget: KIND_BUDGETS.codex,
-    plannerModel: CODEX_SOL_MODEL,
+    get plannerModel() { return resolvedCodexSolModel(); },
     enabled: () => notSwitchedOff("TOWNREPORTER_CODEX"),
     offSwitchEnv: "TOWNREPORTER_CODEX",
     offeredFor: EVERY_SURFACE,
-  },
-  {
+  }, "Codex Luna"),
+  tracked({
     id: "codex-balanced",
-    label: "Codex Sol 6.1 (balanced)",
-    detail: "Runs gpt-6.1-sol",
+    get detail() { return `Runs ${providerModel(providerEntry("codex-balanced")!)}`; },
     optionDetail: "",
     kind: "codex",
-    model: CODEX_SOL_MODEL,
     envOverrides: { model: "TOWNREPORTER_CODEX_TERRA_MODEL" },
     budget: KIND_BUDGETS.codex,
-    plannerModel: CODEX_SOL_MODEL,
+    get plannerModel() { return resolvedCodexSolModel(); },
     enabled: () => notSwitchedOff("TOWNREPORTER_CODEX"),
     offSwitchEnv: "TOWNREPORTER_CODEX",
     // Earlier refusals remain delivery failures; they were not a reason to
@@ -534,112 +587,99 @@ export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
       drafting". Terra stays a named pick on every surface.
     */
     ladderRank: 3,
-  },
-  {
+  }, "Codex Sol", " (balanced)"),
+  tracked({
     id: "gemini-flash",
-    label: "Gemini 3.8 Flash (Pro plan)",
     detail: "Uses the Gemini program signed in to your Google Pro plan",
     optionDetail: "",
     kind: "gemini-cli",
-    model: "gemini-3.8-flash-medium",
     envOverrides: {},
     budget: KIND_BUDGETS["gemini-cli"],
-    plannerModel: "gemini-3.8-flash-medium",
+    get plannerModel() { return currentModel("gemini-flash"); },
     enabled: () => true,
     offeredFor: { ...EVERY_SURFACE, ocr: false },
-    efforts: ["low", "medium", "high"],
+    efforts: GEMINI_EFFORTS,
     defaultEffort: "medium",
-    // No ladderRank (Scott, Oct 26 2026: "take gemini OUT of the rotation").
-    // Gemini stays a named pick on every surface. Automatic and every failover
-    // never move a run to it on their own.
-  },
-  {
+    // Scott, Jan 1 2027: Gemini is back in the Automatic backup order, Neon
+    // (`gemini-pro`) then Helium, after Codex Sol and before Claude Sonnet.
+    // A machine without the Gemini program fails the probe and skips both.
+    ladderRank: 5,
+  }, "Gemini", " (Pro plan)"),
+  tracked({
     id: "gemini-pro",
-    label: "Gemini 3.1 Pro (Pro plan)",
     detail: "Uses the Gemini program signed in to your Google Pro plan",
     optionDetail: "",
     kind: "gemini-cli",
-    model: "gemini-3.1-pro-high",
     envOverrides: {},
     // A complete Pro-High story response measured 152.9s with agy. Keep a
     // 300s call ceiling and reserve so normal research leaves room for it;
-    // Flash retains the shorter shared Gemini CLI budget above.
+    // Helium retains the shorter shared Gemini CLI budget above.
     budget: { wallMs: 660_000, callMs: 300_000, reserveMs: 300_000 },
-    plannerModel: "gemini-3.1-pro-high",
+    get plannerModel() { return currentModel("gemini-pro"); },
     enabled: () => true,
     offeredFor: { ...EVERY_SURFACE, ocr: false },
-    efforts: ["low", "medium", "high"],
+    efforts: GEMINI_EFFORTS,
     defaultEffort: "medium",
-  },
-  {
+    ladderRank: 4,
+  }, "Gemini", " (Pro plan)"),
+  tracked({
     id: "claude-fable",
-    label: "Claude Fable 5.2",
-    familyLabel: "Claude Fable",
     detail: "Fast",
     kind: "claude-code",
-    model: "claude-fable-5-2",
     envOverrides: {},
     budget: KIND_BUDGETS["claude-code"],
-    plannerModel: CLAUDE_PLANNER_MODEL,
+    get plannerModel() { return claudePlannerModel(); },
     enabled: () => notSwitchedOff("TOWNREPORTER_CLAUDE_CODE"),
     offSwitchEnv: "TOWNREPORTER_CLAUDE_CODE",
     offeredFor: EVERY_SURFACE,
-  },
-  {
+  }, "Claude Fable"),
+  tracked({
     id: "claude-sonnet",
-    label: "Claude Sonnet 5.5",
-    familyLabel: "Claude Sonnet",
     detail: "Balanced",
     kind: "claude-code",
-    model: "claude-sonnet-5-5",
     envOverrides: {},
     budget: KIND_BUDGETS["claude-code"],
-    plannerModel: CLAUDE_PLANNER_MODEL,
+    get plannerModel() { return claudePlannerModel(); },
     enabled: () => notSwitchedOff("TOWNREPORTER_CLAUDE_CODE"),
     offSwitchEnv: "TOWNREPORTER_CLAUDE_CODE",
     offeredFor: EVERY_SURFACE,
     /*
       Automatic uses any model the user has a subscription to (Scott, Oct 18
       2026), so Claude Sonnet is the LAST rung on the desk's ladder, after
-      DeepSeek, the local model and Codex Sol. A rung that is not ready
+      DeepSeek, the local model, Codex Sol and the two Gemini rungs. A rung that is not ready
       is skipped, so a desk with DeepSeek ready never reaches Claude; a desk
       whose only signed-in model is Claude still writes.
 
       It had been off the ladder since 0.6.63 (Unit Y item 1), when the bake-off
       scored it 13.1 against DeepSeek's 30.9. That result still stands: DeepSeek
-      stays first, and Claude is reached only after the three rungs above it.
+      stays first, and Claude is reached only after the rungs above it.
 
       Opinion is a separate ladder and keeps its own place: an editorial is the
       paper's own voice, and Sonnet is the last thing Opinion tries before a
       piece fails (0.6.52; unit U29 put DeepSeek ahead of it).
     */
-    ladderRank: 5,
+    ladderRank: 6,
     opinionLadderRank: 3,
-  },
-  {
+  }, "Claude Sonnet"),
+  tracked({
     id: "claude-haiku",
-    label: "Claude Haiku 5.5",
-    familyLabel: "Claude Haiku",
     detail: "Fastest",
     kind: "claude-code",
-    model: "claude-haiku-5-5",
     envOverrides: {},
     budget: KIND_BUDGETS["claude-code"],
-    plannerModel: CLAUDE_PLANNER_MODEL,
+    get plannerModel() { return claudePlannerModel(); },
     enabled: () => notSwitchedOff("TOWNREPORTER_CLAUDE_CODE"),
     offSwitchEnv: "TOWNREPORTER_CLAUDE_CODE",
     offeredFor: EVERY_SURFACE,
-  },
-  {
+  }, "Claude Haiku"),
+  tracked({
     id: "codex-frontier",
-    label: "Codex Sol 6.1",
-    detail: "Runs gpt-6.1-sol",
+    get detail() { return `Runs ${providerModel(providerEntry("codex-frontier")!)}`; },
     kind: "codex",
-    model: CODEX_SOL_MODEL,
     envOverrides: { model: "TOWNREPORTER_CODEX_SOL_MODEL" },
     budget: KIND_BUDGETS.codex,
     // All Codex choices plan on the resolved Sol model; see `plannerModelFor`.
-    plannerModel: CODEX_SOL_MODEL,
+    get plannerModel() { return resolvedCodexSolModel(); },
     enabled: () => notSwitchedOff("TOWNREPORTER_CODEX"),
     offSwitchEnv: "TOWNREPORTER_CODEX",
     offeredFor: EVERY_SURFACE,
@@ -653,11 +693,9 @@ export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
       Opinion falls to when DeepSeek cannot answer.
     */
     opinionLadderRank: 2,
-  },
-  {
+  }, "Codex Sol"),
+  tracked({
     id: "claude-frontier",
-    label: "Claude Opus 5.5",
-    familyLabel: "Claude Opus",
     detail: "Frontier",
     /*
       `claude-code` is the kind that actually runs on the operator's machine:
@@ -669,9 +707,8 @@ export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
       transport actually chosen, not from this field.
     */
     kind: "claude-code",
-    model: "claude-opus-5-5",
     /*
-      No `model` override on purpose. This option is CALLED "Claude Opus 5.5" in
+      No `model` override on purpose. This option is CALLED "Claude Opus" in
       the picker, and an install that sets ANTHROPIC_MODEL to Sonnet must not
       silently make that label a lie. ANTHROPIC_MODEL still steers the
       no-explicit-choice default path in `resolveProvider()`; it does not
@@ -679,11 +716,11 @@ export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
     */
     envOverrides: { apiKey: "ANTHROPIC_API_KEY" },
     budget: KIND_BUDGETS["claude-code"],
-    plannerModel: CLAUDE_PLANNER_MODEL,
+    get plannerModel() { return claudePlannerModel(); },
     enabled: () => notSwitchedOff("TOWNREPORTER_CLAUDE_CODE"),
     offSwitchEnv: "TOWNREPORTER_CLAUDE_CODE",
     offeredFor: EVERY_SURFACE,
-  },
+  }, "Claude Opus"),
   {
     id: "local-model",
     label: "Local model",
@@ -929,7 +966,10 @@ export function providerRunsToolPass(entry: ProviderEntry | null | undefined): b
   return entry?.kind === "claude-code" || entry?.kind === "codex";
 }
 
-const CODEX_6_EFFORTS: readonly ModelEffort[] = ["low", "medium", "high", "xhigh", "max"];
+/* Fallbacks for when Codex's own model list cannot be read; measured from it
+   on Jan 1 2027. */
+const CODEX_LUNA_EFFORTS: readonly ModelEffort[] = ["low", "medium", "high", "xhigh", "max"];
+const CODEX_6_EFFORTS: readonly ModelEffort[] = [...CODEX_LUNA_EFFORTS, "ultra"];
 const CODEX_56_EFFORTS: readonly ModelEffort[] = ["none", "low", "medium", "high", "xhigh", "max"];
 export const CLAUDE_CLI_EFFORTS: readonly ModelEffort[] = ["low", "medium", "high", "xhigh", "max"];
 const AUTOMATIC_EFFORTS: readonly ModelEffort[] = ["low", "medium", "high", "xhigh", "max"];
@@ -1013,9 +1053,14 @@ export function modelEffortsFor(
 
 export function modelEffortsForModel(model: string | undefined | null): readonly ModelEffort[] {
   if (!model) return [];
-  if (/^gpt-(?:6\.1-sol|6-(?:sol|luna|astra))$/i.test(model)) return CODEX_6_EFFORTS;
-  if (/^gpt-5\.6-(?:sol|terra|luna)$/i.test(model)) return CODEX_56_EFFORTS;
-  return [];
+  // What Codex's own list says about this exact model wins.
+  const listed = (globalThis as Holder)[RESOLVED]?.codexEfforts?.[model]?.filter(isModelEffort);
+  if (listed?.length) return listed;
+  const [, version, family] = /^gpt-(\d+(?:\.\d+)?)-(sol|terra|luna|astra)$/i.exec(model) ?? [];
+  if (!version || Number(version) < 5.6) return [];
+  if (family.toLowerCase() === "luna") return CODEX_LUNA_EFFORTS;
+  if (Number(version) < 6) return CODEX_56_EFFORTS;
+  return model.toLowerCase() === "gpt-6.3-astra" ? [...CODEX_6_EFFORTS, "persistent"] : CODEX_6_EFFORTS;
 }
 
 /*
@@ -1069,9 +1114,15 @@ export function defaultModelEffort(
   if (!entry || (entry.kind !== "codex" && entry.kind !== "claude-code" && entry.kind !== "gemini-cli")) {
     return null;
   }
-  return entry?.defaultEffort && choices.includes(entry.defaultEffort)
-    ? entry.defaultEffort
-    : "medium";
+  /* A tool's own list may leave a level out, so the default is taken from what
+     this model offers. A Gemini model's name ends in the level the tool was
+     found to list for it (`newestGeminiModels`). */
+  const listed = entry.kind === "gemini-cli"
+    ? (GEMINI_ID.exec(providerModel(entry))?.[4] as ModelEffort | undefined)
+    : undefined;
+  return [listed, entry.defaultEffort, "medium", "high", "low", "xhigh"]
+    .find((level): level is ModelEffort => !!level && choices.includes(level as ModelEffort))
+    ?? choices[0];
 }
 
 /** The effort a picker shows: the editor's pick when this model offers it,
@@ -1236,7 +1287,8 @@ export function opinionAutomaticLadder(): readonly ProviderId[] {
  * models Automatic tries; it did not change where an explicitly chosen batch
  * moves, so this stays the order those surfaces have used since 0.6.1 --
  * Balanced, then Sonnet -- and DeepSeek and the local rung reach a batch only
- * when an editor picks them by hand.
+ * when an editor picks them by hand. The two Gemini entries sit between Sol
+ * and Sonnet, as on the writing ladder (Scott, Jan 1 2027).
  *
  * NOT the scheduled daily scan any more (0.6.64, Unit AA): a scan left on
  * Automatic resolves its policy to a rung snapshot before the job is queued
@@ -1246,6 +1298,8 @@ export function opinionAutomaticLadder(): readonly ProviderId[] {
  */
 export const FORCED_FAILOVER_LADDER = [
   "codex-balanced",
+  "gemini-pro",
+  "gemini-flash",
   "claude-sonnet",
 ] as const satisfies readonly PickerProviderId[];
 
@@ -1307,9 +1361,14 @@ export function deepSeekSecondEndpoint(): { baseUrl: string; model: string; toke
 /** The first endpoint's answers that the second one may be able to better. */
 export const DEEPSEEK_TRY_SECOND: ReadonlySet<number> = new Set([401, 402, 403, 404, 429, 500, 502, 503, 504, 529]);
 
+/** The model the operator named for this entry in the environment, if any. */
+export function pinnedModel(entry: ProviderEntry): string | undefined {
+  return (entry.envOverrides.model && env(entry.envOverrides.model)) || undefined;
+}
+
 /** The model id an entry should actually use, after its env override. */
 export function providerModel(entry: ProviderEntry): string {
-  return (entry.envOverrides.model && env(entry.envOverrides.model)) || entry.model;
+  return pinnedModel(entry) ?? entry.model;
 }
 
 /**
@@ -1420,8 +1479,34 @@ export function plannerModelFor(id: string | undefined | null): string {
 /** Shared Codex planner and sign-in model, including legacy install overrides. */
 export function resolvedCodexSolModel(): string {
   return (
-    env("TOWNREPORTER_CODEX_SOL_MODEL") || env("TOWNREPORTER_CODEX_TERRA_MODEL") || CODEX_SOL_MODEL
+    env("TOWNREPORTER_CODEX_SOL_MODEL")
+    || env("TOWNREPORTER_CODEX_TERRA_MODEL")
+    || currentModel("codex-frontier")
   );
+}
+
+/** What every tracked entry will run here, for the desk's copy of the registry. */
+export function effectiveModels(): ResolvedModels {
+  const codexEfforts = (globalThis as Holder)[RESOLVED]?.codexEfforts;
+  return {
+    ...Object.fromEntries(
+      Object.keys(FALLBACK_MODELS).map((id) => [id, providerModel(providerEntry(id)!)]),
+    ),
+    ...(codexEfforts ? { codexEfforts } : {}),
+  };
+}
+
+/**
+ * TOWNREPORTER_CLAUDE_AUTH=oauth: this installation reaches Claude only through
+ * the Claude Code sign-in, whatever API key the environment happens to hold.
+ */
+export function claudeOauthOnly(): boolean {
+  return env("TOWNREPORTER_CLAUDE_AUTH")?.toLowerCase() === "oauth";
+}
+
+/** The Anthropic API key the desk may use, if any. */
+export function anthropicApiKey(): string | undefined {
+  return claudeOauthOnly() ? undefined : env("ANTHROPIC_API_KEY");
 }
 
 /** A paper's stored deviation from an entry's shipped defaults. */

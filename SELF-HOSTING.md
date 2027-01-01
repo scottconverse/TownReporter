@@ -377,9 +377,9 @@ Code** login, so the subscription powers it. The same Claude Code program also
 runs DeepSeek v4.1 Flash 1214, the paper's default model: it is pointed at a
 loopback relay that talks to Ollama (`docs/D153-deepseek-claude-code.md`).
 Stories, scans and Dark Desk walk DeepSeek v4.1 Flash 1214, then the local model
-this computer has loaded if there is one, then Codex Sol 6.1 (balanced), then
-Claude Sonnet 5.5. Gemini is never on that ladder (removed in PR 331, Oct 27 2026) and
-stays a named pick. Opinion walks DeepSeek, Codex Sol 6.1, then Claude Sonnet
+this computer has loaded if there is one, then Codex Sol (balanced), then
+Gemini Neon, then Gemini Helium, then Claude Sonnet. Gemini Neon and Gemini Helium sit between Codex Sol and Claude Sonnet;
+a computer without the Gemini program passes them by. Opinion walks DeepSeek, Codex Sol, then Claude Sonnet
 5.5. No automatic ladder selects Opus; Opus is an explicit editor choice. The
 CLI may also make a small internal Haiku call that cannot be turned off from
 here.
@@ -405,11 +405,11 @@ the run.
 
 | Desk work           | Provider rule                                                                                                | Recovery                                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| Scan and Dark Desk  | per-run picker; Automatic uses a configured gateway first or the shared ladder — DeepSeek v4.1 Flash 1214, then the local model (whichever one LM Studio has loaded), then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5; named choices are tried first | technical recovery retries only the unfinished call (Dark Desk can switch mid-round) and records requested/actual model and effort |
+| Scan and Dark Desk  | per-run picker; Automatic uses a configured gateway first or the shared ladder — DeepSeek v4.1 Flash 1214, then the local model (whichever one LM Studio has loaded), then Codex Sol (balanced), then Gemini Neon, then Gemini Helium, then Claude Sonnet; named choices are tried first | technical recovery retries only the unfinished call (Dark Desk can switch mid-round) and records requested/actual model and effort |
 | Daily scan          | one named model, Local model, or saved Custom AI connection is tried first; technical switches are recorded | repair provider credentials when no ready fallback exists and resume the schedule |
 | Story — Automatic   | configured `LLM_*` first when present; otherwise the shared readiness ladder above | recognized technical failures retry only the unfinished call and record requested/actual model and effort; refusals stop |
-| Story — named       | Codex Astra 6, Luna 6, Sol 6.1 (balanced) or Sol 6.1; Claude Fable 5.2, Opus 5.5, Sonnet 5.5 or Haiku 5.5; Gemini 3.8 Flash or 3.1 Pro; DeepSeek v4.1 Flash 1214; Local model; or a saved custom connection is tried first | the job records requested/actual model and effort, any technical switch, and preserved checkpoints |
-| Opinion             | Automatic starts DeepSeek v4.1 Flash → Codex Sol 6.1 → Claude Sonnet 5.5; named choices are tried first; technical retry is per unfinished call | the completed row records the provider that delivered; refusals stop |
+| Story — named       | Codex Astra, Luna, Sol (balanced) or Sol; Claude Fable, Opus, Sonnet or Haiku; Gemini Neon or Helium; DeepSeek v4.1 Flash 1214; Local model; or a saved custom connection is tried first | the job records requested/actual model and effort, any technical switch, and preserved checkpoints |
+| Opinion             | Automatic starts DeepSeek v4.1 Flash → Codex Sol → Claude Sonnet; named choices are tried first; technical retry is per unfinished call | the completed row records the provider that delivered; refusals stop |
 
 The Codex and Gemini programs run the same way as Claude Code: with their full
 tool set and with approvals and sandboxing switched off (Codex is started
@@ -689,7 +689,7 @@ screens can be walked before anything is promoted. See `docs/staging.md`.
 **The three places a build lives.** Dev (staging) is port 3100 with
 `townreporter_dev`, a restore of the newest backup, started by
 `ops\stage.ps1`. The Test tier is a fuller throwaway server on port 3400 with a
-database `townreporter_test_<yyyyMMdd_HHmmss>` on Postgres port 5547 (role
+database `townreporter_test_<yyyyMMdd_HHmmss>` on Postgres port 40123 (role
 `tr_test_admin`); full walks including Publish, and the nightly proof, run
 there, and `scripts/nightly-proof-config.mjs` refuses any other shape. How the
 Test server itself is created is not in this repository's scripts (unverified).
@@ -1000,4 +1000,4 @@ jobs. That is why self-hosting is the default.
 
 ## Current Opinion document and review workflow
 
-Opinion and Write a story share large-document upload, OCR, long pasted text and URL intake. Opinion's picker opens on Automatic, which tries DeepSeek v4.1 Flash, then Codex Sol 6.1, then Claude Sonnet 5.5. Claude and Codex read the complete configured voice using native instruction-file options and research with it in hand in one run; DeepSeek, Local model and saved connections have no web tools, so the desk searches and reads for them. Failed requests retain saved material for restoration. A provider refusal creates no draft. A saved editorial missing its required claims-and-sources appendix remains marked for review and is flagged for completion before publication. Written-source name matches support corrections; unresolved identities remain visible. See [the current desk guide](docs/editor-desk.md) for the complete editor flow.
+Opinion and Write a story share large-document upload, OCR, long pasted text and URL intake. Opinion's picker opens on Automatic, which tries DeepSeek v4.1 Flash, then Codex Sol, then Claude Sonnet. Claude and Codex read the complete configured voice using native instruction-file options and research with it in hand in one run; DeepSeek, Local model and saved connections have no web tools, so the desk searches and reads for them. Failed requests retain saved material for restoration. A provider refusal creates no draft. A saved editorial missing its required claims-and-sources appendix remains marked for review and is flagged for completion before publication. Written-source name matches support corrections; unresolved identities remain visible. See [the current desk guide](docs/editor-desk.md) for the complete editor flow.

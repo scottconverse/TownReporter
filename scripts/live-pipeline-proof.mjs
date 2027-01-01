@@ -23,9 +23,9 @@ let editorPassword;
 
 const MODEL_LABELS = {
   auto: "Automatic",
-  "codex-balanced": "Codex Sol 6.1 (balanced)",
-  "codex-frontier": "Codex Sol 6.1",
-  "claude-frontier": "Claude Opus 5.5",
+  "codex-balanced": "Codex Sol 6.2 (balanced)",
+  "codex-frontier": "Codex Sol 6.2",
+  "claude-frontier": "Claude Opus 5.6",
   "local-model": "Local model",
 };
 const labelFor = (choice) => MODEL_LABELS[choice] ?? choice ?? "unknown";

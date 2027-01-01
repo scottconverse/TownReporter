@@ -151,13 +151,13 @@ async function prepareStoryWriter(
   // Identity is public metadata; retain it even when the saved key is unreadable.
   let customModelLabel: string | undefined;
   if (modelChoice.startsWith("custom:")) {
-    const { ensureCustomAiConnectionsSchema } = await import("./custom-ai-connections.server.ts");
+    const { ensureCustomAiConnectionsSchema, currentProviderModelId } = await import("./custom-ai-connections.server.ts");
     await ensureCustomAiConnectionsSchema();
-    const [connection] = await sql<{ name: string; model_id: string | null }>`
-      select name,model_id from custom_ai_connections
+    const [connection] = await sql<{ name: string; base_url: string; model_id: string | null }>`
+      select name,base_url,model_id from custom_ai_connections
       where id=${modelChoice.slice(7)} and newsroom_id=${context.newsroomId}
     `;
-    if (connection) customModelLabel = modelChoiceLabel(modelChoice, "story", { name: connection.name, modelId: connection.model_id ,
+    if (connection) customModelLabel = modelChoiceLabel(modelChoice, "story", { name: connection.name, modelId: connection.model_id && currentProviderModelId(connection.base_url, connection.model_id),
       });
   }
   const requestedLabel = customModelLabel ?? modelChoiceLabel(modelChoice);

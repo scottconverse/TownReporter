@@ -69,7 +69,7 @@ function echoOf(result: ChatResult): { echo: Echo; meta: ChatResultMetadata | un
 const CHAT = {
   system: "system",
   user: "user",
-  model: "gemini-3.8-flash-medium",
+  model: "gemini-helium-medium",
   timeoutMs: 10_000,
   reasoningEffort: "low",
 } as const;
@@ -181,7 +181,7 @@ test(
           if (!chat.ok) {
             assert.equal(chat.error, MISSING_ERROR);
             assert.equal(chat.meta?.provider, "gemini-cli");
-            assert.equal(chat.meta?.model, "gemini-3.8-flash-low");
+            assert.equal(chat.meta?.model, "gemini-helium-low");
             assert.equal(chat.meta?.timedOut, false);
           }
         },
@@ -230,21 +230,17 @@ test(
   "geminiModelForEffort maps effort onto the base, ignoring the catalog suffix",
   { concurrency: false },
   () => {
-    for (const suffix of ["low", "medium", "high"]) {
-      const flash = `gemini-3.8-flash-${suffix}`;
-      assert.equal(geminiModelForEffort(flash, "low"), "gemini-3.8-flash-low");
-      assert.equal(geminiModelForEffort(flash, "medium"), "gemini-3.8-flash-medium");
-      assert.equal(geminiModelForEffort(flash, "high"), "gemini-3.8-flash-high");
-      assert.equal(geminiModelForEffort(flash, undefined), flash);
+    for (const base of ["gemini-helium", "gemini-4-neon"]) {
+      for (const suffix of ["low", "medium", "high", "xhigh"]) {
+        const model = `${base}-${suffix}`;
+        assert.equal(geminiModelForEffort(model, "low"), `${base}-low`);
+        assert.equal(geminiModelForEffort(model, "medium"), `${base}-medium`);
+        assert.equal(geminiModelForEffort(model, "high"), `${base}-high`);
+        assert.equal(geminiModelForEffort(model, "xhigh"), `${base}-xhigh`);
+        assert.equal(geminiModelForEffort(model, undefined), model);
+      }
     }
-    for (const suffix of ["low", "high"]) {
-      const pro = `gemini-3.1-pro-${suffix}`;
-      assert.equal(geminiModelForEffort(pro, "low"), "gemini-3.1-pro-low");
-      assert.equal(geminiModelForEffort(pro, "medium"), "gemini-3.1-pro-high");
-      assert.equal(geminiModelForEffort(pro, "high"), "gemini-3.1-pro-high");
-      assert.equal(geminiModelForEffort(pro, undefined), pro);
-    }
-    assert.equal(geminiModelForEffort("gemini-2.0-nope", "high"), null);
+    assert.equal(geminiModelForEffort("gemini-pro-orchestrator", "high"), null);
   },
 );
 
@@ -276,7 +272,7 @@ test(
       );
       assert.deepEqual(echo.argv, [
         "--model",
-        "gemini-3.8-flash-low",
+        "gemini-helium-low",
         "--dangerously-skip-permissions",
         "--disable-slash-commands",
         "--input-format",
@@ -307,7 +303,7 @@ test(
 
       assert.deepEqual(meta, {
         provider: "gemini-cli",
-        model: "gemini-3.8-flash-low",
+        model: "gemini-helium-low",
         durationMs: 10,
         timedOut: false,
         inputTokens: 12,
@@ -318,14 +314,14 @@ test(
   },
 );
 
-test("geminiChat maps Pro medium to high", { concurrency: false }, async () => {
+test("geminiChat sends the picked effort's variant of the model", { concurrency: false }, async () => {
   await inTemp("gemini-cli-pro-", async (tmp) => {
     const result = await withEnv(fakeEnv(tmp, { FAKE_GEMINI_ECHO: "1" }), () =>
-      geminiChat({ ...CHAT, model: "gemini-3.1-pro-high", reasoningEffort: "medium" }),
+      geminiChat({ ...CHAT, model: "gemini-4-neon-medium", reasoningEffort: "high" }),
     );
     const { echo, meta } = echoOf(result);
-    assert.equal(echo.argv[1], "gemini-3.1-pro-high");
-    assert.equal(meta?.model, "gemini-3.1-pro-high");
+    assert.equal(echo.argv[1], "gemini-4-neon-high");
+    assert.equal(meta?.model, "gemini-4-neon-high");
   });
 });
 
@@ -477,7 +473,7 @@ test(
 
 test("production Gemini builders retain tools and bypass tool approvals", async () => {
   const { buildGeminiArgs, buildGeminiPrompt } = await import("./ai-gemini-cli.server.ts");
-  const args = buildGeminiArgs({ model: "gemini-3.8-flash-low", timeoutMs: 10_000 });
+  const args = buildGeminiArgs({ model: "gemini-helium-low", timeoutMs: 10_000 });
   assert.ok(args.includes("--dangerously-skip-permissions"));
   assert.equal(args.includes("--sandbox"), false);
   const prompt = buildGeminiPrompt("Verify facts.", "Search and echo TOOLS-OK.");

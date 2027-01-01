@@ -107,14 +107,14 @@ async function thePickerIsThere() {
   const names = labels.map((line) => line.split("—")[0].split(" · ")[0].trim());
   const expected = [
     "Automatic",
-    "Codex Astra 6",
-    "Codex Sol 6.1",
+    "Codex Astra 6.3",
+    "Codex Sol 6.2",
     "Codex Luna 6",
-    "Gemini 3.8 Flash (Pro plan)",
-    "Gemini 3.1 Pro (Pro plan)",
+    "Gemini Helium (Pro plan)",
+    "Gemini Neon (Pro plan)",
     "Claude Fable 5.2",
-    "Claude Opus 5.5",
-    "Claude Sonnet 5.5",
+    "Claude Opus 5.6",
+    "Claude Sonnet 5.6",
     "Claude Haiku 5.5",
     "Local model",
     "DeepSeek v4.1 Flash 1214",
@@ -136,7 +136,7 @@ async function thePickerIsThere() {
   // Choosing a model names that provider first and describes technical failover.
   await picker.selectOption("codex-frontier");
   await actions
-    .getByText(/Prefers Codex Sol 6.1 for this run\. If it has a technical failure/)
+    .getByText(/Prefers Codex Sol 6.2 for this run\. If it has a technical failure/)
     .waitFor({ timeout: 10_000 });
   step("an explicit choice names its preferred provider and technical failover");
 

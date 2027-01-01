@@ -148,7 +148,14 @@ function main(argv) {
   // environment and preload guard as `npm test`.
   const liveModelTest = directNodeTest && process.env.RUN_LIVE_MODEL_TESTS === "1";
   const env = directNodeTest ? safeTestEnvironment(inheritedEnv) : inheritedEnv;
-  if (liveModelTest) env.RUN_LIVE_MODEL_TESTS = "1";
+  if (liveModelTest) {
+    env.RUN_LIVE_MODEL_TESTS = "1";
+    // The fixture defaults keep tests away from this machine's model programs;
+    // a live run is the one that asks them.
+    for (const key of ["GEMINI_CLI_PATH", "TOWNREPORTER_MODEL_DISCOVERY"]) {
+      if (inheritedEnv[key] === undefined) delete env[key];
+    }
+  }
   /*
     Say which database this run resolved to, out loud.
 

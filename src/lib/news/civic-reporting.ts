@@ -468,6 +468,7 @@ export function parseReceipt(raw: unknown, fallback: RunReceipt): RunReceipt {
     : null;
   const effort = (value: unknown, backup: ModelEffort | null | undefined): ModelEffort | null | undefined =>
     value === "none" || value === "low" || value === "medium" || value === "high" || value === "xhigh" || value === "max"
+      || value === "ultra" || value === "persistent"
       ? value
       : backup;
   return {

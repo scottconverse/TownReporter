@@ -5,7 +5,7 @@ import { proofArtifact } from "./nightly-proof-artifact.mjs";
 
 test("receipt identifies the daily twelve and Test database", () => {
   const receipt = proofArtifact(
-    { databaseUrl: "postgres://tr_test_admin@127.0.0.1:5547/townreporter_test_20261008_145822" },
+    { databaseUrl: "postgres://tr_test_admin@127.0.0.1:40123/townreporter_test_20261008_145822" },
     "v",
     { ok: true },
     {},

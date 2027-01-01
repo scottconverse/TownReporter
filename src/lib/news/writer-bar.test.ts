@@ -514,8 +514,8 @@ describe("the Last draft line names the model that ran (the story page's composi
   });
   it("names the recorded model with its version when the receipt recorded a known id", () => {
     assert.match(
-      lastDraftFor("claude-frontier", JSON.stringify({ actualModelId: "claude-opus-5-5" }), "Claude Opus 5.5"),
-      /^Last draft: Claude Opus 5\.5, /,
+      lastDraftFor("claude-frontier", JSON.stringify({ actualModelId: "claude-opus-5-6" }), "Claude Opus 5.6"),
+      /^Last draft: Claude Opus 5\.6, /,
     );
   });
   it("names an unknown recorded model id as the raw id", () => {

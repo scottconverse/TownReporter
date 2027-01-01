@@ -20,7 +20,7 @@ test("the real Story screen names the running writer and the switch reason", asy
       draft:{id:8,headline:"Council votes",dek:"A plan",body:"Council approved the plan.",topic:"government"},
       job:{id:901,kind:"draft",subject_id:22,model_choice:"codex-balanced",model_choice_source:"editor",status:"running",
         updated_at:new Date().toISOString(),finished_at:null,step_text:"Writing the draft…",
-        failover_note:"This draft moved to Codex Sol 6.1 (balanced) because Gemini timed out",
+        failover_note:"This draft moved to Codex Sol 6.2 (balanced) because Gemini timed out",
         result_json:JSON.stringify({requestedRuntime:"auto"})},
       namedOutlets:[],outletOverrides:[]},
     "custom-ai-connections":[], "provider-availability":{}, sources:[],memory:[],
@@ -35,7 +35,7 @@ test("the real Story screen names the running writer and the switch reason", asy
     await page.setContent(document.getElementById("root").innerHTML);
     assert.equal(
       // D273: a stored `codex-balanced` job now reads on the one Codex Sol row.
-      await page.getByRole("button",{name:"Model & research · Writer: Codex Sol 6.1 · picked: Automatic",exact:true}).count(),
+      await page.getByRole("button",{name:"Model & research · Writer: Codex Sol 6.2 · picked: Automatic",exact:true}).count(),
       1,
       "the Writer bar must name the model writing now and the pick",
     );

@@ -35,7 +35,7 @@ import { spawn } from "node:child_process";
 import { ensureSchemaOnce, getSql, withTransaction, type Sql } from "../db.ts";
 import { DEFAULT_NEWSROOM_ID } from "./membership.ts";
 import { spawnPlan } from "./cli-spawn.server.ts";
-import { resolvedCodexSolModel } from "./provider-registry.ts";
+import { providerEntry, resolvedCodexSolModel } from "./provider-registry.ts";
 import { claudeChildEnv, codexChildEnv } from "./cli-child-env.server.ts";
 
 export type ProviderId = "claude" | "codex";
@@ -898,7 +898,7 @@ export async function testProvider(provider: ProviderId): Promise<ProviderTest> 
     result = await claudeCodeChat({
       system,
       user,
-      model: process.env.ANTHROPIC_MODEL?.trim() || "claude-opus-5-5",
+      model: process.env.ANTHROPIC_MODEL?.trim() || providerEntry("claude-frontier")!.model,
       timeoutMs: 30_000,
     });
   } else {

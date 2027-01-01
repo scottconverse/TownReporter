@@ -134,7 +134,14 @@ function Login() {
     (see `onEmailSignUp`). Every other arrival -- an owner revisiting /login, an
     invited editor, a dev-fallback user -- is claimed, and redirects as before.
   */
-  if (user && !claim.isPending && claimed) return <Navigate to="/desk" />;
+  /*
+    Never while this form is still finishing a sign-in, or showing why one
+    failed. The session exists as soon as the account does, which is before an
+    invited editor's seat is taken: leaving then let the desk read a newsroom
+    this person was not yet in, and it stayed on "The paper identity could not
+    be loaded". `finishEmail` goes to the desk itself when the seat is taken.
+  */
+  if (user && !claim.isPending && claimed && !busy && !error) return <Navigate to="/desk" />;
 
   async function finishEmail() {
     await authClient.getSession();

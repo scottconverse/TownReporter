@@ -824,8 +824,8 @@ export const nullableId = rowId.nullable();
 export const modelChoiceText = z.string().max(LIMITS.modelId);
 /** A short opaque id that arrives as text (a document id, a job key). */
 export const idText = z.string().max(LIMITS.modelId);
-/** `provider-registry.ts:58` is the same six names. */
-export const EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"] as const satisfies readonly ModelEffort[];
+/** The registry's `MODEL_EFFORTS`, the same names. */
+export const EFFORTS = ["none", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"] as const satisfies readonly ModelEffort[];
 export const modelEffortValue = z.enum(EFFORTS);
 export const modelEffortOrNull = modelEffortValue.nullable();
 /**

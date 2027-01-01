@@ -415,7 +415,9 @@ export async function writeEditorial(
           model: plannerModelFor(choice),
           timeoutMs: editorialTimeoutMs(),
           webSearch: true,
-          reasoningEffort: modelEffort(choice, editorialInput.modelEffort),
+          // Judged against Sol, which does the research: not every level of the
+          // chosen model is one of its levels.
+          reasoningEffort: modelEffort("codex-frontier", editorialInput.modelEffort),
         });
         if (!research.ok) return research;
         completedResearch = research.text;

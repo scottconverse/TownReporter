@@ -345,6 +345,9 @@ function customConnectionLabel(name: string): string {
 }
 
 export function ModelPicker(props: Props) {
+  // The desk gate reads which models the names below stand for (routes/desk.tsx);
+  // watching its key redraws this menu when that answer arrives.
+  useQuery({ queryKey: ["resolved-models"], enabled: false });
   const connections = useQuery({
     queryKey: ["custom-ai-connections"],
     queryFn: () => getCustomAiConnectionsFn(),

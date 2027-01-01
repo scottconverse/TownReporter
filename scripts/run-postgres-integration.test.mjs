@@ -185,12 +185,27 @@ test("the port a checkout's .env names is live too, and 5433 stays live", async 
   const { livePostgresPorts, targetsLivePostgres } = await import("../ops/lib-postgres-url.mjs");
   const dir = mkdtempSync(join(tmpdir(), "tr-live-port-"));
   try {
-    assert.deepEqual(livePostgresPorts(dir), [5433], "no .env");
+    assert.deepEqual(livePostgresPorts(dir), [5433, 20123], "no .env");
     writeFileSync(join(dir, ".env"), 'DATABASE_URL="postgres://u@127.0.0.1:6001/townreporter"\r\n');
     const live = livePostgresPorts(dir);
     for (const port of [5433, 6001]) assert.equal(targetsLivePostgres(`postgres://u@h.invalid:${port}/db`, {}, live), true);
     assert.equal(targetsLivePostgres("postgres://u@h.invalid/db", { PGPORT: "6001" }, live), true);
     assert.equal(targetsLivePostgres("postgres://u@h.invalid:6002/db", {}, live), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("20123, where the live database is now, is refused even when .env names the Dev port", async () => {
+  const { livePostgresPorts, targetsLivePostgres } = await import("../ops/lib-postgres-url.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "tr-live-port-dev-"));
+  try {
+    writeFileSync(join(dir, ".env"), "DATABASE_URL=postgres://u@127.0.0.1:45433/townreporter_dev\n");
+    const live = livePostgresPorts(dir);
+    // Text only: nothing here opens a connection.
+    assert.equal(targetsLivePostgres("postgres://u@h.invalid:20123/db", {}, live), true);
+    assert.equal(targetsLivePostgres("postgres://u@h.invalid/db?port=20123", {}, live), true);
+    assert.equal(targetsLivePostgres("postgres://u@h.invalid/db", { PGPORT: "20123" }, live), true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

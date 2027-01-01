@@ -3,7 +3,7 @@
 TownReporter can use a saved OpenAI-compatible API connection for a specific
 Daily Scan, Scan, Story draft, Opinion, Dark Desk or Queue batch run. The connection is an optional
 operator setting: it does not install or manage a provider, change
-**Automatic** (DeepSeek v4.1 Flash 1214, the loaded Local model, Codex Sol 6.1 balanced, Claude Sonnet 5.5), or change any existing default or fallback behavior. A saved connection appears in the same shared model picker as every other model, and the run record names it as the model that ran.
+**Automatic** (DeepSeek v4.1 Flash 1214, the loaded Local model, Codex Sol balanced, Gemini Neon, Gemini Helium, Claude Sonnet), or change any existing default or fallback behavior. A saved connection appears in the same shared model picker as every other model, and the run record names it as the model that ran.
 
 ## Add a connection
 
@@ -26,16 +26,18 @@ Open **Models** (`/desk/models`), choose the **Connections** tab, and find **Add
 5. Select **Save connection** (or **Save changes** while editing).
 
 The endpoint must support the OpenAI-compatible `/chat/completions` protocol.
-(This is the separate API-key Gemini connection. The named picks Gemini 3.8 Flash and Gemini 3.1 Pro use the signed-in Gemini program `agy` instead, need no key, and are not affected by anything here.)
+(This is the separate API-key Gemini connection. The named picks Gemini Neon and Gemini Helium use the signed-in Gemini program `agy` instead, need no key, and are not affected by anything here.)
 For Gemini by API key, the **Set up Gemini** button fills the connection name, Google AI
-Studio OpenAI-compatible base URL, and `gemini-2.5-flash`. Add the key and
+Studio OpenAI-compatible base URL, and `gemini-flash-latest`, Google's name for
+its newest Flash model. Add the key and
 save the connection. It is then ready to choose in the writing-model picker;
 use **Discover models** if you want to choose another model, and use **Test
 connection** before the first real newsroom run.
 On upgrade, migration 0061 repairs the exact Google OpenAI-compatible preset
 when an existing connection has a stored encrypted key but no model: it
-preserves the key and fills `gemini-2.5-flash`. Other endpoints and existing
-model choices are unchanged.
+preserves the key and fills a Flash model. A saved numbered Flash model on
+this Google endpoint is read as `gemini-flash-latest`. Other endpoints and
+other model choices are unchanged.
 The URL is validated when saved, but saving itself does not call a model.
 
 ## Test and manage it
@@ -107,7 +109,7 @@ Google AI Studio, then enter it only in TownReporter's authenticated **Models** 
 | Connection name | A clear editor label such as `Gemini Flash`                                                       |
 | Base URL        | `https://generativelanguage.googleapis.com/v1beta/openai`                                         |
 | API key         | The Gemini API key from Google AI Studio                                                          |
-| Model id        | `gemini-2.5-flash` is prefilled; use **Discover models** to choose another supported Gemini model |
+| Model id        | `gemini-flash-latest` is prefilled; use **Discover models** to choose another supported Gemini model |
 
 Save the connection, then use **Test connection**. If you want another model,
 use **Discover models**, choose it, and save the change. Finally select that named connection

@@ -223,10 +223,10 @@ describe("resolveAnthropic", () => {
     withEnv({}, () => assert.equal(resolveAnthropic(), null));
   });
 
-  it("defaults to Opus 5.5 at high effort", () => {
+  it("defaults to Opus 5.6 at high effort", () => {
     withEnv({ ANTHROPIC_API_KEY: "sk-ant-test" }, () => {
       const c = resolveAnthropic();
-      assert.equal(c?.model, "claude-opus-5-5");
+      assert.equal(c?.model, "claude-opus-5-6");
       assert.equal(c?.effort, "high");
       assert.equal(c?.label, "Claude");
     });
@@ -246,13 +246,13 @@ describe("resolveProvider", () => {
   it("routes each named subscription choice to its own model", async () => {
     await withEnv({ ANTHROPIC_API_KEY: undefined, TOWNREPORTER_CLAUDE_CODE: undefined, TOWNREPORTER_CODEX: undefined }, () => {
       for (const [choice, model] of [
-        ["codex-astra", "gpt-6-astra"],
-        ["codex-frontier", "gpt-6.1-sol"],
-        ["codex-balanced", "gpt-6.1-sol"],
+        ["codex-astra", "gpt-6.3-astra"],
+        ["codex-frontier", "gpt-6.2-sol"],
+        ["codex-balanced", "gpt-6.2-sol"],
         ["codex-luna", "gpt-6-luna"],
         ["claude-fable", "claude-fable-5-2"],
-        ["claude-frontier", "claude-opus-5-5"],
-        ["claude-sonnet", "claude-sonnet-5-5"],
+        ["claude-frontier", "claude-opus-5-6"],
+        ["claude-sonnet", "claude-sonnet-5-6"],
         ["claude-haiku", "claude-haiku-5-5"],
       ] as const) {
         const provider = resolveProvider(choice);
@@ -286,9 +286,9 @@ describe("resolveProvider", () => {
       const choose = resolveProvider as unknown as (
         choice: string,
       ) => ReturnType<typeof resolveProvider>;
-      assert.equal(choose("codex-balanced")?.model, "gpt-6.1-sol");
-      assert.equal(choose("codex-frontier")?.model, "gpt-6.1-sol");
-      assert.equal(choose("claude-frontier")?.model, "claude-opus-5-5");
+      assert.equal(choose("codex-balanced")?.model, "gpt-6.2-sol");
+      assert.equal(choose("codex-frontier")?.model, "gpt-6.2-sol");
+      assert.equal(choose("claude-frontier")?.model, "claude-opus-5-6");
     });
   });
 
@@ -368,7 +368,7 @@ describe("resolveProvider", () => {
       const p = resolveProvider();
       assert.equal(p?.kind, "claude-code");
       assert.equal(p?.label, "Claude Code");
-      assert.equal(p?.model, "claude-opus-5-5");
+      assert.equal(p?.model, "claude-opus-5-6");
     });
   });
 
@@ -521,15 +521,15 @@ describe("grokChat", () => {
 
   it("uses only the explicitly selected Story picker adapter", async () => {
     const cases = [
-      { choice: "codex-balanced", kind: "codex", label: "Codex Sol 6.1 (balanced)", vars: BARE },
-      { choice: "codex-frontier", kind: "codex", label: "Codex Sol 6.1", vars: BARE },
+      { choice: "codex-balanced", kind: "codex", label: "Codex Sol 6.2 (balanced)", vars: BARE },
+      { choice: "codex-frontier", kind: "codex", label: "Codex Sol 6.2", vars: BARE },
       {
         choice: "claude-frontier",
         kind: "anthropic",
-        label: "Claude Opus 5.5",
+        label: "Claude Opus 5.6",
         vars: { ...BARE, ANTHROPIC_API_KEY: "sk-ant-test" },
       },
-      { choice: "claude-frontier", kind: "claude-code", label: "Claude Opus 5.5", vars: {} },
+      { choice: "claude-frontier", kind: "claude-code", label: "Claude Opus 5.6", vars: {} },
       {
         choice: "local-model",
         kind: "openai",
@@ -1025,13 +1025,13 @@ describe("model-picker provider readiness", () => {
   it("matches a bare Gemini model against Google's prefixed catalog only", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async () =>
-      new Response(JSON.stringify({ data: [{ id: "models/gemini-3.8-flash" }] }), { status: 200 });
+      new Response(JSON.stringify({ data: [{ id: "models/gemini-helium" }] }), { status: 200 });
     try {
       await withEnvAsync(
         {
           ...BARE,
           LLM_BASE_URL: "https://generativelanguage.googleapis.com/v1beta/openai",
-          LLM_MODEL: "gemini-3.8-flash",
+          LLM_MODEL: "gemini-helium",
         },
         async () => {
           const gemini = await probeProvider("configured");
@@ -1043,7 +1043,7 @@ describe("model-picker provider readiness", () => {
         },
       );
       await withEnvAsync(
-        { ...BARE, LLM_BASE_URL: "https://other.example/v1", LLM_MODEL: "gemini-3.8-flash" },
+        { ...BARE, LLM_BASE_URL: "https://other.example/v1", LLM_MODEL: "gemini-helium" },
         async () => {
           const other = await probeProvider("configured");
           assert.equal(other.ok, false);
@@ -1187,7 +1187,7 @@ describe("model-picker provider readiness", () => {
           assert.equal(result.ok, true);
           if (result.ok) {
             assert.equal(result.choice, "codex-balanced");
-            assert.equal(result.label, "Codex Sol 6.1 (balanced)");
+            assert.equal(result.label, "Codex Sol 6.2 (balanced)");
             // The brief's own words, verbatim.
             assert.deepEqual(result.skippedRungs, [
               "Local model skipped: nothing loaded in LM Studio",

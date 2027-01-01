@@ -6,6 +6,11 @@
  * into a PNG the agent can read, and write it anywhere.
  */
 import { resolve, sep } from "node:path";
+import { fixtureModelDefaults } from "./test-environment.mjs";
+
+// The walks import this file, and most then boot the app in their own process:
+// the one place to keep that app away from the machine's model programs.
+fixtureModelDefaults(process.env);
 
 const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 

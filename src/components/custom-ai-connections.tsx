@@ -169,7 +169,7 @@ export function CustomAiConnections({
               name: "Gemini",
               baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
               apiKey: "",
-              modelId: "gemini-2.5-flash",
+              modelId: "gemini-flash-latest",
             });
           }}
         >

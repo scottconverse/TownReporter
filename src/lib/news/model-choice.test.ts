@@ -62,25 +62,27 @@ describe("model choice contract", () => {
       STORY_MODEL_CHOICES.map((choice) => choice.label),
       [
         "Automatic",
-        "Codex Astra 6",
-        "Codex Sol 6.1",
+        "Codex Astra 6.3",
+        "Codex Sol 6.2",
         "Codex Luna 6",
-        "Gemini 3.8 Flash (Pro plan)",
-        "Gemini 3.1 Pro (Pro plan)",
+        "Gemini Helium (Pro plan)",
+        "Gemini Neon (Pro plan)",
         "Claude Fable 5.2",
-        "Claude Opus 5.5",
-        "Claude Sonnet 5.5",
+        "Claude Opus 5.6",
+        "Claude Sonnet 5.6",
         "Claude Haiku 5.5",
         "Local model",
         "DeepSeek v4.1 Flash 1214",
       ],
     );
   });
-  it("runs Automatic on DeepSeek, then Local model, then balanced Codex, then Claude Sonnet (Gemini is a named pick only)", () => {
+  it("runs Automatic on DeepSeek, then Local model, then balanced Codex, Gemini Neon, Gemini Helium, then Claude Sonnet", () => {
     assert.deepEqual([...automaticLadder()], [
       "deepseek-flash",
       "qwen-local",
       "codex-balanced",
+      "gemini-pro",
+      "gemini-flash",
       "claude-sonnet",
     ]);
     // Claude Sonnet is the last rung again (Scott, Oct 18 2026: Automatic uses
@@ -151,7 +153,7 @@ describe("model choice contract", () => {
     );
     assert.match(pickerOptionTitle(deepseek), /research and drafting/);
     // A pick that says DeepSeek says DeepSeek back: not Automatic, and not the
-    // page default Codex Sol 6.1.
+    // page default Codex Sol 6.2.
     assert.equal(opinionModelChoice("deepseek-flash"), "deepseek-flash");
     assert.equal(modelChoiceLabel("deepseek-flash", "opinion"), "DeepSeek v4.1 Flash 1214");
     assert.match(modelChoiceHelp("deepseek-flash", "opinion"), /Prefers DeepSeek v4.1 Flash 1214/);
@@ -221,7 +223,7 @@ describe("model choice contract", () => {
     assert.equal(opinionModelChoice("codex-frontier"), "codex-frontier");
     assert.equal(
       modelChoiceLabel(opinionModelChoice("codex-frontier"), "opinion"),
-      "Codex Sol 6.1",
+      "Codex Sol 6.2",
       "a saved explicit Codex choice still loads as Codex",
     );
     // Story and Scan already default this way; Opinion agreeing is the point.
@@ -242,18 +244,18 @@ describe("model choice contract", () => {
         .filter((id) => id !== STORED_BALANCED),
     );
     assert.equal(FORCED_MODEL_CHOICES[0]?.value, "auto");
-    assert.equal(modelChoiceLabel(STORED_BALANCED, "forced"), "Codex Sol 6.1");
+    assert.equal(modelChoiceLabel(STORED_BALANCED, "forced"), "Codex Sol 6.2");
   });
 
   /*
-    D273: ONE row per model. Two labels for gpt-6.1-sol asked the editor a
+    D273: ONE row per model. Two labels for gpt-6.2-sol asked the editor a
     question the desk cannot answer, so the "story" menu carries exactly one
-    "Codex Sol 6.1" option and no `(balanced)` second row. The registry entry
+    "Codex Sol 6.2" option and no `(balanced)` second row. The registry entry
     and `PICKER_PROVIDER_IDS` are unchanged, and a stored `codex-balanced` is
     shown on that one row by `pickerRowValue` (tested just below).
   */
   it("offers one Codex Sol row and no codex-balanced option on the story surface", () => {
-    const sol = modelChoicesFor("story").filter((option) => option.label.startsWith("Codex Sol 6.1"));
+    const sol = modelChoicesFor("story").filter((option) => option.label.startsWith("Codex Sol 6.2"));
     assert.equal(sol.length, 1, "one Sol row");
     assert.equal(sol[0].value, "codex-frontier");
     assert.doesNotMatch(sol[0].label, /\(balanced\)/);
@@ -271,7 +273,7 @@ describe("model choice contract", () => {
     // The stored value itself still resolves, so an old job keeps running Sol.
     assert.equal(storyModelChoice(STORED_BALANCED), STORED_BALANCED);
     assert.equal(opinionModelChoice(STORED_BALANCED), "codex-frontier");
-    assert.equal(modelChoiceLabel(STORED_BALANCED), "Codex Sol 6.1");
+    assert.equal(modelChoiceLabel(STORED_BALANCED), "Codex Sol 6.2");
     // A saved Models-page assignment written before D273 stays usable.
     assert.equal(isOfferedForJob("story-draft", STORED_BALANCED), true);
   });
@@ -308,7 +310,7 @@ describe("model choice contract", () => {
     assert.equal(storyModelChoice("grok-oauth"), "auto");
     /*
       Unit U29b: all three normalisers now answer the same thing for a value
-      nobody can read. Opinion used to fall to a pinned Codex Sol 6.1, so a stored
+      nobody can read. Opinion used to fall to a pinned Codex Sol 6.2, so a stored
       id from an older build spent on the frontier model without anyone
       choosing it; Automatic is what the desk would have run anyway.
     */
@@ -379,11 +381,11 @@ describe("model choice contract", () => {
   it("explains each automatic order and technical fallback for explicit choices", () => {
     assert.equal(
       modelChoiceHelp("auto"),
-      "Uses your configured gateway when set; otherwise tries DeepSeek v4.1 Flash 1214, Local model, Codex Sol 6.1 (balanced), then Claude Sonnet 5.5. A model on this computer is used only when it is already loaded. The desk writes with whichever one is loaded. If the first provider reaches a usage limit, becomes unavailable, loses its login, or does not respond in time, the unfinished call moves to the next. A content refusal stops the run.",
+      "Uses your configured gateway when set; otherwise tries DeepSeek v4.1 Flash 1214, Local model, Codex Sol 6.2 (balanced), Gemini Neon (Pro plan), Gemini Helium (Pro plan), then Claude Sonnet 5.6. A model on this computer is used only when it is already loaded. The desk writes with whichever one is loaded. If the first provider reaches a usage limit, becomes unavailable, loses its login, or does not respond in time, the unfinished call moves to the next. A content refusal stops the run.",
     );
     assert.equal(
       modelChoiceHelp("auto", "opinion"),
-      "Tries DeepSeek v4.1 Flash 1214, Codex Sol 6.1, then Claude Sonnet 5.5. If one reaches a usage limit or has a technical failure, the editorial moves to the next ready provider. A provider refusal stops the run.",
+      "Tries DeepSeek v4.1 Flash 1214, Codex Sol 6.2, then Claude Sonnet 5.6. If one reaches a usage limit or has a technical failure, the editorial moves to the next ready provider. A provider refusal stops the run.",
     );
     /*
       0.6.63 (Unit Y item 1). Dark Desk's Automatic ladder used to be a typed
@@ -395,11 +397,11 @@ describe("model choice contract", () => {
     */
     assert.equal(
       modelChoiceHelp("auto", "dark"),
-      "Uses your configured gateway when set; otherwise tries DeepSeek v4.1 Flash 1214, Local model, Codex Sol 6.1 (balanced), then Claude Sonnet 5.5. A model on this computer is used only when it is already loaded. The desk writes with whichever one is loaded. Planning uses the selected provider's faster planning model. If the first provider's login has lapsed or synthesis does not respond in time, only the unfinished stage moves to the next provider.",
+      "Uses your configured gateway when set; otherwise tries DeepSeek v4.1 Flash 1214, Local model, Codex Sol 6.2 (balanced), Gemini Neon (Pro plan), Gemini Helium (Pro plan), then Claude Sonnet 5.6. A model on this computer is used only when it is already loaded. The desk writes with whichever one is loaded. Planning uses the selected provider's faster planning model. If the first provider's login has lapsed or synthesis does not respond in time, only the unfinished stage moves to the next provider.",
     );
     assert.equal(
       modelChoiceHelp("codex-frontier"),
-      "Prefers Codex Sol 6.1 for this run. If it has a technical failure, the unfinished call can move to the next ready writing model; a content refusal stops the run.",
+      "Prefers Codex Sol 6.2 for this run. If it has a technical failure, the unfinished call can move to the next ready writing model; a content refusal stops the run.",
     );
   });
 
@@ -414,7 +416,7 @@ describe("model choice contract", () => {
       reordered or retired rung cannot leave this wording behind.
     */
     const help = modelChoiceHelp("auto", "scan");
-    assert.match(help, /DeepSeek v4.1 Flash 1214, Local model, Codex Sol 6\.1 \(balanced\), then Claude Sonnet 5\.5/);
+    assert.match(help, /DeepSeek v4.1 Flash 1214, Local model, Codex Sol 6\.2 \(balanced\), Gemini Neon \(Pro plan\), Gemini Helium \(Pro plan\), then Claude Sonnet 5\.6/);
     assert.match(help, /records which one ran/i);
     assert.doesNotMatch(help, /configured gateway/i);
     /*
@@ -428,7 +430,7 @@ describe("model choice contract", () => {
     assert.ok(pickerOptionText(automatic!).length <= PICKER_OPTION_TEXT_MAX);
     assert.match(
       pickerOptionTitle(automatic!),
-      /DeepSeek v4.1 Flash 1214, Local model, Codex Sol 6\.1 \(balanced\), then Claude Sonnet 5\.5/,
+      /DeepSeek v4.1 Flash 1214, Local model, Codex Sol 6\.2 \(balanced\), Gemini Neon \(Pro plan\), Gemini Helium \(Pro plan\), then Claude Sonnet 5\.6/,
     );
   });
 
@@ -564,16 +566,16 @@ describe("the Writing models panel's ladder sentence", () => {
     const sentence = await orderSentenceFn();
     assert.equal(
       sentence(),
-      "Automatic uses DeepSeek v4.1 Flash 1214 first, then the model on this computer if it is loaded, then Codex Sol 6.1 (balanced), then Claude Sonnet 5.5.",
+      "Automatic uses DeepSeek v4.1 Flash 1214 first, then the model on this computer if it is loaded, then Codex Sol 6.2 (balanced), then Gemini Neon (Pro plan), then Gemini Helium (Pro plan), then Claude Sonnet 5.6.",
     );
   });
 
   it("follows the ladder it is given, and says so when there is none", async () => {
     const sentence = await orderSentenceFn();
-    assert.equal(sentence(["codex-balanced"]), "Automatic uses Codex Sol 6.1 (balanced).");
+    assert.equal(sentence(["codex-balanced"]), "Automatic uses Codex Sol 6.2 (balanced).");
     assert.equal(
       sentence(["codex-balanced", "deepseek-flash"]),
-      "Automatic uses Codex Sol 6.1 (balanced) first, then DeepSeek v4.1 Flash 1214.",
+      "Automatic uses Codex Sol 6.2 (balanced) first, then DeepSeek v4.1 Flash 1214.",
     );
     assert.equal(sentence([]), "Automatic has no writing model set up on this machine.");
   });
@@ -582,25 +584,25 @@ describe("the Writing models panel's ladder sentence", () => {
 describe("pastRunModelName: the Last draft line names the model that ran", () => {
   it("names a draft that recorded no model id without a version, because the desk never saw which version ran", () => {
     assert.equal(
-      pastRunModelName({ choice: "claude-frontier", choiceLabel: "Claude Opus 5.5" }),
+      pastRunModelName({ choice: "claude-frontier", choiceLabel: "Claude Opus 5.6" }),
       "Claude Opus",
     );
     assert.equal(
-      pastRunModelName({ choice: "claude-sonnet", actualModelId: null, choiceLabel: "Claude Sonnet 5.5" }),
+      pastRunModelName({ choice: "claude-sonnet", actualModelId: null, choiceLabel: "Claude Sonnet 5.6" }),
       "Claude Sonnet",
     );
   });
 
   it("names the recorded model by its versioned picker label when the registry knows the id", () => {
     assert.equal(
-      pastRunModelName({ choice: "claude-frontier", actualModelId: "claude-opus-5-5", choiceLabel: "Claude Opus 5.5" }),
-      "Claude Opus 5.5",
+      pastRunModelName({ choice: "claude-frontier", actualModelId: "claude-opus-5-6", choiceLabel: "Claude Opus 5.6" }),
+      "Claude Opus 5.6",
     );
   });
 
   it("names an unknown recorded model id as the raw id", () => {
     assert.equal(
-      pastRunModelName({ choice: "claude-frontier", actualModelId: "claude-opus-5", choiceLabel: "Claude Opus 5.5" }),
+      pastRunModelName({ choice: "claude-frontier", actualModelId: "claude-opus-5", choiceLabel: "Claude Opus 5.6" }),
       "claude-opus-5",
     );
   });
@@ -625,26 +627,26 @@ describe("pastRunModelName: the Last draft line names the model that ran", () =>
 
   it("names the choice that ran when two choices share one model id", () => {
     assert.equal(
-      pastRunModelName({ choice: "codex-frontier", actualModelId: "gpt-6.1-sol", choiceLabel: "Codex Sol 6.1" }),
-      "Codex Sol 6.1",
+      pastRunModelName({ choice: "codex-frontier", actualModelId: "gpt-6.2-sol", choiceLabel: "Codex Sol 6.2" }),
+      "Codex Sol 6.2",
     );
     assert.equal(
-      pastRunModelName({ choice: "codex-balanced", actualModelId: "gpt-6.1-sol", choiceLabel: "Codex Sol 6.1 (balanced)" }),
-      "Codex Sol 6.1 (balanced)",
+      pastRunModelName({ choice: "codex-balanced", actualModelId: "gpt-6.2-sol", choiceLabel: "Codex Sol 6.2 (balanced)" }),
+      "Codex Sol 6.2 (balanced)",
     );
   });
 
   it("names a failover-like model by the one registry entry that serves it, not by the choice that asked", () => {
     assert.equal(
-      pastRunModelName({ choice: "claude-frontier", actualModelId: "claude-sonnet-5-5", choiceLabel: "Claude Opus 5.5" }),
-      "Claude Sonnet 5.5",
+      pastRunModelName({ choice: "claude-frontier", actualModelId: "claude-sonnet-5-6", choiceLabel: "Claude Opus 5.6" }),
+      "Claude Sonnet 5.6",
     );
   });
 
   it("names a model two choices share by its raw id when the choice that ran does not serve it", () => {
     assert.equal(
-      pastRunModelName({ choice: "deepseek-flash", actualModelId: "gpt-6.1-sol", choiceLabel: "DeepSeek v4.1 Flash 1214" }),
-      "gpt-6.1-sol",
+      pastRunModelName({ choice: "deepseek-flash", actualModelId: "gpt-6.2-sol", choiceLabel: "DeepSeek v4.1 Flash 1214" }),
+      "gpt-6.2-sol",
     );
   });
 
@@ -657,15 +659,15 @@ describe("pastRunModelName: the Last draft line names the model that ran", () =>
 
   it("names a recorded date snapshot of the choice's model by the choice that ran", () => {
     assert.equal(
-      pastRunModelName({ choice: "claude-frontier", actualModelId: "claude-opus-5-5-20261001", choiceLabel: "Claude Opus 5.5" }),
-      "Claude Opus 5.5",
+      pastRunModelName({ choice: "claude-frontier", actualModelId: "claude-opus-5-6-20261001", choiceLabel: "Claude Opus 5.6" }),
+      "Claude Opus 5.6",
     );
   });
 
   it("does not read a version digit run that is not a date snapshot as one", () => {
     assert.equal(
-      pastRunModelName({ choice: "claude-frontier", actualModelId: "claude-opus-5-5-beta", choiceLabel: "Claude Opus 5.5" }),
-      "claude-opus-5-5-beta",
+      pastRunModelName({ choice: "claude-frontier", actualModelId: "claude-opus-5-6-beta", choiceLabel: "Claude Opus 5.6" }),
+      "claude-opus-5-6-beta",
     );
   });
 });

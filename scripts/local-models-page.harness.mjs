@@ -4,7 +4,7 @@ import { resolve, relative, isAbsolute } from 'node:path';
 import { once } from 'node:events';
 import { safeTestEnvironment } from './test-environment.mjs';
 
-const RESERVED_PORTS = new Set([3000,3100,3400,5433,5432,5548,5547]);
+const RESERVED_PORTS = new Set([3000,3100,3400,5433,20123,5432,5548,5547,45433,40123]);
 
 function assertArtifactDir(dir){
   const cwd = process.cwd();

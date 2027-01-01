@@ -114,6 +114,8 @@ let error = "";
 if (process.env.FAKE_GEMINI_ERROR) {
   status = "ERROR";
   error = process.env.FAKE_GEMINI_ERROR;
+} else if (process.env.FAKE_GEMINI_EMPTY === "1") {
+  response = "";
 } else if (process.env.FAKE_GEMINI_ECHO === "1") {
   response = JSON.stringify({
     prompt: event.message.content,

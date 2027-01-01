@@ -227,7 +227,7 @@ type ProgressShape = Omit<
   | "canRetry"
 >;
 
-const SAVED_MODEL_EFFORTS = new Set<ModelEffort>(["none", "low", "medium", "high", "xhigh", "max"]);
+const SAVED_MODEL_EFFORTS = new Set<ModelEffort>(["none", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]);
 
 function darkJobEffort(row: Pick<DeskJob, "kind" | "result_json">): ModelEffort | null {
   if (!["dark", "challenge", "brief"].includes(row.kind) || !row.result_json) return null;
@@ -556,12 +556,12 @@ export async function readDeskJobs(newsroomId: number): Promise<JobProgressView[
       limit 30
     `;
     if (rows.some(row => typeof row.model_choice === "string" && row.model_choice.startsWith("custom:"))) {
-      const { ensureCustomAiConnectionsSchema } = await import("./custom-ai-connections.server.ts");
+      const { ensureCustomAiConnectionsSchema, currentProviderModelId } = await import("./custom-ai-connections.server.ts");
       await ensureCustomAiConnectionsSchema();
-      const connections = await sql<{id:string;name:string;model_id:string|null}>`select id,name,model_id from custom_ai_connections where newsroom_id=${newsroomId}`;
+      const connections = await sql<{id:string;name:string;base_url:string;model_id:string|null}>`select id,name,base_url,model_id from custom_ai_connections where newsroom_id=${newsroomId}`;
       for (const row of rows) {
         const connection = connections.find(value => `custom:${value.id}` === row.model_choice);
-        if (connection) row.result_json = JSON.stringify({...JSON.parse(row.result_json ?? "{}"),customModelLabel:modelChoiceLabel(row.model_choice,"story",{name:connection.name,modelId:connection.model_id})});
+        if (connection) row.result_json = JSON.stringify({...JSON.parse(row.result_json ?? "{}"),customModelLabel:modelChoiceLabel(row.model_choice,"story",{name:connection.name,modelId:connection.model_id && currentProviderModelId(connection.base_url, connection.model_id)})});
       }
     }
     const reportingRequestIds = rows.filter((row) => row.kind === "reporting").map((row) => row.subject_id);

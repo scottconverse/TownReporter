@@ -38,7 +38,7 @@ import { scanPreflight } from "./preflight.ts";
 import { paperSetupWarning } from "./paper-settings.ts";
 import { enqueueJob, kickJobs } from "./jobs.ts";
 import { initialModelRuntimeReceipt } from "./model-runtime-receipt.ts";
-import { modelEffort, type ModelEffort } from "./provider-registry.ts";
+import { isModelEffort, modelEffort, type ModelEffort } from "./provider-registry.ts";
 import {
   effectiveStoryModelChoice,
   modelChoiceLabel,
@@ -337,8 +337,7 @@ function inheritedReportingModelPin(value: unknown): InheritedReportingModelPin 
   const rawEffort = hasCanonicalEffort ? receipt.modelEffort : receipt.effort;
   const effort: ModelEffort | null = rawEffort === null
     ? null
-    : rawEffort === "none" || rawEffort === "low" || rawEffort === "medium" ||
-        rawEffort === "high" || rawEffort === "xhigh" || rawEffort === "max"
+    : isModelEffort(rawEffort)
       ? rawEffort
       : null;
   if (rawEffort !== null && effort === null) return null;

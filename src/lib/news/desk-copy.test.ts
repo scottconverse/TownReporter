@@ -1461,7 +1461,7 @@ describe("Dark Desk timeout words name what timed out", () => {
   it("names a model timeout instead of blaming search or page loading", () => {
     assert.equal(
       editorError("Codex request timed out"),
-      "Codex Sol 6.1 did not answer in time. What was already found is still here.",
+      "Codex did not answer in time. What was already found is still here.",
     );
     assert.equal(
       editorError("DeepSeek v4.1 Flash 1214 request timed out after 45s"),

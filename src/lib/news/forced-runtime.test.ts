@@ -149,24 +149,26 @@ describe("forced runtime snapshots", () => {
     assert.equal((received as { noTools?: boolean }).noTools, undefined);
   });
 
-  for (const [modelChoice, transport, model] of [
-    ["codex-astra", "codex", "gpt-6-astra"],
-    ["codex-frontier", "codex", "gpt-6.1-sol"],
-    ["codex-balanced", "codex", "gpt-6.1-sol"],
-    ["codex-luna", "codex", "gpt-6-luna"],
-    ["claude-fable", "claude-code", "claude-fable-5-2"],
-    ["claude-frontier", "claude-code", "claude-opus-5-5"],
-    ["claude-sonnet", "claude-code", "claude-sonnet-5-5"],
-    ["claude-haiku", "claude-code", "claude-haiku-5-5"],
+  // A run saved under an older model runs the newest of its family (owner,
+  // Jan 1 2027); one newer than this process has heard of is left alone.
+  for (const [modelChoice, transport, saved, model] of [
+    ["codex-astra", "codex", "gpt-6-astra", "gpt-6.3-astra"],
+    ["codex-frontier", "codex", "gpt-6.1-sol", "gpt-6.2-sol"],
+    ["codex-balanced", "codex", "gpt-6.1-terra", "gpt-6.2-sol"],
+    ["codex-luna", "codex", "gpt-5.6-luna", "gpt-6-luna"],
+    ["claude-fable", "claude-code", "claude-fable-5-2", "claude-fable-5-2"],
+    ["claude-frontier", "claude-code", "claude-opus-5-5", "claude-opus-5-6"],
+    ["claude-sonnet", "claude-code", "claude-sonnet-5-5", "claude-sonnet-5-6"],
+    ["claude-haiku", "claude-code", "claude-haiku-6", "claude-haiku-6"],
   ] as const) {
-    it(`keeps ${modelChoice} pinned to its exact model and transport`, async () => {
+    it(`runs a saved ${modelChoice} snapshot on ${model}`, async () => {
       const snapshot = {
         runtime: modelChoice,
         modelChoice,
         transport,
-        model,
+        model: saved,
       } as const satisfies ForcedRuntimeSnapshot;
-      assert.deepEqual(parseForcedRuntimeSnapshot(snapshot), snapshot);
+      assert.deepEqual(parseForcedRuntimeSnapshot(snapshot), { ...snapshot, model });
       const calls: Array<{ transport: string; model: string }> = [];
       await runForcedChat(snapshot, "system", "user", 100, undefined, {
         claude: async (input) => {

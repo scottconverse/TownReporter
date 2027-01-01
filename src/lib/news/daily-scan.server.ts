@@ -116,7 +116,7 @@ export async function validateDailyRuntime(
     }
     for (const choice of candidates) {
       try {
-        const snapshot = await validate(newsroomId, choice, modelEffort(choice, effort));
+        const snapshot = await validate(newsroomId, choice, modelEffort(choice, effort), { failoverHop: true });
         const previousLabel = modelChoiceLabel(runtime);
         const nextLabel = modelChoiceLabel(choice);
         return {
@@ -263,9 +263,9 @@ export async function tickDailyScans(
     for (const row of limited)
       if (row.runtime && looksLikeProviderQuota(row.error) && !limitedRuntimes.has(row.runtime))
         limitedRuntimes.set(row.runtime, row.error!);
-    const validate: typeof validateForcedRuntime = (newsroomId, runtime, effort) => {
+    const validate: typeof validateForcedRuntime = (newsroomId, runtime, effort, options) => {
       const error = limitedRuntimes.get(runtime);
-      return error ? Promise.reject(new Error(error)) : validateForcedRuntime(newsroomId, runtime, effort);
+      return error ? Promise.reject(new Error(error)) : validateForcedRuntime(newsroomId, runtime, effort, options);
     };
     let model: any;
     try {
@@ -539,9 +539,9 @@ async function tickMiddayScans(
     );
     if (!owner) continue;
     const limitedRuntimes = await middayUsageLimitedRuntimes(sql, p.newsroom_id, now.toISOString());
-    const validate: typeof validateForcedRuntime = (newsroomId, runtime, effort) => {
+    const validate: typeof validateForcedRuntime = (newsroomId, runtime, effort, options) => {
       const error = limitedRuntimes.get(runtime);
-      return error ? Promise.reject(new Error(error)) : validateForcedRuntime(newsroomId, runtime, effort);
+      return error ? Promise.reject(new Error(error)) : validateForcedRuntime(newsroomId, runtime, effort, options);
     };
     let model: any;
     try {

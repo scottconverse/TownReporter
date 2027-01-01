@@ -33,6 +33,10 @@ permissions:
 # runtime. The package documents ONNXRUNTIME_NODE_INSTALL=skip as the env form.
 env:
   ONNXRUNTIME_NODE_INSTALL: skip
+  # No job may take model names from whatever program a runner happens to have.
+  # A job with a fake Gemini program sets its own GEMINI_CLI_PATH.
+  TOWNREPORTER_MODEL_DISCOVERY: "0"
+  GEMINI_CLI_PATH: scripts/fakes/no-gemini-program
 
 jobs:
   # Which of the not-required browser walks need to run on this change? A walk runs when its

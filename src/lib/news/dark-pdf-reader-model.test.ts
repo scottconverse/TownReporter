@@ -21,15 +21,15 @@ describe("Dark Desk PDF reader model", () => {
     assert.equal(picked.choice, "auto");
     assert.equal(picked.fallbackFrom, "deepseek-flash");
     assert.match(picked.note ?? "", /DeepSeek v4\.1 Flash 1214 cannot read page images/);
-    assert.match(picked.note ?? "", /Codex Sol 6\.1 \(balanced\), then Claude Sonnet 5\.5/);
+    assert.match(picked.note ?? "", /Codex Sol 6\.2 \(balanced\), then Claude Sonnet 5\.6/);
     assert.match(picked.note ?? "", /local vision model/);
   });
 
   it("describes a named OCR reader as an image reader, not a writer", () => {
     assert.equal(
       modelChoiceHelp("codex-frontier", "ocr"),
-      "Uses Codex Sol 6.1 to read page images. If it cannot read a page, OCR moves to the next ready reader.",
+      "Uses Codex Sol 6.2 to read page images. If it cannot read a page, OCR moves to the next ready reader.",
     );
-    assert.match(modelChoiceHelp("auto", "ocr"), /Codex Sol 6\.1 \(balanced\), then Claude Sonnet 5\.5/);
+    assert.match(modelChoiceHelp("auto", "ocr"), /Codex Sol 6\.2 \(balanced\), then Claude Sonnet 5\.6/);
   });
 });

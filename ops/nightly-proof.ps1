@@ -83,7 +83,7 @@ if ($Now) {
   Write-Host "  ------------------------------------------------------------"
 
   # Both entry paths use the Node configuration defaults: Test on port 3400,
-  # newest townreporter_test_<stamp> on 5547 via a SELECT-only discovery.
+  # newest townreporter_test_<stamp> on 40123 via a SELECT-only discovery.
   # An explicit DATABASE_URL is passed through and guarded there; never pin
   # a dated database here. The Test owner already exists: do not stage it.
   # Email/password-file overrides are passed through, and the private file
@@ -148,7 +148,7 @@ $settings = New-ScheduledTaskSettingsSet `
 
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
   -Principal $principal -Settings $settings `
-  -Description "TownReporter: nightly scan-then-draft proof on the Test server (3400), newest townreporter_test_<stamp> on 5547, with the real model providers" | Out-Null
+  -Description "TownReporter: nightly scan-then-draft proof on the Test server (3400), newest townreporter_test_<stamp> on 40123, with the real model providers" | Out-Null
 
 $verb = if ($existing) { "updated" } else { "created" }
 Write-Host "  $verb  $taskName  (daily at 03:30, interactive logon as $env:USERNAME)"

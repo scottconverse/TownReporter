@@ -13,6 +13,8 @@ import { getPaperConfigForEditor } from "@/lib/news/paper-settings";
 import { countDraftsDesk } from "@/lib/news/desk";
 import { holdsFirstPaint } from "@/lib/desk/first-paint";
 import { installDeskTextareaGrow } from "@/lib/desk/textarea-grow";
+import { resolvedModels } from "@/lib/news/provider-availability";
+import { setResolvedModels } from "@/lib/news/provider-registry";
 
 export const Route = createFileRoute("/desk")({
   component: DeskGate,
@@ -112,6 +114,24 @@ function DeskGate() {
     queryFn: () => countDraftsDesk(),
     enabled: Boolean(user),
     retry: false,
+  });
+
+  /*
+    Which model each cloud entry runs, for the names the pickers print. Applied
+    inside the read, and asked again so a new model appears without a reload.
+    The first paint does not wait for it: until it answers, the built-in names
+    stand, and the pickers subscribe to the same key and redraw when it does.
+  */
+  useQuery({
+    queryKey: ["resolved-models"],
+    queryFn: async () => {
+      const resolved = await resolvedModels();
+      setResolvedModels(resolved);
+      return resolved;
+    },
+    enabled: Boolean(user),
+    retry: false,
+    refetchInterval: 60_000,
   });
 
   useEffect(() => {
