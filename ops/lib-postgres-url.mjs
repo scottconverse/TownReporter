@@ -45,6 +45,13 @@ import { fileURLToPath } from "node:url";
 export const LIVE_POSTGRES_PORT = 5433;
 
 /**
+ * Every port refused as the live paper's wherever a guard runs. The live
+ * database moved to 20123 on the machine that runs the paper; 5433 is still
+ * where an install following SELF-HOSTING.md keeps it.
+ */
+export const LIVE_POSTGRES_PORTS = Object.freeze([LIVE_POSTGRES_PORT, 20123]);
+
+/**
  * The loopback Postgres port in a checkout's `.env` DATABASE_URL, or null.
  *
  * @param {string} [appRoot] the checkout; by default the one holding this file
@@ -65,14 +72,14 @@ export function configuredPostgresPort(appRoot = fileURLToPath(new URL("..", imp
 }
 
 /**
- * Every port that counts as the live paper's: 5433 always, plus the one this
- * checkout's `.env` configures.
+ * Every port that counts as the live paper's: 5433 and 20123 always, plus the
+ * one this checkout's `.env` configures.
  *
  * @param {string} [appRoot]
  * @returns {number[]}
  */
 export function livePostgresPorts(appRoot) {
-  return [...new Set([LIVE_POSTGRES_PORT, configuredPostgresPort(appRoot) ?? LIVE_POSTGRES_PORT])];
+  return [...new Set([...LIVE_POSTGRES_PORTS, configuredPostgresPort(appRoot) ?? LIVE_POSTGRES_PORT])];
 }
 
 /** PostgreSQL's own default, at the end of pg's fallback chain. */

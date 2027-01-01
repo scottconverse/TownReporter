@@ -5,7 +5,7 @@ data and the changed screens get walked by a human. `ops\stage.ps1` in this
 checkout is the one command that does that.
 
 It never touches the live paper. It only ever restores into `townreporter_dev`
-on `127.0.0.1:5433`, builds this checkout, and serves it on a local port
+on `127.0.0.1:45433`, builds this checkout, and serves it on a local port
 (default 3100). It refuses `-Port 3000` outright and asserts the target
 database name before it drops anything. It cannot reach `townreporter` (the
 live database) or port 3000 (the live paper) even by mistake in its own
@@ -18,7 +18,7 @@ A change passes through three places, in this order, and only then through
 
 | Tier | Port and database | What it is for |
 | ---- | ----------------- | -------------- |
-| **Dev** (this page) | 3100, `townreporter_dev` on Postgres 5433, restored from the newest backup by `ops\stage.ps1` | Walk the changed screens against a copy of real data. Never port 3000, never the live database. |
+| **Dev** (this page) | 3100, `townreporter_dev` on Postgres 45433, restored from the newest backup by `ops\stage.ps1` | Walk the changed screens against a copy of real data. Never port 3000, never the live database. |
 | **Test** | 3400, `townreporter_test_<yyyyMMdd_HHmmss>` on Postgres 40123, role `tr_test_admin` | A fuller throwaway server: complete walks including **Publish** all the way to the public page, and the [nightly proof](nightly-proof.md). `scripts/nightly-proof-config.mjs` accepts only this shape. The scripts in this repository do not create the Test server (unverified how it is built). |
 | **Production** | 3000 behind the tunnel, `townreporter` on Postgres 5433 | The paper readers see. Nothing is built, migrated or tested here while it serves. |
 
@@ -106,7 +106,7 @@ You can also (re-)run only the account step against the existing staging copy,
 without restoring data or rebuilding/restarting the server:
 
 ```
-$env:DATABASE_URL = "postgres://postgres@127.0.0.1:5433/townreporter_dev"
+$env:DATABASE_URL = "postgres://postgres@127.0.0.1:45433/townreporter_dev"
 node scripts\stage-editor.mjs
 ```
 

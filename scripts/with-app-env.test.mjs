@@ -198,18 +198,23 @@ test("an explicitly opted-in live-model test keeps its opt-in but not a database
      test("isolated live opt-in", () => {
        assert.equal(process.env.DATABASE_URL, "");
        assert.equal(process.env.RUN_LIVE_MODEL_TESTS, "1");
+       // A live run asks the real tools, found in their usual places.
+       assert.equal(process.env.GEMINI_CLI_PATH, undefined);
+       assert.equal(process.env.TOWNREPORTER_MODEL_DISCOVERY, undefined);
      });`,
   );
   try {
+    // This suite's own environment holds the fixture defaults.
+    const env = environmentOutsideNodeTestRunner({
+      DATABASE_URL: "postgres://sentinel.invalid/must-not-reach-live-test",
+      RUN_LIVE_MODEL_TESTS: "1",
+    });
+    delete env.GEMINI_CLI_PATH;
+    delete env.TOWNREPORTER_MODEL_DISCOVERY;
     const { stdout, stderr } = await execFileAsync(
       process.execPath,
       [WRAPPER, process.execPath, "--test", fixture],
-      {
-        env: environmentOutsideNodeTestRunner({
-          DATABASE_URL: "postgres://sentinel.invalid/must-not-reach-live-test",
-          RUN_LIVE_MODEL_TESTS: "1",
-        }),
-      },
+      { env },
     );
     assert.match(`${stdout}\n${stderr}`, /pass 1/);
   } finally {

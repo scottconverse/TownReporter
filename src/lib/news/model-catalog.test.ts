@@ -146,6 +146,39 @@ describe("the picker and the run follow what the tools offer", () => {
     assert.deepEqual([gemini, claude], [2, 2]);
   });
 
+  it("asks again only the Claude alias that gave no answer, three times at most", async () => {
+    let clock = 1_000_000;
+    let opusAnswers = false;
+    let asked: string[] = [];
+    const sources = {
+      codexCache: () => CODEX_CACHE,
+      geminiList: async () => GEMINI_LIST,
+      claudeAlias: async (alias: string) => {
+        asked.push(alias);
+        // What the real question gives back when it times out.
+        return alias === "opus" && !opusAnswers ? null : `claude-${alias}-9`;
+      },
+      now: () => clock,
+    };
+    const check = async (minutes: number) => {
+      clock += minutes * 60_000;
+      asked = [];
+      await refreshResolvedModels(sources);
+      return asked;
+    };
+    assert.deepEqual(await check(0), ["fable", "opus", "sonnet", "haiku"]);
+    // One alias failing does not lose the others' answers.
+    assert.equal(label("claude-sonnet"), "Claude Sonnet 9");
+    assert.deepEqual(await check(10), ["opus"]);
+    assert.deepEqual(await check(10), ["opus"]);
+    assert.deepEqual(await check(10), []);
+    // Twelve hours after the third try, and after the others answered.
+    opusAnswers = true;
+    assert.deepEqual(await check(12 * 60), ["fable", "opus", "sonnet", "haiku"]);
+    assert.equal(label("claude-frontier"), "Claude Opus 9");
+    assert.deepEqual(await check(10), []);
+  });
+
   it("keeps an environment override and names it", async () => {
     process.env.TOWNREPORTER_CODEX_SOL_MODEL = "gpt-6-sol";
     await refreshResolvedModels({

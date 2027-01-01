@@ -25,6 +25,8 @@ const GEMINI_TTL_MS = 60 * 60_000;
 const CLAUDE_TTL_MS = 12 * 60 * 60_000;
 /* A tool that gave no answer is asked again at the next 10-minute check. */
 const RETRY_MS = 9 * 60_000;
+/* Tries in a row for one Claude alias before it waits the usual time again. */
+const CLAUDE_TRIES = 3;
 
 export type ModelSources = {
   codexCache?: () => string;
@@ -35,7 +37,11 @@ export type ModelSources = {
 
 /* On globalThis because the built server holds two copies of each module. */
 const STATE = Symbol.for("townreporter.model-discovery");
-type State = { geminiAt?: number; claudeAt?: number; running?: Promise<void> };
+type State = {
+  geminiAt?: number;
+  claude?: Record<string, { next: number; misses: number }>;
+  running?: Promise<void>;
+};
 function state(): State {
   const holder = globalThis as { [STATE]?: State };
   return (holder[STATE] ??= {});
@@ -52,15 +58,24 @@ function readCodexCache(): string {
   return readFileSync(join(home, "models_cache.json"), "utf8");
 }
 
-/** True when at least one alias answered. */
-async function askClaude(ask: (alias: string) => Promise<string | null>): Promise<boolean> {
+/** Asks the aliases that are due. Each one keeps its own next time. */
+async function askClaude(
+  ask: (alias: string) => Promise<string | null>,
+  held: State,
+  now: number,
+): Promise<void> {
+  const tries = (held.claude ??= {});
   const found: ResolvedModels = {};
   for (const [id, alias] of Object.entries(CLAUDE_ALIASES)) {
-    const model = await ask(alias);
+    const past = tries[alias];
+    if (past && now < past.next) continue;
+    const model = await ask(alias).catch(() => null);
+    const missed = model ? 0 : (past?.misses ?? 0) + 1;
+    const soon = missed > 0 && missed < CLAUDE_TRIES;
+    tries[alias] = { next: now + (soon ? RETRY_MS : CLAUDE_TTL_MS), misses: soon ? missed : 0 };
     if (model) found[id as TrackedEntryId] = model;
   }
   setResolvedModels(found);
-  return Object.keys(found).length > 0;
 }
 
 /**
@@ -80,31 +95,34 @@ export function refreshResolvedModels(sources: ModelSources = {}): Promise<void>
   const held = state();
   if (held.running) return held.running;
   const now = (sources.now ?? Date.now)();
-  const stale = (at: number | undefined, ttl: number) => at === undefined || now - at >= ttl;
   const jobs: Promise<void>[] = [];
-  /* Marked as asked at once; an empty or failed answer brings the next try forward. */
-  const ask = (key: "geminiAt" | "claudeAt", ttl: number, answered: () => Promise<boolean>) => {
-    if (!stale(held[key], ttl)) return;
-    held[key] = now;
+  if (held.geminiAt === undefined || now - held.geminiAt >= GEMINI_TTL_MS) {
+    /* Marked as asked at once; an empty or failed answer brings the next try forward. */
+    held.geminiAt = now;
     jobs.push(
-      answered()
+      (async () => {
+        const list = await (sources.geminiList
+          ?? (await import("./ai-gemini-cli.server.ts")).listGeminiModels)();
+        const newest = list ? newestGeminiModels(list) : {};
+        setResolvedModels(newest);
+        return Object.keys(newest).length > 0;
+      })()
         .catch(() => false)
         .then((ok) => {
-          if (!ok) held[key] = now - ttl + RETRY_MS;
+          if (!ok) held.geminiAt = now - GEMINI_TTL_MS + RETRY_MS;
         }),
     );
-  };
-  ask("geminiAt", GEMINI_TTL_MS, async () => {
-    const list = await (sources.geminiList
-      ?? (await import("./ai-gemini-cli.server.ts")).listGeminiModels)();
-    const newest = list ? newestGeminiModels(list) : {};
-    setResolvedModels(newest);
-    return Object.keys(newest).length > 0;
-  });
+  }
   if (!switchedOff("TOWNREPORTER_CLAUDE_CODE")) {
-    ask("claudeAt", CLAUDE_TTL_MS, async () =>
-      askClaude(sources.claudeAlias
-        ?? (await import("./ai-claude-code.server.ts")).resolveClaudeAlias));
+    jobs.push(
+      (async () => {
+        await askClaude(
+          sources.claudeAlias ?? (await import("./ai-claude-code.server.ts")).resolveClaudeAlias,
+          held,
+          now,
+        );
+      })(),
+    );
   }
   held.running = Promise.allSettled(jobs).then(() => {
     held.running = undefined;
