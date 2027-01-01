@@ -303,7 +303,7 @@ const CLI_UNAVAILABLE_RE =
 
 export function isClaudeCliUnavailable(detail: string | null | undefined): boolean {
   if (!detail) return false;
-  return detail === CLAUDE_CLI_MISSING || CLI_UNAVAILABLE_RE.test(detail);
+  return detail === claudeCliMissing() || CLI_UNAVAILABLE_RE.test(detail);
 }
 
 /**
@@ -325,6 +325,13 @@ async function retryClaudeCliOnce<T extends { ok: boolean; error?: unknown; last
 export const CLAUDE_CLI_MISSING =
   "Claude Code CLI not found. Install it (npm i -g @anthropic-ai/claude-code) and sign in with `claude`, set CLAUDE_CLI_PATH to its binary, or set ANTHROPIC_API_KEY instead.";
 
+/** The same, in the words that are true on an OAuth-only installation. */
+function claudeCliMissing(): string {
+  return claudeOauthOnly()
+    ? "Claude Code CLI not found. Install it (npm i -g @anthropic-ai/claude-code), run `claude auth login`, or set CLAUDE_CLI_PATH to its binary."
+    : CLAUDE_CLI_MISSING;
+}
+
 /** What an OAuth-only installation says when Claude is signed out. */
 export const CLAUDE_OAUTH_SIGNED_OUT =
   "Claude is signed out on this server. Run `claude auth login` on the computer that runs TownReporter, then try again.";
@@ -345,7 +352,7 @@ async function runProbeClaudeCode(label = "Claude"): Promise<
   { ok: true; label: string } | { ok: false; error: string }
 > {
   const bin = await findClaudeCli();
-  if (!bin) return { ok: false, error: CLAUDE_CLI_MISSING };
+  if (!bin) return { ok: false, error: claudeCliMissing() };
   return new Promise((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {
@@ -356,7 +363,7 @@ async function runProbeClaudeCode(label = "Claude"): Promise<
         env: claudeChildEnv(),
       });
     } catch {
-      resolve({ ok: false, error: CLAUDE_CLI_MISSING });
+      resolve({ ok: false, error: claudeCliMissing() });
       return;
     }
     let stdout = "";
@@ -373,7 +380,7 @@ async function runProbeClaudeCode(label = "Claude"): Promise<
     }, 10_000);
     timer.unref?.();
     child.stdout?.on("data", (chunk) => (stdout += String(chunk)));
-    child.on("error", () => finish({ ok: false, error: CLAUDE_CLI_MISSING }));
+    child.on("error", () => finish({ ok: false, error: claudeCliMissing() }));
     child.on("close", (code) => {
       try {
         const status = JSON.parse(stdout) as { loggedIn?: boolean };
@@ -657,7 +664,7 @@ async function runClaudeCodeChat(opts: {
   const bin = await findClaudeCli();
   if (!bin) {
     cleanupTempDir();
-    return { ok: false, error: CLAUDE_CLI_MISSING };
+    return { ok: false, error: claudeCliMissing() };
   }
 
   /*
@@ -725,7 +732,7 @@ async function runClaudeCodeChat(opts: {
     } catch {
       cleanupTempDir();
       relay?.release();
-      resolve({ ok: false, error: CLAUDE_CLI_MISSING, meta: baseMeta(false) });
+      resolve({ ok: false, error: claudeCliMissing(), meta: baseMeta(false) });
       return;
     }
 
@@ -830,7 +837,7 @@ async function runClaudeCodeChat(opts: {
     child.stderr?.on("data", (d) => {
       stderr += String(d);
     });
-    child.on("error", () => finish({ ok: false, error: CLAUDE_CLI_MISSING, meta: baseMeta(false) }));
+    child.on("error", () => finish({ ok: false, error: claudeCliMissing(), meta: baseMeta(false) }));
     child.on("close", (code) => {
       // The last line may arrive without its newline.
       if (pendingLine.trim()) readLine(pendingLine);
@@ -1103,7 +1110,7 @@ async function runClaudeCodeAgentRun(opts: {
   }
 
   const bin = await findClaudeCli();
-  if (!bin) return done({ ok: false, exitCode: null, timedOut: false, error: CLAUDE_CLI_MISSING });
+  if (!bin) return done({ ok: false, exitCode: null, timedOut: false, error: claudeCliMissing() });
 
   const args = buildClaudeCodeArgs({
     model: opts.model,
@@ -1142,7 +1149,7 @@ async function runClaudeCodeAgentRun(opts: {
       });
     } catch {
       relay?.release();
-      resolve(done({ ok: false, exitCode: null, timedOut: false, error: CLAUDE_CLI_MISSING }));
+      resolve(done({ ok: false, exitCode: null, timedOut: false, error: claudeCliMissing() }));
       return;
     }
 
@@ -1227,7 +1234,7 @@ async function runClaudeCodeAgentRun(opts: {
       stderr += String(d);
     });
     child.on("error", () =>
-      finish({ ok: false, exitCode: null, timedOut: false, error: CLAUDE_CLI_MISSING, lastText }));
+      finish({ ok: false, exitCode: null, timedOut: false, error: claudeCliMissing(), lastText }));
     child.on("close", (code) => {
       // The last line may arrive without its newline.
       if (stdoutBuffer.trim()) readLine(stdoutBuffer);
@@ -1268,7 +1275,7 @@ async function runClaudeCodeReadChat(opts: {
   reasoningEffort?: ModelEffort | null;
 }): Promise<ClaudeCodeResult> {
   const bin = await findClaudeCli();
-  if (!bin) return { ok: false, error: CLAUDE_CLI_MISSING };
+  if (!bin) return { ok: false, error: claudeCliMissing() };
 
   const args = buildClaudeCodeArgs(opts);
   const userMessage = `${opts.prompt}\n\nRead the file at exactly this path and use only its contents: ${opts.filePath}`;
@@ -1292,7 +1299,7 @@ async function runClaudeCodeReadChat(opts: {
         env: claudeChildEnv(),
       });
     } catch {
-      resolve({ ok: false, error: CLAUDE_CLI_MISSING, meta: baseMeta(false) });
+      resolve({ ok: false, error: claudeCliMissing(), meta: baseMeta(false) });
       return;
     }
 
@@ -1322,7 +1329,7 @@ async function runClaudeCodeReadChat(opts: {
     child.stderr?.on("data", (d) => {
       stderr += String(d);
     });
-    child.on("error", () => finish({ ok: false, error: CLAUDE_CLI_MISSING, meta: baseMeta(false) }));
+    child.on("error", () => finish({ ok: false, error: claudeCliMissing(), meta: baseMeta(false) }));
     child.on("close", (code) => {
       if (code !== 0 && !stdout.trim()) {
         const detail = stderr.trim().split("\n").pop()?.slice(0, 200) || `exit ${code}`;

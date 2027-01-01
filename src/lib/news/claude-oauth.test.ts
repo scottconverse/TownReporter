@@ -8,6 +8,8 @@ import { resolveAnthropic, resolveProvider } from "./ai.ts";
 import { claudeCodeChat, probeClaudeCode, resetClaudeCliCache } from "./ai-claude-code.server.ts";
 import { claudeChildEnv } from "./cli-child-env.server.ts";
 import { scanPreflight } from "./preflight.ts";
+import { automaticFailoverReason } from "./automatic-failover.ts";
+import { editorDraftError } from "./desk-copy.ts";
 
 const KEYS = ["TOWNREPORTER_CLAUDE_AUTH", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CLI_PATH", "LLM_BASE_URL", "LLM_API_KEY"];
 const saved = KEYS.map((key) => process.env[key]);
@@ -77,6 +79,30 @@ describe("TOWNREPORTER_CLAUDE_AUTH", () => {
         assert.match(shown.guidance, /claude auth login/);
         assert.doesNotMatch(shown.guidance, /ANTHROPIC_API_KEY/);
       }
+    }
+  });
+
+  it("oauth: a missing program or a missing model is not answered with 'add a key'", async () => {
+    process.env.TOWNREPORTER_CLAUDE_AUTH = "oauth";
+    const cli = process.env.CLAUDE_CLI_PATH;
+    process.env.CLAUDE_CLI_PATH = join(dir, "no-claude-here.exe");
+    resetClaudeCliCache();
+    try {
+      const call = await claudeCodeChat({ system: "s", user: "u", model: "claude-opus-5-6", timeoutMs: 20_000 });
+      assert.equal(call.ok, false);
+      const error = call.ok ? "" : call.error;
+      assert.match(error, /CLI not found.*claude auth login/);
+      assert.doesNotMatch(error, /ANTHROPIC_API_KEY/);
+      // A missing program stays "unavailable", so Automatic still moves on.
+      assert.equal(automaticFailoverReason(error), "unavailable");
+      for (const raw of [error, "AI is not available. No model is set up yet."]) {
+        const shown = editorDraftError(raw) ?? "";
+        assert.match(shown, /claude auth login/);
+        assert.doesNotMatch(shown, /ANTHROPIC_API_KEY/);
+      }
+    } finally {
+      process.env.CLAUDE_CLI_PATH = cli;
+      resetClaudeCliCache();
     }
   });
 });

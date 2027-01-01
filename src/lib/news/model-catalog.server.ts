@@ -23,6 +23,8 @@ import { setResolvedModels } from "./provider-registry.ts";
 
 const GEMINI_TTL_MS = 60 * 60_000;
 const CLAUDE_TTL_MS = 12 * 60 * 60_000;
+/* A tool that gave no answer is asked again at the next 10-minute check. */
+const RETRY_MS = 9 * 60_000;
 
 export type ModelSources = {
   codexCache?: () => string;
@@ -50,13 +52,15 @@ function readCodexCache(): string {
   return readFileSync(join(home, "models_cache.json"), "utf8");
 }
 
-async function askClaude(ask: (alias: string) => Promise<string | null>): Promise<void> {
+/** True when at least one alias answered. */
+async function askClaude(ask: (alias: string) => Promise<string | null>): Promise<boolean> {
   const found: ResolvedModels = {};
   for (const [id, alias] of Object.entries(CLAUDE_ALIASES)) {
     const model = await ask(alias);
     if (model) found[id as TrackedEntryId] = model;
   }
   setResolvedModels(found);
+  return Object.keys(found).length > 0;
 }
 
 /**
@@ -78,24 +82,29 @@ export function refreshResolvedModels(sources: ModelSources = {}): Promise<void>
   const now = (sources.now ?? Date.now)();
   const stale = (at: number | undefined, ttl: number) => at === undefined || now - at >= ttl;
   const jobs: Promise<void>[] = [];
-  if (stale(held.geminiAt, GEMINI_TTL_MS)) {
-    held.geminiAt = now;
+  /* Marked as asked at once; an empty or failed answer brings the next try forward. */
+  const ask = (key: "geminiAt" | "claudeAt", ttl: number, answered: () => Promise<boolean>) => {
+    if (!stale(held[key], ttl)) return;
+    held[key] = now;
     jobs.push(
-      (async () => {
-        const list = await (sources.geminiList
-          ?? (await import("./ai-gemini-cli.server.ts")).listGeminiModels)();
-        if (list) setResolvedModels(newestGeminiModels(list));
-      })(),
+      answered()
+        .catch(() => false)
+        .then((ok) => {
+          if (!ok) held[key] = now - ttl + RETRY_MS;
+        }),
     );
-  }
-  if (!switchedOff("TOWNREPORTER_CLAUDE_CODE") && stale(held.claudeAt, CLAUDE_TTL_MS)) {
-    held.claudeAt = now;
-    jobs.push(
-      (async () => {
-        await askClaude(sources.claudeAlias
-          ?? (await import("./ai-claude-code.server.ts")).resolveClaudeAlias);
-      })(),
-    );
+  };
+  ask("geminiAt", GEMINI_TTL_MS, async () => {
+    const list = await (sources.geminiList
+      ?? (await import("./ai-gemini-cli.server.ts")).listGeminiModels)();
+    const newest = list ? newestGeminiModels(list) : {};
+    setResolvedModels(newest);
+    return Object.keys(newest).length > 0;
+  });
+  if (!switchedOff("TOWNREPORTER_CLAUDE_CODE")) {
+    ask("claudeAt", CLAUDE_TTL_MS, async () =>
+      askClaude(sources.claudeAlias
+        ?? (await import("./ai-claude-code.server.ts")).resolveClaudeAlias));
   }
   held.running = Promise.allSettled(jobs).then(() => {
     held.running = undefined;

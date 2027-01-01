@@ -7,6 +7,7 @@ import {
   isAutomaticRungId,
   operatorBackupModel,
   providerEntry,
+  pinnedModel,
   providerModel,
   type AutomaticRungId,
   type PickerProviderId,
@@ -389,8 +390,9 @@ export function parseForcedRuntimeSnapshot(
       const saved = row.modelEffort as ModelEffort | undefined;
       if (saved !== undefined && !storedEffortIsLegal(choice, saved)
         && !(entry.kind === "codex" && modelEffortsForModel(row.model).includes(saved))) return null;
-      // A run saved under an older model runs the newest of its family.
-      const model = currentSavedModel(row.model, providerModel(entry), saved);
+      // A run saved under an older model runs the newest of its family, and a
+      // model the operator named in the environment wins over both.
+      const model = pinnedModel(entry) ?? currentSavedModel(row.model, providerModel(entry), saved);
       const takes = saved !== undefined
         && (entry.kind === "codex" ? modelEffortsForModel(model).includes(saved) : storedEffortIsLegal(choice, saved));
       const parsedEffort = saved === undefined ? null : takes ? saved : modelEffort(choice, saved);

@@ -48,6 +48,10 @@ const GEMINI_LIST = [
   "claude-opus-5-5-high\tClaude Opus 5.5 (High)",
 ].join("\r\n");
 
+/* The shared test environment turns discovery off; this file is what tests it,
+   with stand-in sources, so no program on the machine is asked. */
+delete process.env.TOWNREPORTER_MODEL_DISCOVERY;
+
 const label = (id: string) => modelChoicesFor("story").find((option) => option.value === id)?.label;
 
 afterEach(() => {
@@ -104,6 +108,41 @@ describe("the picker and the run follow what the tools offer", () => {
       pastRunModelName({ choice: "claude-sonnet", actualModelId: "claude-sonnet-5-6", choiceLabel: "Claude Sonnet 6" }),
       "claude-sonnet-5-6",
     );
+  });
+
+  it("asks again in ten minutes, not twelve hours, when a tool gave no answer", async () => {
+    let clock = 1_000_000;
+    let gemini = 0;
+    let claude = 0;
+    let answering = false;
+    const sources = {
+      codexCache: () => CODEX_CACHE,
+      geminiList: async () => {
+        gemini += 1;
+        if (!answering) throw new Error("timed out");
+        return GEMINI_LIST;
+      },
+      claudeAlias: async (alias: string) => {
+        if (alias !== "sonnet") return null;
+        claude += 1;
+        return answering ? "claude-sonnet-6" : null;
+      },
+      now: () => clock,
+    };
+    await refreshResolvedModels(sources);
+    assert.deepEqual([gemini, claude], [1, 1]);
+    clock += 60_000;
+    await refreshResolvedModels(sources);
+    assert.deepEqual([gemini, claude], [1, 1]);
+    clock += 9 * 60_000;
+    answering = true;
+    await refreshResolvedModels(sources);
+    assert.deepEqual([gemini, claude], [2, 2]);
+    assert.equal(label("claude-sonnet"), "Claude Sonnet 6");
+    // Once answered, the usual wait applies.
+    clock += 10 * 60_000;
+    await refreshResolvedModels(sources);
+    assert.deepEqual([gemini, claude], [2, 2]);
   });
 
   it("keeps an environment override and names it", async () => {
@@ -181,6 +220,20 @@ describe("effort levels", () => {
     setResolvedModels({ "codex-astra": "gpt-7-astra" });
     assert.deepEqual(parseForcedRuntimeSnapshot(saved), { ...saved, model: "gpt-7-astra", modelEffort: "medium" });
     assert.equal(parseForcedRuntimeSnapshot({ ...saved, modelEffort: "ultra" })?.modelEffort, "ultra");
+  });
+
+  it("runs the model the operator named, even for a saved run that named a newer one", () => {
+    const before = process.env.TOWNREPORTER_CODEX_SOL_MODEL;
+    process.env.TOWNREPORTER_CODEX_SOL_MODEL = "gpt-6.2-sol";
+    try {
+      const saved = {
+        runtime: "codex-sol", modelChoice: "codex-frontier", transport: "codex", model: "gpt-7-sol",
+      };
+      assert.equal(parseForcedRuntimeSnapshot(saved)?.model, "gpt-6.2-sol");
+    } finally {
+      if (before === undefined) delete process.env.TOWNREPORTER_CODEX_SOL_MODEL;
+      else process.env.TOWNREPORTER_CODEX_SOL_MODEL = before;
+    }
   });
 });
 

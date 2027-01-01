@@ -118,10 +118,11 @@ function DeskGate() {
 
   /*
     Which model each cloud entry runs, for the names the pickers print. Applied
-    inside the read and held for first paint, so no desk screen mounts with an
-    older name; asked again so a new model appears without a reload.
+    inside the read, and asked again so a new model appears without a reload.
+    The first paint does not wait for it: until it answers, the built-in names
+    stand, and the pickers subscribe to the same key and redraw when it does.
   */
-  const models = useQuery({
+  useQuery({
     queryKey: ["resolved-models"],
     queryFn: async () => {
       const resolved = await resolvedModels();
@@ -206,7 +207,7 @@ function DeskGate() {
         </div>
       );
     }
-    if (holdsFirstPaint(drafts, models)) {
+    if (holdsFirstPaint(drafts)) {
       return (
         <ScreenPending
           title="Opening the desk"

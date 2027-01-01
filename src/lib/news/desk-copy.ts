@@ -1141,7 +1141,7 @@ export function editorDraftError(raw: string | null | undefined): string | null 
     // "That is an operator job" was the old wording. This paper is run by
     // one journalist on her own machine: she IS the operator, so the line
     // told her to go and ask herself. Name the step instead.
-    return "No writing model is set up yet. Sign in to Claude Code on this machine, or set ANTHROPIC_API_KEY — docs/setup.md has both. Nothing is spent until one of them answers.";
+    return "No writing model is set up yet. Run `claude auth login` on the computer that runs TownReporter — docs/setup.md has the other ways. Nothing is spent until a model answers.";
   }
   if (
     /403/.test(t) ||

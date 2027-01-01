@@ -236,8 +236,21 @@ if (dbProbe.ok) {
     await editorPage.getByLabel("Name").fill("Race Editor");
     await editorPage.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await editorPage.getByLabel("Confirm password").fill(PASSWORD);
+    /*
+      Hold the request that takes the seat (the one carrying the invite token)
+      for a moment. The account and its session exist before it, and the desk
+      must not be opened in that gap: on a slow runner it was, and the editor
+      stayed on a screen with no Queue link.
+    */
+    await editorPage.route("**/_serverFn/**", async (route) => {
+      if ((route.request().postData() ?? "").includes(token)) {
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+      }
+      await route.continue();
+    });
     await editorPage.getByRole("button", { name: "Create editor account" }).click();
     await editorPage.getByRole("link", { name: "Queue", exact: true }).waitFor({ timeout: 45_000 });
+    await editorPage.unroute("**/_serverFn/**");
     // The seat must exist before the editor's next desk request.
     const seated = await db.query(`select count(*)::int as c from newsroom_members`);
     assert.equal(seated.rows[0].c, 2, "both seats must exist before the races start");

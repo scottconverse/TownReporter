@@ -37,6 +37,7 @@ import {
   OCR_AUTOMATIC_ORDER,
   type ProviderKind,
   anthropicApiKey,
+  claudeOauthOnly,
 } from "./provider-registry.ts";
 import { automaticFailoverReason, looksLikeContentRefusal } from "./automatic-failover.ts";
 import { OCR_BATCH_PAGE_LIMIT } from "./ocr-batches.ts";
@@ -216,8 +217,12 @@ async function resolveVisionLocal(
   A local vision model is still OCR's final capability, but it is appended
   after these rungs by the builders below rather than named in this list.
 */
-const NO_VISION_AVAILABLE =
-  "No vision-capable model is available to read this scan. OCR's unattended order is Codex Sol, then Claude (an ANTHROPIC_API_KEY when one is set, otherwise the signed-in Claude Code CLI), then a local model marked vision (· vision in the picker) — and none of them answered.";
+function noVisionAvailable(): string {
+  const claude = claudeOauthOnly()
+    ? "the signed-in Claude Code CLI"
+    : "an ANTHROPIC_API_KEY when one is set, otherwise the signed-in Claude Code CLI";
+  return `No vision-capable model is available to read this scan. OCR's unattended order is Codex Sol, then Claude (${claude}), then a local model marked vision (· vision in the picker) — and none of them answered.`;
+}
 
 function injectedAutomaticPlans(opts: OcrOptions): Plan[] {
   const adapters = opts.adapters as OcrAdapters | undefined;
@@ -305,7 +310,7 @@ function resolveInjectedPlan(opts: OcrOptions): Plan | PlanFailure | null {
 
   const provider = opts.provider;
   if (!provider || provider === "auto") {
-    return injectedAutomaticPlans(opts)[0] ?? { needsOcr: true, reason: NO_VISION_AVAILABLE };
+    return injectedAutomaticPlans(opts)[0] ?? { needsOcr: true, reason: noVisionAvailable() };
   }
 
   // Custom connections still need their injected resolver to supply the
@@ -364,7 +369,7 @@ async function resolvePlan(opts: OcrOptions): Promise<Plan | PlanFailure> {
     // re-pointed when that one changes -- see the constant's comment.
     return (await productionAutomaticPlans(opts, true))[0] ?? {
       needsOcr: true,
-      reason: NO_VISION_AVAILABLE,
+      reason: noVisionAvailable(),
     };
   }
 
@@ -409,8 +414,9 @@ async function resolvePlan(opts: OcrOptions): Promise<Plan | PlanFailure> {
     if (claude.ok) return { kind: "claude-code", model: providerModel(entry) };
     return {
       needsOcr: true,
-      reason:
-        "Claude is not set up on this machine (no ANTHROPIC_API_KEY and no signed-in Claude Code CLI).",
+      reason: claudeOauthOnly()
+        ? "Claude is not set up on this machine. Run `claude auth login` on the computer that runs TownReporter."
+        : "Claude is not set up on this machine (no ANTHROPIC_API_KEY and no signed-in Claude Code CLI).",
     };
   }
   if (entry.kind === "codex") {

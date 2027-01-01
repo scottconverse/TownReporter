@@ -1,3 +1,15 @@
+/**
+ * Keep a test or browser walk from asking this machine's model programs which
+ * models they offer: a walk would take names from whatever is signed in here,
+ * and `agy models` would reach the real program. Fills in only what the caller
+ * has not set, so a walk with its own fake program keeps it.
+ */
+export function fixtureModelDefaults(env) {
+  env.TOWNREPORTER_MODEL_DISCOVERY ??= "0";
+  env.GEMINI_CLI_PATH ??= "scripts/fakes/no-gemini-program";
+  return env;
+}
+
 /** Return an isolated environment for the ordinary destructive fixture suite. */
 export function safeTestEnvironment(source = process.env) {
   const env = { ...source };
@@ -20,5 +32,5 @@ export function safeTestEnvironment(source = process.env) {
   // have their own `npm run test:live-model` entry point.
   env.RUN_LIVE_MODEL_TESTS = "";
   env.TOWNREPORTER_TEST_ENV_VERIFIED = "1";
-  return env;
+  return fixtureModelDefaults(env);
 }

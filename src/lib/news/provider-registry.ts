@@ -1354,9 +1354,14 @@ export function deepSeekSecondEndpoint(): { baseUrl: string; model: string; toke
 /** The first endpoint's answers that the second one may be able to better. */
 export const DEEPSEEK_TRY_SECOND: ReadonlySet<number> = new Set([401, 402, 403, 404, 429, 500, 502, 503, 504, 529]);
 
+/** The model the operator named for this entry in the environment, if any. */
+export function pinnedModel(entry: ProviderEntry): string | undefined {
+  return (entry.envOverrides.model && env(entry.envOverrides.model)) || undefined;
+}
+
 /** The model id an entry should actually use, after its env override. */
 export function providerModel(entry: ProviderEntry): string {
-  return (entry.envOverrides.model && env(entry.envOverrides.model)) || entry.model;
+  return pinnedModel(entry) ?? entry.model;
 }
 
 /**

@@ -123,3 +123,43 @@ test("an unavailable Gemini program stays a named forced choice and reports its 
     resetGeminiCliCache();
   }
 });
+
+test("every way a Gemini call can fail moves Automatic on to Claude Sonnet", async () => {
+  const names = ["GEMINI_CLI_PATH", "FAKE_GEMINI_EMPTY", "FAKE_GEMINI_ERROR", "FAKE_GEMINI_SIGNED_OUT", "FAKE_GEMINI_DELAY_MS"];
+  const saved = names.map((name) => [name, process.env[name]] as const);
+  const fake = fileURLToPath(new URL("../../../scripts/fakes/fake-gemini-cli.mjs", import.meta.url));
+  const cases: Array<[string, Record<string, string>, { model?: string; timeoutMs?: number }]> = [
+    ["empty reply", { FAKE_GEMINI_EMPTY: "1" }, {}],
+    ["signed out", { FAKE_GEMINI_SIGNED_OUT: "1" }, {}],
+    ["quota used up", { FAKE_GEMINI_ERROR: "Quota exceeded (429)" }, {}],
+    ["model the program refuses", { FAKE_GEMINI_ERROR: "unknown model" }, {}],
+    ["model the desk cannot name", {}, { model: "not-a-gemini-model" }],
+    ["timeout", { FAKE_GEMINI_DELAY_MS: "20000" }, { timeoutMs: 400 }],
+    ["program missing", { GEMINI_CLI_PATH: "C:/missing-gemini-program.exe" }, {}],
+  ];
+  const { geminiChat } = await import("./ai-gemini-cli.server.ts");
+  try {
+    for (const [name, env, input] of cases) {
+      for (const key of names) delete process.env[key];
+      process.env.GEMINI_CLI_PATH = fake;
+      Object.assign(process.env, env);
+      resetGeminiCliCache();
+      const failed = await geminiChat({
+        system: "Write JSON", user: "Longmont council meeting",
+        model: input.model ?? "gemini-helium-medium", timeoutMs: input.timeoutMs ?? 60_000,
+      });
+      assert.equal(failed.ok, false, name);
+      if (failed.ok) continue;
+      const hop = await planAutomaticFailover({
+        source: "auto", current: "gemini-flash", error: failed.error,
+        probe: async (choice) => ({ ok: true, choice, label: choice }) as never,
+      });
+      assert.equal(hop?.next, "claude-sonnet", `${name}: ${failed.error}`);
+    }
+  } finally {
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+    resetGeminiCliCache();
+  }
+});

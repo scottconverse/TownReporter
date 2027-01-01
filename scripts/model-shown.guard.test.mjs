@@ -149,7 +149,3 @@ describe("the Writer bar names the model that ran, and the pick (Oct 11 rule)", 
     );
   });
 });
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}

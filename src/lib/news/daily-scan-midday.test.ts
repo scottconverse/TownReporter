@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { getSql } from "../db.ts";
 import { readDailyScanPolicy } from "./daily-scan.ts";
 import {
@@ -460,5 +461,65 @@ describe("optional midday daily scan", () => {
     assert.equal(shown.lastScan?.leads_created, 5);
     assert.equal(shown.lastRun?.runId, mainRun!.id);
     assert.ok(mainRes!.id > 0);
+  });
+});
+
+describe("a scheduled scan that fails over on a machine without the Gemini program", () => {
+  const names = ["GEMINI_CLI_PATH", "CLAUDE_CLI_PATH", "FAKE_CLAUDE_SIGNED_IN", "TOWNREPORTER_CLAUDE_CODE"];
+  const withoutGemini = async (run: () => Promise<void>) => {
+    const saved = names.map((name) => [name, process.env[name]] as const);
+    process.env.GEMINI_CLI_PATH = "C:/missing-gemini-program.exe";
+    process.env.CLAUDE_CLI_PATH = fileURLToPath(new URL("../../../scripts/fakes/fake-claude-cli.mjs", import.meta.url));
+    process.env.FAKE_CLAUDE_SIGNED_IN = "1";
+    delete process.env.TOWNREPORTER_CLAUDE_CODE;
+    try {
+      await run();
+    } finally {
+      for (const [name, value] of saved) {
+        if (value === undefined) delete process.env[name]; else process.env[name] = value;
+      }
+    }
+  };
+  /* Codex hit its usage limit yesterday, so the scheduler must fail over. */
+  const limitCodex = async (id: number) => {
+    const sql = await getSql();
+    await sql.query(
+      `insert into daily_scan_reservations(newsroom_id,local_day,status,policy_revision,policy_snapshot,source_snapshot,model_snapshot,error,finished_at)
+       values($1,'2026-09-03','failed',1,'{}','[]','{"resolvedRuntime":"codex-balanced"}','usage limit reached (429)','2026-09-03T06:05:00Z')`,
+      [id],
+    );
+  };
+  const resolved = async (table: string, id: number) => {
+    const sql = await getSql();
+    const [row] = await sql.query<{ runtime: string }>(
+      `select model_snapshot->>'resolvedRuntime' as runtime from ${table} where newsroom_id=$1 and local_day='2026-09-04'`,
+      [id],
+    );
+    return row?.runtime;
+  };
+
+  it("the morning scan passes Gemini by", async () => {
+    await withoutGemini(async () => {
+      const id = 995901;
+      await room(id);
+      await policy(id);
+      await source(id, "https://news.example.test/");
+      await limitCodex(id);
+      await tickDailyScans(new Date("2026-09-04T07:00:00Z"), { kick: false });
+      assert.equal(await resolved("daily_scan_reservations", id), "claude-sonnet");
+    });
+  });
+
+  it("the midday scan passes Gemini by", async () => {
+    await withoutGemini(async () => {
+      const id = 995902;
+      await room(id);
+      await policy(id, { secondEnabled: true });
+      await source(id, "https://news.example.test/");
+      await limitCodex(id);
+      await mainReservation(id, "2026-09-04", "completed");
+      await tickDailyScans(new Date("2026-09-04T12:05:00Z"), { kick: false });
+      assert.equal(await resolved("daily_scan_midday_reservations", id), "claude-sonnet");
+    });
   });
 });
