@@ -1562,7 +1562,7 @@ restore steps and phone alerts are in [SELF-HOSTING.md](../SELF-HOSTING.md#backu
 | --------------- | -------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
 | **Production**  | The live checkout, port 3000, behind the tunnel    | `townreporter` on Postgres 5433                  | The paper readers see. Nothing is built here while it serves. |
 | **Dev (staging)** | A worker checkout run by `ops/stage.ps1`, port 3100 | `townreporter_dev`, restored from the newest backup | Walk the changed screens against a copy of real data. Never port 3000, never the live database. |
-| **Test**        | A fuller throwaway server, port 3400               | `townreporter_test_<yyyyMMdd_HHmmss>` on Postgres 5547, role `tr_test_admin` | Full walks including Publish, and the nightly proof. Created outside this repository's scripts. |
+| **Test**        | A fuller throwaway server, port 3400               | `townreporter_test_<yyyyMMdd_HHmmss>` on Postgres 40123, role `tr_test_admin` | Full walks including Publish, and the nightly proof. Created outside this repository's scripts. |
 
 A change reaches production by passing through them in that order, then through
 `ops/promote.ps1`. [staging.md](staging.md) and

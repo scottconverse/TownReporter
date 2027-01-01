@@ -689,7 +689,7 @@ screens can be walked before anything is promoted. See `docs/staging.md`.
 **The three places a build lives.** Dev (staging) is port 3100 with
 `townreporter_dev`, a restore of the newest backup, started by
 `ops\stage.ps1`. The Test tier is a fuller throwaway server on port 3400 with a
-database `townreporter_test_<yyyyMMdd_HHmmss>` on Postgres port 5547 (role
+database `townreporter_test_<yyyyMMdd_HHmmss>` on Postgres port 40123 (role
 `tr_test_admin`); full walks including Publish, and the nightly proof, run
 there, and `scripts/nightly-proof-config.mjs` refuses any other shape. How the
 Test server itself is created is not in this repository's scripts (unverified).

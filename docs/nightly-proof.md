@@ -8,7 +8,7 @@ Test database before the coordinator enables the nightly task.
 ## What it does
 
 1. Finds the newest `townreporter_test_<stamp>` database on
-   `127.0.0.1:5547` with one SELECT from `pg_database`, ordered by the
+   `127.0.0.1:40123` with one SELECT from `pg_database`, ordered by the
    `YYYYMMDD_HHMMSS` stamp in its name. Discovery uses `psql -w` as
    `tr_test_admin`, so it never asks for a password.
 2. Signs in as `test-owner@townreporter.test`. The owner already exists;
@@ -58,14 +58,14 @@ and `ops/nightly-proof.ps1 -Now`:
 | Variable                      | Default                                                                                            |
 | ----------------------------- | -------------------------------------------------------------------------------------------------- |
 | `LIVE_PIPELINE_BASE_URL`      | `http://127.0.0.1:3400`                                                                            |
-| `DATABASE_URL`                | Discovered at each run: `postgres://tr_test_admin@127.0.0.1:5547/townreporter_test_<newest stamp>` |
+| `DATABASE_URL`                | Discovered at each run: `postgres://tr_test_admin@127.0.0.1:40123/townreporter_test_<newest stamp>` |
 | `LIVE_PIPELINE_EDITOR_EMAIL`  | `test-owner@townreporter.test`                                                                     |
 | `LIVE_PIPELINE_PASSWORD_FILE` | `C:\Users\scott\Desktop\Code\townreporter-test\test-owner.private`                                 |
 
 Leave `DATABASE_URL` unset to follow the newest Test restore. An explicit
 URL must still pass `assertDevDatabase` in `scripts/nightly-proof-config.mjs`:
 a stamped Test database, `tr_test_admin`, no password, host `127.0.0.1`,
-port `5547`, and no connection overrides in its query string. The guard
+port `40123`, and no connection overrides in its query string. The guard
 refuses the live `townreporter` database, dev databases and port `5433`.
 The browser URL must stay on the loopback Test server on port `3400`.
 Missing databases or an empty password file fail the run.
