@@ -80,6 +80,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { livePostgresPorts } from "../lib-postgres-url.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** <repo>/ops/control/control-server.mjs -> <repo> */
@@ -632,7 +633,7 @@ export async function probeTestCopy({
   const staged = pointerRefusal
     ? { found: true, usable: false, reason: pointerRefusal.reason, port: null, version: null, started: null }
     : statePath
-      ? readStagedPort(statePath)
+      ? readStagedPort(statePath, livePostgresPorts(appRoot || undefined))
       : { found: false, usable: false, reason: null, port: null, version: null, started: null };
   const probePort = staged.usable ? staged.port : port;
 
@@ -703,11 +704,11 @@ export async function probeTestCopy({
  * The port `ops\.stage.json` names, when it names one this page may describe.
  *
  * A file anyone can hand-edit, so the number is a claim and not a fact: out of
- * range, or 3000, or 5433, and there is nothing here a person should be offered
+ * range, or 3000, or a database port, and there is nothing here a person should be offered
  * a start button for. The refusal is the same one ops\lib-stage.ps1's
  * Test-TownReporterStagePortSafe makes, in this page's words.
  */
-function readStagedPort(file) {
+function readStagedPort(file, databasePorts) {
   const read = readJsonState(file);
   if (!read.exists) return { found: false, usable: false, reason: null, port: null, version: null, started: null };
   if (!read.ok) {
@@ -726,8 +727,8 @@ function readStagedPort(file) {
   if (stagedPort === 3000) {
     return { ...base, usable: false, reason: "ops\\.stage.json names port 3000, which belongs to the live paper", port: stagedPort };
   }
-  if (stagedPort === 5433) {
-    return { ...base, usable: false, reason: "ops\\.stage.json names port 5433, which belongs to the database", port: stagedPort };
+  if (databasePorts.includes(stagedPort)) {
+    return { ...base, usable: false, reason: `ops\\.stage.json names port ${stagedPort}, which belongs to the database`, port: stagedPort };
   }
   return { ...base, usable: true, reason: null, port: stagedPort };
 }
@@ -836,7 +837,7 @@ export function readStagedCopyPointer(appRoot, { pointerFile = null, localAppDat
     return refuse(`the staged-copy pointer names ${target}, which is not a TownReporter checkout (${what})`);
   }
 
-  const staged = readStagedPort(path.join(target, "ops", ".stage.json"));
+  const staged = readStagedPort(path.join(target, "ops", ".stage.json"), livePostgresPorts(appRoot));
   if (!staged.found) {
     return refuse(`the staged-copy pointer names ${target}, but there is no ops\\.stage.json there -- nothing is staged in it`);
   }

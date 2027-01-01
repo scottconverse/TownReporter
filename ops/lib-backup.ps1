@@ -929,7 +929,7 @@ function New-TownReporterBackup {
     [string]$BackupDir,
     [string]$EnvFile,
     [string]$PgBin = "$env:USERPROFILE\scoop\apps\postgresql\current\bin",
-    [int]$PgPort = 5433,
+    [int]$PgPort = 0,
     [string]$Database,
     [long]$MinBytes = 100000,
     [datetime]$Now = (Get-Date),
@@ -937,6 +937,7 @@ function New-TownReporterBackup {
   )
   if (-not $EnvFile) { $EnvFile = Join-Path $App ".env" }
   if (-not $BackupDir) { $BackupDir = Get-TownReporterBackupDir -App $App }
+  if (-not $PgPort) { $PgPort = Get-TownReporterDbPort -EnvFile $EnvFile }
 
   # The database name, read the way promote.ps1 has always read it. Without a
   # DATABASE_URL there is nothing to dump, and saying so is more useful than a
@@ -1898,7 +1899,7 @@ function Test-TownReporterDeskBusy {
     [string]$EnvFile,
     [string]$App = (Split-Path -Parent $PSScriptRoot),
     [string]$Psql,
-    [int]$PgPort = 5433,
+    [int]$PgPort = 0,
     [string]$Database,
     # Where a timed-out probe is recorded. Optional, so the other callers
     # (promote.ps1) keep their current behavior; the watchdog passes its
@@ -1906,6 +1907,7 @@ function Test-TownReporterDeskBusy {
     [string]$LogFile
   )
   if (-not $EnvFile) { $EnvFile = Join-Path $App ".env" }
+  if (-not $PgPort) { $PgPort = Get-TownReporterDbPort -EnvFile $EnvFile }
   if (-not $Database) {
     $dbUrl = Read-OpsEnvValue -EnvFile $EnvFile -Name 'DATABASE_URL'
     if (-not $dbUrl) { return 'unknown' }
@@ -2156,7 +2158,7 @@ function Invoke-TownReporterBackupRun {
     [string]$StateFile,
     [string]$LockFile,
     [string]$PgBin = "$env:USERPROFILE\scoop\apps\postgresql\current\bin",
-    [int]$PgPort = 5433,
+    [int]$PgPort = 0,
     [string]$Database,
     # How many of the newest backups to leave on C: even once they are verified
     # on D:. The owner's rule since 2026-10-25 is none: "keep them on D: not C:".

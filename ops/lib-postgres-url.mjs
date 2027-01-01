@@ -31,6 +31,9 @@
  * `?port=5433` and an inherited `PGPORT=5433` sailed straight past it. That is
  * the bug this file exists to not have.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * The port the live paper's Postgres listens on, on the machine that runs it.
@@ -40,6 +43,37 @@
  * one port number that means "this is the real paper's data".
  */
 export const LIVE_POSTGRES_PORT = 5433;
+
+/**
+ * The loopback Postgres port in a checkout's `.env` DATABASE_URL, or null.
+ *
+ * @param {string} [appRoot] the checkout; by default the one holding this file
+ * @returns {number|null}
+ */
+export function configuredPostgresPort(appRoot = fileURLToPath(new URL("..", import.meta.url))) {
+  let text;
+  try {
+    text = readFileSync(join(appRoot, ".env"), "utf8");
+  } catch {
+    return null;
+  }
+  const line = /^[ \t]*DATABASE_URL[ \t]*=(.*)$/m.exec(text);
+  if (!line) return null;
+  const parsed = parseConnectionString(line[1].trim().replace(/^["']|["']$/g, ""));
+  if (!parsed.ok || !["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname)) return null;
+  return parsed.port;
+}
+
+/**
+ * Every port that counts as the live paper's: 5433 always, plus the one this
+ * checkout's `.env` configures.
+ *
+ * @param {string} [appRoot]
+ * @returns {number[]}
+ */
+export function livePostgresPorts(appRoot) {
+  return [...new Set([LIVE_POSTGRES_PORT, configuredPostgresPort(appRoot) ?? LIVE_POSTGRES_PORT])];
+}
 
 /** PostgreSQL's own default, at the end of pg's fallback chain. */
 export const DEFAULT_POSTGRES_PORT = 5432;
@@ -131,14 +165,16 @@ export function effectivePort(raw, env = process.env) {
  *
  * @param {string} raw
  * @param {NodeJS.ProcessEnv} [env]
+ * @param {number[]} [live] the ports that count as live
  * @returns {boolean}
  */
-export function targetsLivePostgres(raw, env = process.env) {
+export function targetsLivePostgres(raw, env = process.env, live = livePostgresPorts()) {
   // pg's precedence is query value, then authority, then PGPORT, then 5432. A
   // string is treated as live when ANY of the sources a driver might read says
-  // 5433, so a different driver (or a different version of pg) cannot read a
+  // a live port, so a different driver (or a different version of pg) cannot read a
   // different answer out of the same text and walk past this.
   const parsed = parseConnectionString(raw);
-  if (parsed.ok && (parsed.authorityPort === LIVE_POSTGRES_PORT || parsed.queryPort === LIVE_POSTGRES_PORT)) return true;
-  return effectivePort(raw, env) === LIVE_POSTGRES_PORT;
+  return [parsed.ok ? parsed.authorityPort : null, parsed.ok ? parsed.queryPort : null, effectivePort(raw, env)].some(
+    (port) => port !== null && live.includes(port),
+  );
 }

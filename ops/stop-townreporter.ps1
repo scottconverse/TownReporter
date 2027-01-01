@@ -7,7 +7,7 @@
   unrelated software here before. Redlib is stopped the same way -- through
   the pid file the reddit-search skill wrote, never by its image name.
 
-  Postgres is shared. One cluster on 5433 serves the live paper, the
+  Postgres is shared. One cluster (the .env port) serves the live paper, the
   development copy, the end-to-end databases and whatever scratch databases
   are in flight, so stopping it as part of stopping the paper reaches a long
   way past the paper. It is now opt-in.
@@ -89,6 +89,6 @@ $data = $OwnedPgData
 if (-not $IncludeDatabase) {
   Write-Host "leaving Postgres running (shared with the development copy); pass -IncludeDatabase to stop it too"
 } elseif (Get-NetTCPConnection -LocalPort $OwnedPgPort -State Listen -ErrorAction SilentlyContinue) {
-  Write-Host "stopping Postgres on 5433"
+  Write-Host "stopping Postgres on $OwnedPgPort"
   & "$bin\pg_ctl.exe" -D $data stop -m fast
 }

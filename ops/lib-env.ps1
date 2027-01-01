@@ -38,3 +38,14 @@ function Read-OpsEnvValue {
   }
   return $Fallback
 }
+
+# The Postgres port in DATABASE_URL (a ?port= query wins, as in pg). 5433 when
+# .env names none, which is what every install without one has always used.
+function Get-TownReporterDbPort {
+  param([string]$EnvFile = (Join-Path (Split-Path -Parent $PSScriptRoot) ".env"))
+  $url = Read-OpsEnvValue -EnvFile $EnvFile -Name 'DATABASE_URL'
+  if ($url -match '[?&]port=(\d+)') { return [int]$matches[1] }
+  $uri = $null
+  if ($url -and [uri]::TryCreate($url, [UriKind]::Absolute, [ref]$uri) -and $uri.Port -gt 0) { return $uri.Port }
+  return 5433
+}

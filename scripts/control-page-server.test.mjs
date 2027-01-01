@@ -1588,10 +1588,10 @@ test("Start the test copy runs the start-only script, and only that", async () =
   // script follows the machine-wide pointer to the checkout that IS staged,
   // and the verdict has to be asked about that one -- asking about this
   // checkout would answer 'none' for a copy that is sitting right there.
-  assert.match(code, /Get-TownReporterStageInfo -App \$target -AppPort \$appPort -PgPort 5433/, "the shared decision must still be reached in code, about the checkout that was chosen, not only in prose");
+  assert.match(code, /Get-TownReporterStageInfo -App \$target -AppPort \$appPort -PgPort \$pgPort/, "the shared decision must still be reached in code, about the checkout that was chosen, not only in prose");
   assert.match(
     code,
-    /Resolve-TownReporterStageApp -App \$app -AppPort \$appPort -PgPort 5433/,
+    /Resolve-TownReporterStageApp -App \$app -AppPort \$appPort -PgPort \$pgPort/,
     "the button's script is the reader that has to put the pointer through the shared gate",
   );
 

@@ -368,7 +368,7 @@ function Die($msg, [string]$Step = "", [string]$Next = "") {
 #>
 function Get-OpenDeskJobs {
   $sql = "select id || '|' || kind || '|' || coalesce(stage, '') || '|' || floor(extract(epoch from (now() - coalesce(started_at, created_at))))::text from desk_jobs where status in ('running', 'queued') order by id"
-  $rows = & "$env:USERPROFILE\scoop\apps\postgresql\current\bin\psql.exe" -p 5433 -U postgres -d $dbName -tAc $sql
+  $rows = & "$env:USERPROFILE\scoop\apps\postgresql\current\bin\psql.exe" -p $OwnedPgPort -U postgres -d $dbName -tAc $sql
   $jobs = @()
   foreach ($line in $rows) {
     $line = "$line".Trim()
@@ -1080,7 +1080,7 @@ function Invoke-PromoteRolloutFailure {
 # --- 3. what is on the paper now -------------------------------------------
 # Read here, and not inside the preflight step, because -Resume can skip that
 # step and step 9 still needs a number to compare against. Read-only and cheap.
-$before = & "$env:USERPROFILE\scoop\apps\postgresql\current\bin\psql.exe" -p 5433 -U postgres -d $dbName -tAc "select count(*) from articles where status='published'"
+$before = & "$env:USERPROFILE\scoop\apps\postgresql\current\bin\psql.exe" -p $OwnedPgPort -U postgres -d $dbName -tAc "select count(*) from articles where status='published'"
 $before = "$before".Trim()
 Say "published stories now: $before"
 Write-PromoteLog $log "published stories now: $before"
@@ -1628,7 +1628,7 @@ if (Skip-Step 'verify') {
   if ($pubCheck.Ok) { Say "[ OK ] $site answers with real content, no error boundary" }
   else { $fail += $pubCheck.Failures }
 
-  $after = & "$env:USERPROFILE\scoop\apps\postgresql\current\bin\psql.exe" -p 5433 -U postgres -d $dbName -tAc "select count(*) from articles where status='published'"
+  $after = & "$env:USERPROFILE\scoop\apps\postgresql\current\bin\psql.exe" -p $OwnedPgPort -U postgres -d $dbName -tAc "select count(*) from articles where status='published'"
   $after = "$after".Trim()
   if ($after -eq $before) { Say "[ OK ] still $after published stories" }
   else { $fail += "published stories went from $before to $after" }

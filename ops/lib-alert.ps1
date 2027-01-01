@@ -426,7 +426,7 @@ function Get-TownReporterScanState {
     [string]$EnvFile,
     [string]$App = (Split-Path -Parent $PSScriptRoot),
     [string]$Psql,
-    [int]$PgPort = 5433,
+    [int]$PgPort = 0,
     [string]$Database,
     # Where a timed-out probe is recorded. Optional: a caller that does not
     # pass one (the Control page's read) still gets the bounded wait and the
@@ -434,6 +434,7 @@ function Get-TownReporterScanState {
     [string]$LogFile
   )
   if (-not $EnvFile) { $EnvFile = Join-Path $App ".env" }
+  if (-not $PgPort) { $PgPort = Get-TownReporterDbPort -EnvFile $EnvFile }
   if (-not $Database) {
     $dbUrl = Read-OpsEnvValue -EnvFile $EnvFile -Name 'DATABASE_URL'
     if ($dbUrl) { $Database = ($dbUrl -split '/')[-1].Trim() }

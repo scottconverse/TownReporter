@@ -67,7 +67,7 @@
  * paper's Postgres on the machine that runs it, and its connection string is
  * in the install's `.env` -- which is exactly what a test or a hand-typed
  * command on that machine inherits. So every command refuses a connection
- * string that points at 5433 unless PROMOTE_DB_LIVE_PROMOTE is "1", which only
+ * string that points at 5433 (or the port this checkout's .env names) unless PROMOTE_DB_LIVE_PROMOTE is "1", which only
  * the real promotion sets: not a test, and not a `-WhatIf` dry run, which
  * renames nothing. See checkLivePortGuard.
  *
@@ -81,7 +81,7 @@ import { statfsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
-import { effectivePort, LIVE_POSTGRES_PORT, parseConnectionString, targetsLivePostgres } from "./lib-postgres-url.mjs";
+import { effectivePort, LIVE_POSTGRES_PORT, livePostgresPorts, parseConnectionString, targetsLivePostgres } from "./lib-postgres-url.mjs";
 
 // Re-exported so a caller (and the tests) can ask the same questions this
 // module asks, without having to know that the answers live in their own file.
@@ -199,7 +199,7 @@ export function checkLivePortGuard(urls, livePromote, env = process.env) {
     if (!raw) continue;
     if (!targetsLivePostgres(raw, env)) continue;
     return (
-      `Refusing to work on the PostgreSQL server on port ${LIVE_POSTGRES_PORT}. That is the live paper's ` +
+      `Refusing to work on the PostgreSQL server on port ${livePostgresPorts().join(" or ")}. That is the live paper's ` +
       "database on the machine that runs it, and only ops\\promote.ps1 running for real may copy, rename or " +
       `swap databases there -- it sets ${LIVE_PROMOTE_ENV}=1 for that one call. A test, a -WhatIf dry run or a ` +
       "hand-typed command does not set it, which is what stops any of them reaching the paper's data by " +

@@ -1566,7 +1566,7 @@ function New-PromoteDbEnvironment {
   <#
     THE LIVE-PROMOTE FLAG, and this is the only place in the tree that sets it.
 
-    ops\lib-promote-db.mjs refuses to touch a PostgreSQL on port 5433 -- the
+    ops\lib-promote-db.mjs refuses to touch a PostgreSQL on port 5433 or the .env port -- the
     live paper's, on the machine that runs it -- unless this is "1". The live
     database's connection string is in the install's .env, which is exactly
     what a test or a hand-typed command on that machine inherits, so the port

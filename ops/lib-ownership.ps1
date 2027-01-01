@@ -55,7 +55,16 @@ function Assert-TownReporterLegacyOwnership {
   if ($env:TOWNREPORTER_DATA_ROOT -or (Test-Path -LiteralPath (Join-Path $root '.townreporter-install.json'))) {
     throw 'This is a portable install. Use its installer/Start.ps1, Stop.ps1 and Health.ps1; legacy machine operations are disabled.'
   }
+  $values = @{}
+  $envFile = Join-Path $root '.env'
+  if (Test-Path -LiteralPath $envFile) {
+    foreach ($line in Get-Content -LiteralPath $envFile) {
+      if ($line -match '^\s*([A-Z_]+)\s*=\s*(.*?)\s*$') { $values[$matches[1]] = $matches[2].Trim('"', "'") }
+    }
+  }
   if ($Watchdog -and $env:WATCHDOG_TEST_MODE -eq '1') {
+    $configured = $null
+    if ([uri]::TryCreate([string]$values['DATABASE_URL'], [UriKind]::Absolute, [ref]$configured) -and [string]$configured.Port -eq $env:WATCHDOG_PG_PORT) { throw 'Invalid disposable watchdog test configuration.' }
     if ($env:WATCHDOG_APP_PORT -notmatch '^\d+$' -or $env:WATCHDOG_PG_PORT -notmatch '^\d+$' -or [int]$env:WATCHDOG_APP_PORT -lt 1024 -or [int]$env:WATCHDOG_PG_PORT -lt 1024 -or $env:WATCHDOG_APP_PORT -eq '3000' -or $env:WATCHDOG_PG_PORT -eq '5433' -or $env:WATCHDOG_START_SCRIPT -ne 'scripts/ci-watchdog-start.ps1') { throw 'Invalid disposable watchdog test configuration.' }
     # WATCHDOG_STAGE_APP points the staged-copy section at another checkout so
     # a harness can watch a disposable one instead of this machine's. Unset is
@@ -69,13 +78,6 @@ function Assert-TownReporterLegacyOwnership {
       }
     }
     return
-  }
-  $values = @{}
-  $envFile = Join-Path $root '.env'
-  if (Test-Path -LiteralPath $envFile) {
-    foreach ($line in Get-Content -LiteralPath $envFile) {
-      if ($line -match '^\s*([A-Z_]+)\s*=\s*(.*?)\s*$') { $values[$matches[1]] = $matches[2].Trim('"', "'") }
-    }
   }
   if ($values['TOWNREPORTER_LEGACY_OPS'] -ne '1' -or $values['TOWNREPORTER_LEGACY_ROOT'] -cne $root) {
     throw 'Legacy operations are disabled. An operator must explicitly configure TOWNREPORTER_LEGACY_OPS=1 and TOWNREPORTER_LEGACY_ROOT for this exact checkout in .env.'

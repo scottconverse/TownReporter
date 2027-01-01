@@ -11,7 +11,7 @@
     deploy-result.json             exit code, watchdog state, .env restored
 
   What it does, in order:
-    1. Saves .env and checks DATABASE_URL is the local Postgres on 5433.
+    1. Saves .env and checks DATABASE_URL is a local Postgres with a port.
     2. Adds PROMOTE_ADMIN_DATABASE_URL to .env for this run only.
     3. Turns the TownReporter Watchdog task off.
     4. Runs promote.ps1 -WaitForJobs and waits for it.
@@ -50,10 +50,10 @@ if (-not (Test-Path -LiteralPath $backupEnvFile)) {
 $databaseLine = ($envText -split "`r?`n" | Where-Object { $_ -match '^DATABASE_URL\s*=' } | Select-Object -First 1)
 $databaseValue = ($databaseLine -replace '^DATABASE_URL\s*=\s*', '').Trim().Trim('"', "'")
 $databaseUri = [Uri]$databaseValue
-if ($databaseUri.Host -notin @('localhost', '127.0.0.1') -or $databaseUri.Port -ne 5433) {
+if ($databaseUri.Host -notin @('localhost', '127.0.0.1') -or $databaseUri.Port -lt 1024) {
   throw 'Unexpected production database endpoint; nothing changed.'
 }
-$adminUrl = 'postgres://postgres@' + $databaseUri.Host + ':5433/postgres'
+$adminUrl = 'postgres://postgres@' + $databaseUri.Host + ':' + $databaseUri.Port + '/postgres'
 $watchdog = Get-ScheduledTask -TaskName 'TownReporter Watchdog'
 $wasEnabled = $watchdog.Settings.Enabled
 $resultCode = 1

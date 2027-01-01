@@ -120,8 +120,9 @@ if (-not $Json) {
 }
 
 # Database
-$pg = @(Get-NetTCPConnection -LocalPort 5433 -State Listen)
-Show "Database" $(if ($pg.Count -gt 0) { "ok" } else { "down" }) $(if ($pg.Count) { "answering on 5433" } else { "nothing on port 5433" }) $false "start-all" "database"
+$pgPort = Get-TownReporterDbPort -EnvFile $envFile
+$pg = @(Get-NetTCPConnection -LocalPort $pgPort -State Listen)
+Show "Database" $(if ($pg.Count -gt 0) { "ok" } else { "down" }) $(if ($pg.Count) { "answering on $pgPort" } else { "nothing on port $pgPort" }) $false "start-all" "database"
 
 # The app
 $appOk = $false
@@ -271,7 +272,7 @@ if ($DryRun) {
   # watchdog's own work, never a reason to touch the paper.
   Write-Host ""
   Write-Host "  Dry run. Nothing was started, stopped or changed. It would:"
-  if ($pg.Count -eq 0)     { Write-Host "    - start Postgres on 5433 (option 4)" }
+  if ($pg.Count -eq 0)     { Write-Host "    - start Postgres on $pgPort (option 4)" }
   if (-not $appOk)         { Write-Host "    - start the paper on port $port (option 4)" }
   if (-not $pubOk)         { Write-Host "    - restart the tunnel (option 3)" }
   if ($appOk -and $pubOk)  { Write-Host "    - nothing; the paper is up end to end" }

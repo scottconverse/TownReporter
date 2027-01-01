@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { readFile, writeFile, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { dirname, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as runner from "./run-postgres-integration.mjs";
 import { postgresTestFiles } from "./postgres-test-discovery.mjs";
@@ -177,4 +179,19 @@ test("part selection refuses configurations that can omit tests and gives new fi
   assert.throws(() => runner.selectPostgresTests(files, weights, ["a"], env), /positional/);
   assert.throws(() => runner.selectPostgresTests(files, weights, ["missing"], {}), /not in PostgreSQL discovery/);
   assert.throws(() => runner.selectPostgresTests(files, weights, ["a", "a"], {}), /Duplicate/);
+});
+
+test("the port a checkout's .env names is live too, and 5433 stays live", async () => {
+  const { livePostgresPorts, targetsLivePostgres } = await import("../ops/lib-postgres-url.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "tr-live-port-"));
+  try {
+    assert.deepEqual(livePostgresPorts(dir), [5433], "no .env");
+    writeFileSync(join(dir, ".env"), 'DATABASE_URL="postgres://u@127.0.0.1:6001/townreporter"\r\n');
+    const live = livePostgresPorts(dir);
+    for (const port of [5433, 6001]) assert.equal(targetsLivePostgres(`postgres://u@h.invalid:${port}/db`, {}, live), true);
+    assert.equal(targetsLivePostgres("postgres://u@h.invalid/db", { PGPORT: "6001" }, live), true);
+    assert.equal(targetsLivePostgres("postgres://u@h.invalid:6002/db", {}, live), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

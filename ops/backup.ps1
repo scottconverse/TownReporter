@@ -77,8 +77,8 @@ param(
   # The offsite folder. Default comes from BACKUP_OFFSITE_DIR in .env, which
   # defaults to D:\TownReporter-backups.
   [string]$OffsiteDir,
-  # Postgres port. 5433 is the live cluster; the tests use another.
-  [int]$PgPort = 5433
+  # Postgres port. 0 = the one in .env DATABASE_URL (else 5433); tests pass another.
+  [int]$PgPort = 0
 )
 
 $ErrorActionPreference = "Stop"

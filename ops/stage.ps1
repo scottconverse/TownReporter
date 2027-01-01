@@ -87,7 +87,8 @@ if (Test-Path -LiteralPath $envPathForOffsite) {
 $pidFile = Join-Path $ops ".stage.pid"
 $stateFile = Join-Path $ops ".stage.json"
 $dbName = "townreporter_dev"
-$pgPort = 5433
+# From .env through lib-ownership.ps1; 5433 when it set none.
+$pgPort = if ($OwnedPgPort) { $OwnedPgPort } else { 5433 }
 $pgUser = "postgres"
 
 function Say($msg) { Write-Host "  $msg" }

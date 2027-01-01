@@ -102,6 +102,8 @@ $app = Split-Path -Parent $ops
 # The paper's own port, from .env -- passed to the verifier below so a state
 # file naming the live paper's port is refused before anything is started.
 $appPort = [int]$port
+# From .env through lib-ownership.ps1; 5433 when it set none (test mode).
+$pgPort = if ($OwnedPgPort) { $OwnedPgPort } else { 5433 }
 . (Join-Path $ops "lib-stage.ps1")
 
 # The checkout this run is about. Set to $app first so every line Say/Fail
@@ -137,7 +139,7 @@ if ($App) {
     Fail "the checkout $target is not there any more. Nothing was started."
   }
 } else {
-  $resolve = Resolve-TownReporterStageApp -App $app -AppPort $appPort -PgPort 5433
+  $resolve = Resolve-TownReporterStageApp -App $app -AppPort $appPort -PgPort $pgPort
   if ($resolve.Ok) {
     $target = $resolve.App
     # $resolve.From is 'checkout' when it is this one, so the message only
@@ -155,7 +157,7 @@ if ($App) {
 }
 
 $paths = Get-TownReporterStagePaths -App $target
-$info = Get-TownReporterStageInfo -App $target -AppPort $appPort -PgPort 5433
+$info = Get-TownReporterStageInfo -App $target -AppPort $appPort -PgPort $pgPort
 
 # The 'starting' verdict means "port free, nothing answering, but an attempt
 # was recorded in the last 150 seconds". For a person pressing the button that
@@ -196,7 +198,7 @@ if ($DryRun) {
   Say "[dry run] checkout: $target (from $targetFrom)"
   Say "[dry run] working directory: $target"
   Say "[dry run] command: $nodeExe scripts/with-app-env.mjs node `"$outputServer`""
-  Say "[dry run] environment: DATABASE_URL=postgres://postgres@127.0.0.1:5433/townreporter_dev PORT=$stagePort HOST=127.0.0.1 TOWNREPORTER_TUNNEL=0"
+  Say "[dry run] environment: DATABASE_URL=postgres://postgres@127.0.0.1:$pgPort/townreporter_dev PORT=$stagePort HOST=127.0.0.1 TOWNREPORTER_TUNNEL=0"
   Say "[dry run] would write $($paths.Pid), $($paths.State) and $($paths.Record)"
   Say "[dry run] nothing was started and nothing was written"
   exit 0
@@ -225,7 +227,7 @@ if (Test-Path -LiteralPath $paths.ErrLog) { Move-Item -LiteralPath $paths.ErrLog
 # The environment block, copied line for line from ops\stage.ps1's step 5 so
 # the staged copy comes back on exactly the port, database and host it was
 # staged on. scripts/ops-scripts.test.mjs asserts the two files agree.
-$env:DATABASE_URL = "postgres://postgres@127.0.0.1:5433/townreporter_dev"
+$env:DATABASE_URL = "postgres://postgres@127.0.0.1:$pgPort/townreporter_dev"
 $env:PORT = "$stagePort"
 $env:HOST = "127.0.0.1"
 $env:TOWNREPORTER_TUNNEL = "0"

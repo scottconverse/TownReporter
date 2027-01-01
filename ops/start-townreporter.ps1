@@ -4,7 +4,7 @@
 
   Registered as a logon scheduled task by ops/install-tasks.ps1.
 
-  Postgres lives on 5433, NOT the default 5432 - another Postgres that does not
+  Postgres lives on the .env DATABASE_URL port, NOT the default 5432 - another Postgres that does not
   belong to this project already owns 5432 on this machine. Do not "fix" that by
   moving back; the split is what stops the desk writing to the wrong cluster.
 
@@ -78,7 +78,7 @@ if (-not (Test-Port $OwnedPgPort)) {
   #>
   for ($i = 0; $i -lt 180 -and -not (Test-Port $OwnedPgPort); $i++) { Start-Sleep -Seconds 1 }
 }
-if (-not (Test-Port $OwnedPgPort)) { throw "Postgres did not come up on 5433" }
+if (-not (Test-Port $OwnedPgPort)) { throw "Postgres did not come up on $OwnedPgPort" }
 
 # Apply any migrations added since the last run, then serve.
 Set-Location $app
