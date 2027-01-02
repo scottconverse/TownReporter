@@ -463,7 +463,9 @@ export function splitSentences(text: string): string[] {
     const previous = merged[merged.length - 1];
     if (
       previous !== undefined &&
-      (ABBREVIATION_TAIL.test(previous.trimEnd()) || continuesAbbreviation(previous, part))
+      // No space after the period: "$4.5 million", "example.com/page". Not an end.
+      (!/\s$/.test(previous) ||
+        ABBREVIATION_TAIL.test(previous.trimEnd()) || continuesAbbreviation(previous, part))
     ) {
       merged[merged.length - 1] = previous + part;
       continue;
@@ -948,9 +950,16 @@ export type AbsenceGateResult = {
   needsRedraft: boolean;
 };
 
+/** "- " or "2. " at the start of a list line. Never part of the sentence. */
+const LIST_MARK = /^\s*(?:[-*+]|\d+[.)])\s+/;
+
 /** Sentences line by line, so a heading or a list item never joins the sentence after it. */
 function sentencesByLine(text: string): string[] {
-  return text.split(/\n+/).flatMap(splitSentences).map((s) => s.trim()).filter(Boolean);
+  return text
+    .split(/\n+/)
+    .flatMap((line) => splitSentences(line.replace(LIST_MARK, "")))
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 function joinTitles(titles: string[]): string {
@@ -961,8 +970,8 @@ function joinTitles(titles: string[]): string {
   return kept.length ? kept.join("; ") : "nothing that named it";
 }
 
-/** A paragraph that is only a heading has nothing to stand over once its text is cut. */
-const HEADING_ONLY = /^(?:#{1,6}\s+\S.*|\*\*[^*\n]+\*\*:?)$/;
+/** A line that is only a heading has nothing to stand over once its text is cut. */
+const HEADING_LINE = /^\s*(?:#{1,6}\s+\S.*|\*\*[^*\n]+\*\*:?)\s*$/;
 
 /**
  * Cut the sentences from one story field. A heading left with nothing under it
@@ -970,31 +979,30 @@ const HEADING_ONLY = /^(?:#{1,6}\s+\S.*|\*\*[^*\n]+\*\*:?)$/;
  * headline is worse than a claim the editor is already asked to confirm.
  */
 function cutClaims(text: string, claims: ReadonlySet<string>): { text: string; cut: string[] } {
-  const paragraphs = text.split(/\n{2,}/);
   const cut: string[] = [];
-  const emptied = new Set<number>();
-  const next = paragraphs.map((paragraph, i) => {
-    const lines = paragraph.split("\n").map((line) => {
-      const { text: left, removed } = stripSentences(line, (s) => claims.has(s.trim()));
-      cut.push(...removed);
-      return removed.length ? left : line;
-    });
-    const rest = lines.filter((line) => line.trim()).join("\n");
-    if (rest === paragraph) return paragraph;
-    if (!rest) emptied.add(i);
-    return rest;
+  // null = the whole line was cut.
+  const lines = text.split("\n").map((line): string | null => {
+    const mark = line.match(LIST_MARK)?.[0] ?? "";
+    const { text: rest, removed } = stripSentences(line.slice(mark.length), (s) => claims.has(s.trim()));
+    if (!removed.length) return line;
+    cut.push(...removed);
+    return rest ? mark + rest : null;
   });
   if (!cut.length) return { text, cut };
-  const isHeading = (i: number) => i < paragraphs.length && HEADING_ONLY.test(paragraphs[i]!.trim());
-  const kept = next.filter((paragraph, i) => {
-    if (emptied.has(i)) return false;
-    if (!isHeading(i)) return true;
+  const isHeading = (line: string | null) => line !== null && HEADING_LINE.test(line);
+  const kept = lines.filter((line, i) => {
+    if (line === null) return false;
+    if (!isHeading(line)) return true;
     let j = i + 1;
-    while (emptied.has(j)) j += 1;
-    return j === i + 1 || (j < paragraphs.length && !isHeading(j));
+    let lost = false;
+    while (j < lines.length && (lines[j] === null || !lines[j]!.trim())) {
+      if (lines[j] === null) lost = true;
+      j += 1;
+    }
+    return !lost || (j < lines.length && !isHeading(lines[j]!));
   });
-  const out = tidy(kept.join("\n\n"));
-  return out ? { text: out, cut } : { text, cut: [] };
+  if (!kept.some((line) => line!.trim() && !isHeading(line))) return { text, cut: [] };
+  return { text: tidy(kept.join("\n")), cut };
 }
 
 export async function runAbsenceGate(input: AbsenceGateInput): Promise<AbsenceGateResult> {
@@ -1084,11 +1092,12 @@ export async function runAbsenceGate(input: AbsenceGateInput): Promise<AbsenceGa
   const cutBody = cutClaims(body, unconfirmed);
   const cutDek = cutClaims(dek, unconfirmed);
   const cutHeadline = cutClaims(headline, unconfirmed);
+  const fields: [string, { cut: string[] }][] = [[body, cutBody], [dek, cutDek], [headline, cutHeadline]];
+  const takenOut = new Set(fields.flatMap(([, after]) => after.cut));
   const stillPrinted = new Set(
-    [[body, cutBody], [dek, cutDek], [headline, cutHeadline]].flatMap(([before, after]) =>
-      (after as { cut: string[] }).cut.length ? [] : sentencesByLine(before as string),
-    ),
+    fields.flatMap(([before, after]) => (after.cut.length ? [] : sentencesByLine(before))),
   );
+  const rewriting = input.redraftAllowed && [...verdicts.values()].some((f) => f.url);
 
   for (const [sentence, found] of verdicts) {
     if (found.url && input.redraftAllowed) {
@@ -1105,12 +1114,16 @@ export async function runAbsenceGate(input: AbsenceGateInput): Promise<AbsenceGa
       continue;
     }
     const left = stillPrinted.has(sentence);
+    const notFound = `not found among the documents ${paperName} opened (${joinTitles(input.openedTitles)})`;
     gate.push({
       kind: "absence",
       sentence,
-      action: left
-        ? "left in place — removing it would have emptied the field; rewrite it before print"
-        : `taken out of the story: not found among the documents ${paperName} opened (${joinTitles(input.openedTitles)})`,
+      action: rewriting
+        ? `${notFound}; the story is being written again`
+        : [
+            takenOut.has(sentence) ? `taken out of the story: ${notFound}` : "",
+            left ? "left in place — removing it would have emptied the field; rewrite it before print" : "",
+          ].filter(Boolean).join("; "),
       url: found.url ?? undefined,
       query: found.query,
       steps: found.steps,
@@ -1118,12 +1131,12 @@ export async function runAbsenceGate(input: AbsenceGateInput): Promise<AbsenceGa
       needsCheck: true,
     });
     const what = missingDocumentPhrase(namedDocument(sentence));
-    if (!left) {
+    if (takenOut.has(sentence)) {
       verifyLines.push(`TAKEN OUT OF THE STORY — "${sentence}" ${
         input.searchAllowed === false ? "It was not checked externally." : `${paperName} could not confirm it.`
       } Put it back only if you confirm it.`);
-      continue;
     }
+    if (!left) continue;
     verifyLines.push(
       input.searchAllowed === false ? `VERIFY BEFORE PRINT — ${what} was not checked externally. Confirm it yourself before publishing.` :
       `VERIFY BEFORE PRINT — the story says ${what} was not found. TownReporter searched ` +

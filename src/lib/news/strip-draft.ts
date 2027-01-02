@@ -16,7 +16,15 @@ const TRAILER =
   own open tabs go.
 */
 export const PROCESS_NARRATION =
-  /\b(?:townreporter|the newsroom)\b[^.!?]{0,60}\b(?:has|have)\s+not\b|\b(?:townreporter|the newsroom)\s+(?:did\s+not|didn't|could\s+not|couldn't|cannot|was\s+(?:not\s+able|unable)\s+to)\s+(?:find|open|locate|obtain|read|reach|confirm|verify|establish|access|see)\b|\bthis (?:story|piece|article|report)\b[^.!?]{0,60}\b(?:has|have)\s+not\b/i;
+  /\b(?:townreporter|the newsroom)\b[^.!?]{0,60}\b(?:has|have)\s+not\b|\bthis (?:story|piece|article|report)\b[^.!?]{0,60}\b(?:has|have)\s+not\b/i;
+
+/*
+  The paper's own failed search (Jan 1 2027): "TownReporter did not find that
+  document among the documents it opened: ...". Only that sentence goes, never
+  the paragraph it opens, because good reporting can follow it.
+*/
+const OWN_SEARCH =
+  /^\W*TownReporter\s+(?:did\s+not|didn't|could\s+not|couldn't|was\s+(?:not\s+able|unable)\s+to)\s+(?:find|open|locate|obtain|retrieve)\b/i;
 
 /** Abbreviations whose period ends a word, not a sentence — "St. Vrain", "U.S. 287". */
 const ABBREVIATION =
@@ -106,12 +114,16 @@ export function appendEditorChecks(existing: string | null | undefined, addition
  * clause with nothing to cut on, the sentence is left alone for the editor.
  */
 function stripProcessNarration(paragraph: string): string {
-  const sentences = splitSentences(paragraph.replace(/\s+/g, " "));
+  const all = splitSentences(paragraph.replace(/\s+/g, " "));
+  const sentences = all.filter((s) => !OWN_SEARCH.test(s));
+  if (!sentences.length) return "";
   const hit = (s: string): number => {
     const m = PROCESS_NARRATION.exec(s);
     return m ? m.index : -1;
   };
-  if (!sentences.some((s) => hit(s) >= 0)) return paragraph;
+  if (!sentences.some((s) => hit(s) >= 0)) {
+    return sentences.length === all.length ? paragraph : sentences.join(" ");
+  }
   if (hit(sentences[0]) === 0) return "";
   return sentences
     .map((s) => {

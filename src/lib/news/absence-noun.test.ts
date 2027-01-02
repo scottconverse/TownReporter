@@ -89,6 +89,38 @@ describe("a story never tells the reader what the paper's software did", () => {
     assert.equal(out.body, "Two dates matter.\n\n- The vote is Jan. 12\n- The pool opens in May");
   });
 
+  it("cuts whole sentences only: money, links, list numbers and bullets stay whole", async () => {
+    const cases: [string, string][] = [
+      ["Council meets Monday. The $4.5 million estimate is unverified. Residents may speak.", "Council meets Monday. Residents may speak."],
+      [
+        "Before. It has not confirmed services will continue, according to [111things](https://www.111things.com/ymca). After.",
+        "Before. After.",
+      ],
+      ["Before. According to [the city](https://www.longmontcolorado.gov/x), the date is unverified. After.", "Before. After."],
+      ["Facts:\n\n1. The vote is Jan. 12.\n2. The fee is unverified\n3. It costs $4.5 million.", "Facts:\n\n1. The vote is Jan. 12.\n3. It costs $4.5 million."],
+      ["- The fee is unverified. Passes go on sale Monday.", "- Passes go on sale Monday."],
+    ];
+    for (const [written, expected] of cases) {
+      const out = await runAbsenceGate({ ...base(), body: written });
+      assert.equal(out.body, expected);
+    }
+    const title = "Longmont's $4.5 million pool plan is unverified";
+    assert.equal((await runAbsenceGate({ ...base(), headline: title, body: "Staff spoke." })).headline, title);
+  });
+
+  it("does not leave a story that is only a heading", async () => {
+    const body = "## Status\nThe date is unverified.";
+    assert.equal((await runAbsenceGate({ ...base(), body })).body, body);
+  });
+
+  it("says both things when one sentence is cut from the body and stays as the whole dek", async () => {
+    const out = await runAbsenceGate({ ...base(), dek: "The date is unverified.", body: "The date is unverified. Staff spoke Monday." });
+    assert.equal(out.body, "Staff spoke Monday.");
+    assert.equal(out.dek, "The date is unverified.");
+    assert.match(out.integrity_notes, /TAKEN OUT OF THE STORY[\s\S]*VERIFY BEFORE PRINT/);
+    assert.match(out.gate[0]!.action, /taken out of the story.*left in place/);
+  });
+
   it("never empties a field: the only sentence stays as written, with a check", async () => {
     const out = await runAbsenceGate({ ...base(), headline: "Closure date unverified", body: "Staff spoke Monday." });
     assert.equal(out.headline, "Closure date unverified");

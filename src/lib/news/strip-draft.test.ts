@@ -250,6 +250,13 @@ it("the paper's own failed search is not printed: cuts 'TownReporter did not fin
       assert.equal(stripReporterNotebook(`${keep} ${talk}`), keep);
       assert.equal(stripReaderNotebook(`${keep} ${talk}`), keep);
     }
+    assert.equal(
+      stripReaderNotebook(`TownReporter did not find a report among the documents it opened: Agenda. ${keep}`),
+      keep,
+      "the reporting after it stays",
+    );
+    const closed = "The newsroom did not open Monday after the flood. Staff worked from the library.";
+    assert.equal(stripReaderNotebook(closed), closed);
     const reported = "The budget moved money from sewer funds, TownReporter has reported.";
     assert.equal(stripReaderNotebook(reported), reported);
 });
