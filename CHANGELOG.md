@@ -4,6 +4,7 @@ Current software version: **0.9.1** (released 2026-12-29). Publication state is 
 
 ## Unreleased
 
+- **A story no longer tells readers what TownReporter did or did not find.** When a draft said that something was not confirmed or not published, and the desk could not check it, the desk put "TownReporter did not find that document among the documents it opened" into the story with a list of page titles. Now that sentence is taken out of the story. The writer's own words go to the editor's notes, and the editor still confirms the claim before Publish.
 - **Search engines can tell which page is the real one, and what a story is.** The front page, About, How we report, Corrections, Get the app, the community resources list and each resource now name their own public address (`rel=canonical`); story pages already did. Each story also carries schema.org `NewsArticle` data: headline, summary, dates, section and the paper's name. Nothing changes on screen. Without `PUBLIC_SITE_URL` (or `BETTER_AUTH_URL`) no tag is written.
 - **The model picker follows the newest models by itself.** Codex, Claude and Gemini names and the model each run uses come from the signed-in programs, so a newer model appears without a new release. A saved run that named an older model runs the newest of its family. Gemini is now **Neon** and **Helium**.
 - **Gemini is back in Automatic and failover**: DeepSeek, the local model, Codex Sol, Gemini Neon, Gemini Helium, then Claude Sonnet. A computer without `agy` passes the Gemini steps by. Opinion's order is unchanged.

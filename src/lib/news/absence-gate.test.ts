@@ -209,8 +209,8 @@ describe("multi-dot abbreviations are never split", () => {
    * abbreviation and stored the orphan. This is the end-to-end shape -- the
    * sentence that claims the absence is the one that ends "9 a.m.".
    */
-  it("leaves no orphan when the gate rewrites a sentence ending in a clock time", async () => {
-    const body = "No council agenda for the Monday meeting was posted as of 9 a.m.";
+  it("leaves no orphan when the gate cuts a sentence ending in a clock time", async () => {
+    const body = "The council meets Monday. No council agenda for the Monday meeting was posted as of 9 a.m. Residents may speak.";
     const result = await runAbsenceGate({
       headline: "Council meets",
       dek: "",
@@ -225,7 +225,7 @@ describe("multi-dot abbreviations are never split", () => {
       redraftAllowed: false,
     });
     assert.doesNotMatch(result.body, /\bm\./, `an orphan was stored: ${result.body}`);
-    assert.match(result.body, /did not find .* among the documents it opened/);
+    assert.equal(result.body, "The council meets Monday. Residents may speak.");
     assert.equal(result.gate.filter((g) => g.kind === "absence").length, 1);
   });
 });
@@ -431,7 +431,7 @@ describe("the claims-of-absence gate", () => {
     assert.match(entry.query ?? "", /^site:longmontcolorado\.gov /);
   });
 
-  it("rewrites the sentence honestly when the city really has nothing, and raises a check", async () => {
+  it("takes the sentence out when the city really has nothing, and raises a check", async () => {
     const out = await runAbsenceGate({
       ...base,
       search: searchFindingNothing,
@@ -439,10 +439,9 @@ describe("the claims-of-absence gate", () => {
     });
     assert.equal(out.needsRedraft, false);
     assert.doesNotMatch(out.body, /was obtained for this piece/);
-    assert.match(out.body, /TownReporter did not find .* among the documents it opened: /);
-    assert.match(out.body, /Rochester citizen survey/);
-    assert.match(out.integrity_notes, /VERIFY BEFORE PRINT/);
-    assert.match(out.integrity_notes, new RegExp(DOMAIN.replace(/\./g, "\\.")));
+    assert.doesNotMatch(out.body, /TownReporter|documents it opened/);
+    assert.ok(out.integrity_notes.includes(FALSE_SENTENCE), "the editor keeps the words that were cut");
+    assert.match(out.integrity_notes, /TAKEN OUT OF THE STORY/);
     assert.equal(absenceClaims(out.gate).length > 0, true);
     for (const claim of absenceClaims(out.gate)) assert.equal(claim.needsCheck, true);
   });
@@ -450,7 +449,7 @@ describe("the claims-of-absence gate", () => {
   it("cannot ask for a second redraft", async () => {
     const out = await runAbsenceGate({ ...base, search: searchFinding(), redraftAllowed: false });
     assert.equal(out.needsRedraft, false);
-    assert.match(out.body, /did not find/);
+    assert.equal(out.body.includes(FALSE_SENTENCE), false);
   });
 
   it("names the document in the sentence rather than inventing one", () => {

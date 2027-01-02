@@ -229,15 +229,15 @@ describe("the draft pipeline cannot argue from an absence it never checked", { t
     assert.ok(gate.some((g) => g.kind === "tool-talk"));
   });
 
-  it("rewrites the claim honestly and raises a check when the city really has nothing", async () => {
+  it("takes the claim out and raises a check when the city really has nothing", async () => {
     const { writes, result } = await run(answersNothing);
     assert.ok(!("error" in result), "error" in result ? result.error : "");
     if ("error" in result) return;
 
     assert.equal(writes.length, 1, "nothing found means nothing to redraft from");
     assert.doesNotMatch(result.body, /was obtained for this piece/);
-    assert.match(result.body, /did not find .* among the documents it opened/);
-    assert.match(result.integrity_notes, /VERIFY BEFORE PRINT/);
+    assert.doesNotMatch(result.body, /TownReporter did not|documents it opened/);
+    assert.match(result.integrity_notes, /TAKEN OUT OF THE STORY/);
 
     const gate = result.research_memo.gate ?? [];
     const claims = gate.filter((g) => g.kind === "absence" && g.needsCheck);

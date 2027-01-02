@@ -24,9 +24,12 @@
      actually looked for X". Now something does: every sentence that claims an
      absence triggers a real site-restricted search of the paper's own city
      domain. A hit that was not already in evidence forces one redraft with
-     that document added. No hit downgrades the sentence to the only honest
-     version of itself -- what TownReporter did not find among the documents it
-     opened -- and raises a checkbox the editor must tick before Publish.
+     that document added. No hit takes the sentence out of the story, keeps its
+     words in the editor's notes, and raises a checkbox the editor must tick
+     before Publish. Until Jan 1 2027 the sentence was replaced in the story by
+     "TownReporter did not find X among the documents it opened: ..." -- which
+     told readers about the software, not the city (Scott: "We can't have
+     anything saying that an AI wrote this").
 
   Code, not prose. A rule that lives only in a prompt is a rule the next model
   may ignore, and this one already did.
@@ -945,12 +948,53 @@ export type AbsenceGateResult = {
   needsRedraft: boolean;
 };
 
+/** Sentences line by line, so a heading or a list item never joins the sentence after it. */
+function sentencesByLine(text: string): string[] {
+  return text.split(/\n+/).flatMap(splitSentences).map((s) => s.trim()).filter(Boolean);
+}
+
 function joinTitles(titles: string[]): string {
   const kept = titles
     .map((t) => String(t ?? "").trim())
     .filter(Boolean)
     .slice(0, 3);
   return kept.length ? kept.join("; ") : "nothing that named it";
+}
+
+/** A paragraph that is only a heading has nothing to stand over once its text is cut. */
+const HEADING_ONLY = /^(?:#{1,6}\s+\S.*|\*\*[^*\n]+\*\*:?)$/;
+
+/**
+ * Cut the sentences from one story field. A heading left with nothing under it
+ * goes too. A field that would be left empty is returned as written: a missing
+ * headline is worse than a claim the editor is already asked to confirm.
+ */
+function cutClaims(text: string, claims: ReadonlySet<string>): { text: string; cut: string[] } {
+  const paragraphs = text.split(/\n{2,}/);
+  const cut: string[] = [];
+  const emptied = new Set<number>();
+  const next = paragraphs.map((paragraph, i) => {
+    const lines = paragraph.split("\n").map((line) => {
+      const { text: left, removed } = stripSentences(line, (s) => claims.has(s.trim()));
+      cut.push(...removed);
+      return removed.length ? left : line;
+    });
+    const rest = lines.filter((line) => line.trim()).join("\n");
+    if (rest === paragraph) return paragraph;
+    if (!rest) emptied.add(i);
+    return rest;
+  });
+  if (!cut.length) return { text, cut };
+  const isHeading = (i: number) => i < paragraphs.length && HEADING_ONLY.test(paragraphs[i]!.trim());
+  const kept = next.filter((paragraph, i) => {
+    if (emptied.has(i)) return false;
+    if (!isHeading(i)) return true;
+    let j = i + 1;
+    while (emptied.has(j)) j += 1;
+    return j === i + 1 || (j < paragraphs.length && !isHeading(j));
+  });
+  const out = tidy(kept.join("\n\n"));
+  return out ? { text: out, cut } : { text, cut: [] };
 }
 
 export async function runAbsenceGate(input: AbsenceGateInput): Promise<AbsenceGateResult> {
@@ -1003,10 +1047,7 @@ export async function runAbsenceGate(input: AbsenceGateInput): Promise<AbsenceGa
 
   // 2. Claims of absence. Search before the story may say a thing does not
   //    exist. This is the check the live incident had no version of.
-  const absences = splitSentences(body)
-    .concat(splitSentences(dek), splitSentences(headline))
-    .map((s) => s.trim())
-    .filter((s) => s && WORLD_ABSENCE.test(s));
+  const absences = [body, dek, headline].flatMap(sentencesByLine).filter((s) => WORLD_ABSENCE.test(s));
 
   const press = input.pressDomains ?? [];
   const verdicts = new Map<string, LadderResult>();
@@ -1020,8 +1061,6 @@ export async function runAbsenceGate(input: AbsenceGateInput): Promise<AbsenceGa
   }
 
   let needsRedraft = false;
-  const honest = (sentence: string) =>
-    `${paperName} did not find ${missingDocumentPhrase(namedDocument(sentence))} among the documents it opened: ${joinTitles(input.openedTitles)}.`;
   // "TownReporter searched <domain> and <n> more ways and found nothing" --
   // <n> is every rung of the ladder after the first, so the editor sees the
   // real count of things the app already tried, not just one search.
@@ -1035,6 +1074,21 @@ export async function runAbsenceGate(input: AbsenceGateInput): Promise<AbsenceGa
     );
   };
   const verifyLines: string[] = [];
+  /*
+    The field as a reader would see it after the cut, worked out first so each
+    gate entry can say truly whether its sentence is still in the story.
+  */
+  const unconfirmed = new Set(
+    [...verdicts].filter(([, f]) => !(f.url && input.redraftAllowed)).map(([sentence]) => sentence),
+  );
+  const cutBody = cutClaims(body, unconfirmed);
+  const cutDek = cutClaims(dek, unconfirmed);
+  const cutHeadline = cutClaims(headline, unconfirmed);
+  const stillPrinted = new Set(
+    [[body, cutBody], [dek, cutDek], [headline, cutHeadline]].flatMap(([before, after]) =>
+      (after as { cut: string[] }).cut.length ? [] : sentencesByLine(before as string),
+    ),
+  );
 
   for (const [sentence, found] of verdicts) {
     if (found.url && input.redraftAllowed) {
@@ -1050,11 +1104,13 @@ export async function runAbsenceGate(input: AbsenceGateInput): Promise<AbsenceGa
       });
       continue;
     }
-    const to = honest(sentence);
+    const left = stillPrinted.has(sentence);
     gate.push({
       kind: "absence",
       sentence,
-      action: `rewritten to what TownReporter actually did: ${to}`,
+      action: left
+        ? "left in place — removing it would have emptied the field; rewrite it before print"
+        : `taken out of the story: not found among the documents ${paperName} opened (${joinTitles(input.openedTitles)})`,
       url: found.url ?? undefined,
       query: found.query,
       steps: found.steps,
@@ -1062,6 +1118,12 @@ export async function runAbsenceGate(input: AbsenceGateInput): Promise<AbsenceGa
       needsCheck: true,
     });
     const what = missingDocumentPhrase(namedDocument(sentence));
+    if (!left) {
+      verifyLines.push(`TAKEN OUT OF THE STORY — "${sentence}" ${
+        input.searchAllowed === false ? "It was not checked externally." : `${paperName} could not confirm it.`
+      } Put it back only if you confirm it.`);
+      continue;
+    }
     verifyLines.push(
       input.searchAllowed === false ? `VERIFY BEFORE PRINT — ${what} was not checked externally. Confirm it yourself before publishing.` :
       `VERIFY BEFORE PRINT — the story says ${what} was not found. TownReporter searched ` +
@@ -1071,10 +1133,9 @@ export async function runAbsenceGate(input: AbsenceGateInput): Promise<AbsenceGa
   }
 
   if (!needsRedraft && verdicts.size) {
-    const rewriteOne = (s: string) => (verdicts.has(s.trim()) ? honest(s.trim()) : null);
-    body = rewriteSentences(body, rewriteOne).text;
-    dek = rewriteSentences(dek, rewriteOne).text;
-    headline = rewriteSentences(headline, rewriteOne).text || input.headline;
+    body = cutBody.text;
+    dek = cutDek.text;
+    headline = cutHeadline.text;
   }
 
   if (verifyLines.length) {

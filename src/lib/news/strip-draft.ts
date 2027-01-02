@@ -16,7 +16,7 @@ const TRAILER =
   own open tabs go.
 */
 export const PROCESS_NARRATION =
-  /\b(?:townreporter|the newsroom)\b[^.!?]{0,60}\b(?:has|have)\s+not\b|\bthis (?:story|piece|article|report)\b[^.!?]{0,60}\b(?:has|have)\s+not\b/i;
+  /\b(?:townreporter|the newsroom)\b[^.!?]{0,60}\b(?:has|have)\s+not\b|\b(?:townreporter|the newsroom)\s+(?:did\s+not|didn't|could\s+not|couldn't|cannot|was\s+(?:not\s+able|unable)\s+to)\s+(?:find|open|locate|obtain|read|reach|confirm|verify|establish|access|see)\b|\bthis (?:story|piece|article|report)\b[^.!?]{0,60}\b(?:has|have)\s+not\b/i;
 
 /** Abbreviations whose period ends a word, not a sentence — "St. Vrain", "U.S. 287". */
 const ABBREVIATION =

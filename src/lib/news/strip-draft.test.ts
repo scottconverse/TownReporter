@@ -240,3 +240,16 @@ it("drops a trailing ## Claims and sources heading and a *** rule left by the cu
   const body = "The vote passed 6 to 1.\n\n## Claims and sources\n\n***\n\nClaim: The vote was 6 to 1.:chatgpt-content-reference{index=\"0\"}";
   assert.equal(stripReaderNotebook(body, new Date(2026, 9, 17)), "The vote passed 6 to 1.");
 });
+
+it("the paper's own failed search is not printed: cuts 'TownReporter did not find' and 'could not open', and keeps what the paper reported", () => {
+    const keep = "The council voted 6-1 on Tuesday.";
+    for (const talk of [
+      "TownReporter did not find that document among the documents it opened: Stories of the year; www.timescall.com.",
+      "TownReporter could not open the archived page.",
+    ]) {
+      assert.equal(stripReporterNotebook(`${keep} ${talk}`), keep);
+      assert.equal(stripReaderNotebook(`${keep} ${talk}`), keep);
+    }
+    const reported = "The budget moved money from sewer funds, TownReporter has reported.";
+    assert.equal(stripReaderNotebook(reported), reported);
+});

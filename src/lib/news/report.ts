@@ -405,7 +405,7 @@ When the evidence is another newsroom's reporting:
 - Name the outlet in the body the first time you use their reporting.
 - Put the exact story URL in source_urls, and as a markdown link [Outlet](https://…) on that first mention. A homepage or /local-news index is not a story URL.
 - You are not a substitute for that paper. Send the reader there. Do not paraphrase their legal or investigative claims as if TownReporter established them.
-- If you only have a homepage or section listing, do not write a story that hangs on their headline. Say the piece exists, that TownReporter has not opened it, and put "full URL of that story" in unanswered.
+- If you only have a homepage or section listing, do not write a story that hangs on their headline. Put "full URL of that story" in unanswered, and never tell the reader what ${p.name} has or has not opened.
 
 Return ONLY JSON with keys:
 headline, dek, body, topic, source_urls (array of URLs actually used — exact document URLs, never a homepage stand-in unless the homepage is the evidence),

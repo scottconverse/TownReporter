@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { namedDocument, runAbsenceGate } from "./absence-gate.ts";
+import { missingDocumentPhrase, namedDocument, runAbsenceGate } from "./absence-gate.ts";
 
 /**
  * Unit DD1, item 4 — the absence sentence named a non-document.
@@ -46,48 +46,59 @@ function base() {
   };
 }
 
-describe("DD1 item 4 — the absence sentence parses and does not misname the list", () => {
-  it("writes a noun phrase, not the bare word Report", async () => {
-    const out = await runAbsenceGate(base());
-    assert.doesNotMatch(out.body, /did not find Report\b/, out.body);
-    assert.match(
-      out.body,
-      /TownReporter did not find a report among the documents it opened: /,
-      out.body,
-    );
-    // The list of what was opened is still there and still named.
-    assert.match(out.body, /Local Daycare closure linked to flurry/);
+describe("a story never tells the reader what the paper's software did", () => {
+  /*
+    Jan 1 2027: a drafted YMCA story read "...wants to minimize disruption to
+    families. TownReporter did not find that document among the documents it
+    opened: Longmont plans to reopen former YMCA ...; www.timescall.com; ...".
+    The writer had written an ordinary attributed sentence; the gate put that in
+    its place. The sentence is now cut and its words go to the editor.
+  */
+  const WRITTEN = "It has not confirmed that services will continue without interruption, according to 111things.";
+  const BEFORE = "Longmont says it will explore options to continue child care services.";
+
+  it("cuts the unconfirmed sentence and keeps its neighbours as written", async () => {
+    const out = await runAbsenceGate({ ...base(), body: `${BEFORE} ${WRITTEN}\n\nThe city closed the purchase in September.` });
+    assert.equal(out.body, `${BEFORE}\n\nThe city closed the purchase in September.`);
   });
 
-  it("does not present the opened thread as if it were the document searched for", async () => {
-    const out = await runAbsenceGate(base());
-    assert.doesNotMatch(
-      out.body,
-      /did not find (?:the |a )?Report among the documents it opened: Local Daycare/,
-      out.body,
-    );
+  it("hands the editor the exact words and still asks for the check", async () => {
+    const out = await runAbsenceGate({ ...base(), body: `${BEFORE} ${WRITTEN}` });
+    assert.ok(out.integrity_notes.includes(WRITTEN), out.integrity_notes);
+    const entry = out.gate.find((g) => g.kind === "absence");
+    assert.equal(entry?.needsCheck, true);
+    assert.match(entry?.action ?? "", /taken out of the story/);
   });
 
-  it("keeps a named document phrase that already reads as one", async () => {
-    const out = await runAbsenceGate({
-      ...base(),
-      body: "No city survey page confirming the closure was obtained for this piece.",
-      openedTitles: ["Recycling ordinance"],
-    });
-    assert.match(out.body, /did not find a city survey page among the documents it opened: /, out.body);
+  it("puts no paper name and no list of opened pages in any reader field", async () => {
+    const out = await runAbsenceGate({ ...base(), dek: "Parents have a date. The closure is unverified.", body: `${SOURCE_SENTENCE}\n\nStaff spoke Monday.` });
+    for (const field of [out.headline, out.dek, out.body]) {
+      assert.doesNotMatch(field, /TownReporter|documents it opened|Local Daycare closure linked/);
+    }
+    assert.equal(out.dek, "Parents have a date.");
+    assert.equal(out.body, "Staff spoke Monday.");
   });
 
-  it("still falls back to 'that document' when the sentence names none", async () => {
-    assert.equal(namedDocument("Staff said nothing publicly."), null);
-    // A sentence that claims an absence without naming a document at all --
-    // "unverified" is a trigger, and there is no noun to carry.
-    const out = await runAbsenceGate({ ...base(), body: "The closure date remains unverified." });
-    assert.match(out.body, /did not find that document among the documents it opened/);
+  it("drops a heading left with nothing under it, and no other heading", async () => {
+    const out = await runAbsenceGate({ ...base(), body: `Staff spoke Monday.\n\n## What is open\n\n${WRITTEN}\n\n## What is next\n\nA vote follows.` });
+    assert.equal(out.body, "Staff spoke Monday.\n\n## What is next\n\nA vote follows.");
   });
 
-  it("says the same phrase in the editor's check line", async () => {
-    const out = await runAbsenceGate(base());
-    assert.doesNotMatch(out.integrity_notes, /the story says Report\b/, out.integrity_notes);
-    assert.match(out.integrity_notes, /the story says a report was not found/);
+  it("cuts one line of a list and keeps the others", async () => {
+    const out = await runAbsenceGate({ ...base(), body: "Two dates matter.\n\n- The vote is Jan. 12\n- The fee is unverified\n- The pool opens in May" });
+    assert.equal(out.body, "Two dates matter.\n\n- The vote is Jan. 12\n- The pool opens in May");
+  });
+
+  it("never empties a field: the only sentence stays as written, with a check", async () => {
+    const out = await runAbsenceGate({ ...base(), headline: "Closure date unverified", body: "Staff spoke Monday." });
+    assert.equal(out.headline, "Closure date unverified");
+    assert.match(out.integrity_notes, /VERIFY BEFORE PRINT/);
+    assert.match(out.gate.find((g) => g.kind === "absence")?.action ?? "", /left in place/);
+  });
+
+  it("names the document as a phrase in the editor's check line", () => {
+    assert.equal(missingDocumentPhrase("Report"), "a report");
+    assert.equal(missingDocumentPhrase(namedDocument("No city survey page confirming it was found.")), "a city survey page");
+    assert.equal(missingDocumentPhrase(namedDocument("Staff said nothing publicly.")), "that document");
   });
 });
