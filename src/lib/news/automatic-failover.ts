@@ -214,6 +214,8 @@ export async function planAutomaticFailover(
   // and nowhere else.
   const onlyBackup = input.current === "local-model" && input.source !== "auto" && !input.allowExplicitLocalFailover;
   if (onlyBackup && !backupNext) return null;
+  // The backup may be the second step of that local pick, so an editor's run stops there.
+  if (input.current === "qwen-local" && input.source === "editor") return null;
   const reason = automaticFailoverReason(input.error);
   if (!reason && !input.current.startsWith("custom:")) return null;
   if (!reason && looksLikeContentRefusal(input.error)) return null;

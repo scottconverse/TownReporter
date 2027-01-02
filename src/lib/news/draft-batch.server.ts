@@ -655,6 +655,8 @@ export async function persistDraftBatchRuntimeSwitch(
     }>`select draft_batch_id from desk_jobs where id=${job.id} and newsroom_id=${job.newsroom_id}`;
     if (!row?.draft_batch_id) throw new Error("Draft batch permission or job lease was withdrawn.");
     const stored = attachDraftBatchRuntimeReceipt(snapshot, receipt);
+    // The local model is the last try for THIS story. The next story starts on the batch's own model again.
+    if (snapshot.modelChoice === "qwen-local" && !["local-model", "qwen-local"].includes(receipt.requestedRuntime)) return stored;
     await sql`update draft_batches set runtime_snapshot=${JSON.stringify(stored)}::jsonb where id=${row.draft_batch_id} and newsroom_id=${job.newsroom_id}`;
     const effort = "modelEffort" in snapshot ? (snapshot.modelEffort ?? null ) : null;
     await sql`update desk_jobs

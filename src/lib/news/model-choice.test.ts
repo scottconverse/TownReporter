@@ -441,7 +441,7 @@ describe("model choice contract", () => {
     assert.ok(pickerOptionText(automatic!).length <= PICKER_OPTION_TEXT_MAX);
     assert.match(
       pickerOptionTitle(automatic!),
-      /stories: Claude Sonnet 5\.6, Codex Sol 6\.2 \(balanced\), Gemini Neon \(Pro plan\), Gemini Helium \(Pro plan\), DeepSeek v4\.1 Flash 1214, then Local model\. Other work starts with DeepSeek v4\.1 Flash 1214/,
+      /stories: Claude Sonnet 5\.6, Codex Sol 6\.2 \(balanced\), Gemini Neon \(Pro plan\), Gemini Helium \(Pro plan\), DeepSeek v4\.1 Flash 1214, then Local model\. For other work: DeepSeek v4\.1 Flash 1214, Codex Sol 6\.2 \(balanced\), Gemini Neon \(Pro plan\), Gemini Helium \(Pro plan\), Claude Sonnet 5\.6, then Local model/,
     );
   });
 

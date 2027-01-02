@@ -212,6 +212,7 @@ describe("failover order with the backup set", () => {
 
   it("moves an explicit Local model pick to the backup and nowhere else", async () => {
     backupOn();
+    assert.equal(await plan("qwen-local", "editor"), null, "the backup failed too: the story stays on this computer");
     assert.equal((await plan("local-model", "editor"))?.next, "qwen-local");
     const none = await planAutomaticFailover({
       current: "local-model", source: "editor", error: DOWN,

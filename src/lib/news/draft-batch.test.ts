@@ -10,6 +10,7 @@ import {
   dismissDraftBatchForAuthenticatedEditor,
   ensureDraftBatchSchema,
   parseDraftBatchCompletion,
+  persistDraftBatchRuntimeSwitch,
   readDraftBatchForAuthenticatedEditor,
 } from "./draft-batch.server.ts";
 
@@ -260,6 +261,27 @@ describe("draft batch transaction and read", () => {
     assert.equal((savedSnapshot as { localModel: { id: string } }).localModel.id, "loaded-newsroom-model",
     );
     assert.deepEqual(job, { model_choice: "deepseek-flash", model_choice_source: "auto" });
+  });
+
+  it("moves the waiting stories to a cloud model that stepped in, but never to the local backup", async () => {
+    const batch = await startBatch([await addLead(), await addLead()]);
+    const sql = await getSql();
+    const jobs = await sql.query<{ id: number }>("select id from desk_jobs where draft_batch_id=$1 order by id", [batch.id]);
+    await sql.query("update desk_jobs set status='running',claim_token='lease' where id=$1", [jobs[0]!.id]);
+    const job = { id: jobs[0]!.id, newsroom_id: newsroomId, user_id: context.userId, claim_token: "lease" };
+    const waiting = async () =>
+      (await sql.query<{ model_choice: string }>("select model_choice from desk_jobs where id=$1", [jobs[1]!.id]))[0]!.model_choice;
+    const receipt = { requestedRuntime: "auto", requestedEffort: null, switchReason: "down", switchNote: "down" };
+    const local = {
+      runtime: "qwen-local", modelChoice: "qwen-local", transport: "local",
+      localModel: { baseUrl: "http://127.0.0.1:9/v1", id: "backup" },
+    } as never;
+    const own = await persistDraftBatchRuntimeSwitch(job, local, receipt);
+    assert.equal(own.modelChoice, "qwen-local", "this story goes on with the local model");
+    assert.equal(await waiting(), "claude-sonnet");
+    const codex = { runtime: "codex-balanced", modelChoice: "codex-balanced", model: "codex", transport: "codex" } as never;
+    await persistDraftBatchRuntimeSwitch(job, codex, receipt);
+    assert.equal(await waiting(), "codex-balanced");
   });
 
   it("server commit helper refuses empty and duplicate selections", async () => {

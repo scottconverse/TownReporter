@@ -101,7 +101,7 @@ export function pickerOptionTitle(option: ModelChoiceOption): string {
 const AUTOMATIC: ModelChoiceOption = {
   value: "auto",
   label: "Automatic",
-  get detail() { return `Recommended ladder for stories: ${ladderSentence(storyLadder())}. Other work starts with ${ladderSentence(automaticLadder().slice(0, 1))}`; },
+  get detail() { return `Recommended ladder for stories: ${ladderSentence(storyLadder())}. For other work: ${ladderSentence()}`; },
   optionDetail: "Recommended ladder",
 };
 

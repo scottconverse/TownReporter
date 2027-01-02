@@ -105,8 +105,8 @@ export async function validateDailyRuntime(
     // stored runtime that is no longer offered.
     const ladder = await handPickFailoverLadder(newsroomId);
     const at = ladder.indexOf(runtime);
-    const forward = at >= 0 ? ladder.slice(at + 1) : ladder;
-    const candidates = (forward.length ? forward : ladder).filter(
+    // The models after the pick, then the ones before it.
+    const candidates = [...ladder.slice(at + 1), ...ladder.slice(0, Math.max(at, 0))].filter(
       (choice): choice is Exclude<PickerProviderId, RetiredProviderId> =>
         choice !== runtime && (PICKER_PROVIDER_IDS as readonly string[]).includes(choice),
     ) as ForcedRuntime[];
