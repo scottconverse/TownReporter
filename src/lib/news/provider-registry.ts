@@ -1342,24 +1342,45 @@ export function storyLadder(): readonly ProviderId[] {
 }
 
 /**
- * A second home for the same DeepSeek model, used when the first refuses or
- * cannot be reached (Scott, Dec 28 2026: Ollama's monthly limit was spent and
- * every DeepSeek call failed). Both variables or nothing. The key is this
- * endpoint's own; the first endpoint's credential is never sent to it.
+ * One more place that serves the same DeepSeek model. `format` is the door the
+ * research writer uses there: "messages" (Anthropic) or "chat" (OpenAI), which
+ * deepseek-chat-format.server.ts turns into the first.
  */
-export function deepSeekSecondEndpoint(): { baseUrl: string; model: string; token: string } | null {
-  const baseUrl = env("TOWNREPORTER_DEEPSEEK_SECOND_BASE_URL");
-  const model = env("TOWNREPORTER_DEEPSEEK_SECOND_MODEL");
-  if (!baseUrl || !model) return null;
-  return {
-    baseUrl: baseUrl.replace(/\/+$/, "").replace(/\/v1$/, ""),
-    model,
-    token: env("TOWNREPORTER_DEEPSEEK_SECOND_API_KEY") || "not-needed",
-  };
+export type DeepSeekHome = { baseUrl: string; model: string; token: string; format: "messages" | "chat" };
+
+/**
+ * Every place to ask after the first refuses or cannot be reached, in order
+ * (Scott, Dec 28 2026: Ollama's monthly limit was spent and every DeepSeek call
+ * failed; Jan 1 2027: the second's weekly limit was spent too, and the paper
+ * had room for only two: "then we have a problem with the design").
+ *
+ * Source 2 is TOWNREPORTER_DEEPSEEK_SECOND_*; any number more are
+ * TOWNREPORTER_DEEPSEEK_SOURCE_<n>_*, asked from the lowest number up. Each
+ * needs its base URL and its model, or it is not used. Each key is that
+ * source's own; no source is ever sent another one's credential.
+ */
+export function deepSeekBackupHomes(): DeepSeekHome[] {
+  const names = typeof process === "undefined" ? [] : Object.keys(process.env);
+  const numbers = names
+    .map((name) => /^TOWNREPORTER_DEEPSEEK_SOURCE_(\d+)_BASE_URL$/.exec(name)?.[1])
+    .filter((n) => n !== undefined)
+    .sort((a, b) => Number(a) - Number(b));
+  return ["SECOND", ...numbers.map((n) => `SOURCE_${n}`)].flatMap((name): DeepSeekHome[] => {
+    const prefix = `TOWNREPORTER_DEEPSEEK_${name}`;
+    const baseUrl = env(`${prefix}_BASE_URL`);
+    const model = env(`${prefix}_MODEL`);
+    if (!baseUrl || !model) return [];
+    return [{
+      baseUrl: baseUrl.replace(/\/+$/, "").replace(/\/v1$/, ""),
+      model,
+      token: env(`${prefix}_API_KEY`) || "not-needed",
+      format: env(`${prefix}_FORMAT`)?.toLowerCase() === "chat" ? "chat" : "messages",
+    }];
+  });
 }
 
-/** The first endpoint's answers that the second one may be able to better. */
-export const DEEPSEEK_TRY_SECOND: ReadonlySet<number> = new Set([401, 402, 403, 404, 429, 500, 502, 503, 504, 529]);
+/** One source's answers that the next one may be able to better. */
+export const DEEPSEEK_TRY_NEXT: ReadonlySet<number> = new Set([401, 402, 403, 404, 429, 500, 502, 503, 504, 529]);
 
 /** The model the operator named for this entry in the environment, if any. */
 export function pinnedModel(entry: ProviderEntry): string | undefined {

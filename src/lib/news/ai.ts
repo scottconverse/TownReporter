@@ -26,8 +26,8 @@ import {
 import {
   KIND_BUDGETS,
   automaticLadder,
-  DEEPSEEK_TRY_SECOND,
-  deepSeekSecondEndpoint,
+  DEEPSEEK_TRY_NEXT,
+  deepSeekBackupHomes,
   type ProviderId,
   effectiveBudget,
   isAutomaticRungId,
@@ -956,10 +956,10 @@ export async function probeProvider(
       program is found (or, if truly absent, the call takes this same road).
     */
     let result = await probeOpenAi(provider);
-    // DeepSeek's second home counts as ready: both roads send the call there.
-    const second = !result.ok && isDeepSeekFlashModel(provider.model) ? deepSeekSecondEndpoint() : null;
-    if (second) {
-      const other = await probeOpenAi({ ...provider, baseUrl: `${second.baseUrl}/v1`, model: second.model, apiKey: second.token });
+    // DeepSeek is ready when any of its sources is: both roads move the call there.
+    for (const home of isDeepSeekFlashModel(provider.model) ? deepSeekBackupHomes() : []) {
+      if (result.ok) break;
+      const other = await probeOpenAi({ ...provider, baseUrl: `${home.baseUrl}/v1`, model: home.model, apiKey: home.token });
       if (other.ok) result = other;
     }
     if (!result.ok) return result;
@@ -1347,24 +1347,25 @@ export async function grokChat(
   }
 
   /*
-    DeepSeek's second home, on this road too. The Claude Code road moves there
+    DeepSeek's other sources, on this road too. The Claude Code road moves there
     inside the relay; this one did not, so a single call that came this way got
     the first server's "usage limit" and moved every waiting story to Codex
-    (Dec 29 2026). One move per call, with the second server's own token.
+    (Dec 29 2026). Each source is asked once per call, with its own token.
   */
-  let onSecondHome = false;
+  const homes = isDeepSeekFlashModel(model) ? deepSeekBackupHomes() : [];
+  let homesAsked = 0;
   // The token the request really carries, for redaction; and what the first
-  // server said, so its quota stop is still read when the second fails too.
+  // server said, so its quota stop is still read when the others fail too.
   let sentKey = llm.apiKey;
   let firstHomeFailure = "";
-  const moveToSecondHome = (): boolean => {
-    const second = !onSecondHome && isDeepSeekFlashModel(model) ? deepSeekSecondEndpoint() : null;
-    if (!second) return false;
-    onSecondHome = true;
-    url = `${second.baseUrl}/v1/chat/completions`;
-    payload.model = second.model;
-    headers.Authorization = `Bearer ${second.token}`;
-    sentKey = second.token;
+  const moveToNextHome = (): boolean => {
+    const home = homes[homesAsked];
+    if (!home) return false;
+    homesAsked += 1;
+    url = `${home.baseUrl}/v1/chat/completions`;
+    payload.model = home.model;
+    headers.Authorization = `Bearer ${home.token}`;
+    sentKey = home.token;
     return true;
   };
   const httpFailure = (status: number, body: Parameters<typeof providerHttpError>[2]): string =>
@@ -1421,8 +1422,8 @@ export async function grokChat(
         } catch (err) {
           if (!isTimeout(err)) {
             const unreachable = transportError(err);
-            if (moveToSecondHome()) {
-              firstHomeFailure = `\n\nThe first server said: ${unreachable}`;
+            if (moveToNextHome()) {
+              firstHomeFailure ||= `\n\nThe first server said: ${unreachable}`;
               continue;
             }
           }
@@ -1432,12 +1433,12 @@ export async function grokChat(
             meta: openAiMeta(undefined, isTimeout(err)),
           };
         }
-        if (DEEPSEEK_TRY_SECOND.has(res.status)) {
+        if (DEEPSEEK_TRY_NEXT.has(res.status)) {
           const refused = res.clone();
-          if (moveToSecondHome()) {
+          if (moveToNextHome()) {
             const refusal = await refused.text().catch(() => "");
-            firstHomeFailure = `\n\nThe first server said: ${providerHttpError(failureLabel, res.status, refusal, llm.apiKey)}`;
-            // Not recorded as a cloud warning: that would show DeepSeek as not ready while the second answers.
+            firstHomeFailure ||= `\n\nThe first server said: ${providerHttpError(failureLabel, res.status, refusal, llm.apiKey)}`;
+            // Not recorded as a cloud warning: that would show DeepSeek as not ready while another source answers.
             await res.body?.cancel().catch(() => undefined);
             continue;
           }
@@ -1458,7 +1459,7 @@ export async function grokChat(
             return { ok: false, error: transportError(err), meta: openAiMeta(undefined, isTimeout(err)) };
           }
           retryFailureDetail = httpFailure(res.status, rejectedBody);
-          if (!onSecondHome) await recordOllamaCloudCall(llm.baseUrl, model, res.status, rejectedBody, llm.apiKey);
+          if (!homesAsked) await recordOllamaCloudCall(llm.baseUrl, model, res.status, rejectedBody, llm.apiKey);
           if (timeoutMs < 30_000 || remaining() <= 1_000) {
             return { ok: false, error: retryFailureDetail, meta: openAiMeta() };
           }
@@ -1504,7 +1505,7 @@ export async function grokChat(
           delete payload.tools;
           continue;
         }
-        if (!res.ok && !onSecondHome) await recordOllamaCloudCall(llm.baseUrl, model, res.status, responseText, llm.apiKey);
+        if (!res.ok && !homesAsked) await recordOllamaCloudCall(llm.baseUrl, model, res.status, responseText, llm.apiKey);
         try {
           body = JSON.parse(responseText) as typeof body;
         } catch {
@@ -1544,7 +1545,7 @@ export async function grokChat(
           };
         }
         if (body.error) {
-          if (!onSecondHome) await recordOllamaCloudCall(llm.baseUrl, model, 500, body, llm.apiKey);
+          if (!homesAsked) await recordOllamaCloudCall(llm.baseUrl, model, 500, body, llm.apiKey);
           const detail = typeof body.error === "string" ? body.error : body.error.message;
           // A custom endpoint is outside TownReporter's control. Its error body may
           // reflect an Authorization header; retain its message after redacting the key.
@@ -1636,7 +1637,7 @@ export async function grokChat(
           }
           return { ok: false, error: "Empty model response", meta: openAiMeta(body) };
         }
-        if (!onSecondHome) await recordOllamaCloudCall(llm.baseUrl, model, res.status, "");
+        if (!homesAsked) await recordOllamaCloudCall(llm.baseUrl, model, res.status, "");
         return { ok: true, text, meta: openAiMeta(body) };
       }
     });

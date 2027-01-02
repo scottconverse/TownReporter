@@ -2,7 +2,8 @@
  * each unguessable route owns its endpoint, credential and observer. */
 import { randomUUID } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
-import { DEEPSEEK_TRY_SECOND, deepSeekRunEffort, deepSeekSecondEndpoint, isDeepSeekFlashModel, type ModelEffort } from "./provider-registry.ts";
+import { answerFromChatHome, type MessagesPayload } from "./deepseek-chat-format.server.ts";
+import { DEEPSEEK_TRY_NEXT, deepSeekBackupHomes, deepSeekRunEffort, isDeepSeekFlashModel, type DeepSeekHome, type ModelEffort } from "./provider-registry.ts";
 
 export type DeepSeekRelayEvidence = {
   kind: "messages" | "tool-use";
@@ -75,8 +76,8 @@ async function startListener(): Promise<string> {
       for await (const chunk of req) chunks.push(Buffer.from(chunk));
       let body = Buffer.concat(chunks);
       let evidence: DeepSeekRelayEvidence | undefined;
-      let second: ReturnType<typeof deepSeekSecondEndpoint> = null;
-      let secondBody = body;
+      let homes: DeepSeekHome[] = [];
+      let messages: MessagesPayload = {};
       if (suffix === "/v1/messages" && req.method === "POST") {
         const payload = JSON.parse(body.toString("utf8"));
         /*
@@ -107,9 +108,9 @@ async function startListener(): Promise<string> {
             ? message.content.filter(block => block?.type === "tool_result").length : 0), 0)
           : 0;
         body = Buffer.from(JSON.stringify(payload));
-        // Only the DeepSeek desk model has a second home.
-        second = isDeepSeekFlashModel(String(payload.model)) ? deepSeekSecondEndpoint() : null;
-        if (second) secondBody = Buffer.from(JSON.stringify({ ...payload, model: second.model }));
+        // Only the DeepSeek desk model has other homes.
+        homes = isDeepSeekFlashModel(String(payload.model)) ? deepSeekBackupHomes() : [];
+        messages = payload;
         evidence = {
           kind: "messages",
           effort: route.effort,
@@ -131,12 +132,12 @@ async function startListener(): Promise<string> {
         emit(route, evidence);
       }
       const send = (to: URL, sendHeaders: IncomingHttpHeaders, content: Buffer, next: (() => void) | null) => {
-      // Once the second endpoint has the request, nothing here may touch `res`.
+      // Once the next source has the request, nothing here may touch `res`.
       let handedOver = false;
       const upstream = (to.protocol === "https:" ? https : http).request(to, {
         method: req.method, headers: sendHeaders,
       }, response => {
-        if (next && DEEPSEEK_TRY_SECOND.has(response.statusCode ?? 0)) {
+        if (next && DEEPSEEK_TRY_NEXT.has(response.statusCode ?? 0)) {
           handedOver = true;
           response.on("error", () => {});
           response.resume();
@@ -184,12 +185,37 @@ async function startListener(): Promise<string> {
       res.on("close", () => upstream.destroy());
       upstream.end(content);
       };
-      const backup = second;
-      send(target, headers, body, backup && (() => send(
-        new URL(`${backup.baseUrl}${suffix}${path.search}`),
-        { ...headers, authorization: `Bearer ${backup.token}`, "content-length": String(secondBody.length) },
-        secondBody, null,
-      )));
+      const noteToolUse = (toolId: string, toolName: string) => {
+        if (!evidence) return;
+        evidence = { ...evidence, kind: "tool-use", toolUses: evidence.toolUses + 1, toolId, toolName };
+        emit(route, evidence);
+      };
+      // Ask the sources in order; the last one's answer stands, whatever it is.
+      const askHome = (index: number): (() => void) | null => {
+        const home = homes[index];
+        if (!home) return null;
+        const next = askHome(index + 1);
+        if (home.format === "chat") return () => {
+          const gone = new AbortController();
+          res.on("close", () => { if (!res.writableFinished) gone.abort(); });
+          answerFromChatHome({
+            payload: messages, home, res, signal: gone.signal,
+            tryNext: next ? DEEPSEEK_TRY_NEXT : new Set(), onToolUse: noteToolUse,
+          }).then(answered => { if (!answered) next?.(); }, () => {
+            if (!res.headersSent) res.writeHead(502).end("DeepSeek relay upstream failed.");
+            else res.destroy();
+          });
+        };
+        return () => {
+          const content = Buffer.from(JSON.stringify({ ...messages, model: home.model }));
+          send(
+            new URL(`${home.baseUrl}${suffix}${path.search}`),
+            { ...headers, authorization: `Bearer ${home.token}`, "content-length": String(content.length) },
+            content, next,
+          );
+        };
+      };
+      send(target, headers, body, askHome(0));
     } catch {
       if (!res.headersSent) res.writeHead(502).end("DeepSeek relay request failed.");
       else res.destroy();

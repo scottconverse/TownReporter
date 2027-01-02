@@ -5784,6 +5784,32 @@
   color: var(--fg);
   font-family: var(--fb);
 }
+/* "Run it on another model" also opens in the narrow rail. The picker's own two
+   columns need 260px or more, so there it ran over the edge of its box and the
+   list was cut to "Automatic — ..." (Scott, Jan 1 2027). One column, full width. */
+.desk-ltr.astra .job-card-repick,
+.desk-ltr.astra .job-card-repick > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.desk-ltr.astra .job-card-repick > div {
+  margin-top: 0;
+}
+.desk-ltr.astra .job-card-repick :is(.model-picker, .model-picker.compact, .local-model-picker) {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  margin: 0;
+}
+.desk-ltr.astra .job-card-repick :is(.model-picker, .local-model-picker) > * {
+  grid-column: 1;
+  min-width: 0;
+}
+.desk-ltr.astra .job-card-repick select {
+  min-height: 44px;
+}
 .desk-ltr.astra .job-card.compact {
   gap: 8px;
   padding: 12px;

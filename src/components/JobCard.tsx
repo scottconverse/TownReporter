@@ -393,7 +393,7 @@ export function DeskJobCard({
         nextModelLabel={retryPreview.data?.label}
       />
       {job.kind === "draft" && job.status === "queued" ? (
-        <div className="job-card-quiet">
+        <div className="job-card-quiet job-card-repick">
           <button type="button" className="btn" onClick={() => setShowModelPicker(value => !value)}>Run it on another model</button>
           {showModelPicker ? <div>
             <ModelPicker value={queueModel} onChange={setQueueModel} compact />

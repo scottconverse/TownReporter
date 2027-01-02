@@ -425,15 +425,25 @@ story draft then starts on that model. If its run fails, DeepSeek writes the
 story in a new folder, and the draft says so. Scans, Opinion and meeting stories
 keep their order. Remove the line to go back.
 
-### A second home for DeepSeek
+### More sources for DeepSeek
 
-DeepSeek can be served from two places. Set
+DeepSeek can be served from as many places as you have. For the second, set
 `TOWNREPORTER_DEEPSEEK_SECOND_BASE_URL` and `TOWNREPORTER_DEEPSEEK_SECOND_MODEL`
 (and `TOWNREPORTER_DEEPSEEK_SECOND_API_KEY` if that server needs a key). When the
 first server has no credit, refuses the sign-in, returns a server error or cannot
 be reached, the same request goes to the second one. The first server is asked
-first every time. The first server's key is never sent to the second. This covers
+first every time. No server is ever sent another server's key. This covers
 every DeepSeek call, with or without the Claude Code program.
+
+For the third and every later one, use its number:
+`TOWNREPORTER_DEEPSEEK_SOURCE_3_BASE_URL`, `TOWNREPORTER_DEEPSEEK_SOURCE_3_MODEL`
+and, if needed, `TOWNREPORTER_DEEPSEEK_SOURCE_3_API_KEY`. Then `SOURCE_4`, and so
+on. They are asked from the lowest number up. There is no limit.
+
+A source must answer the Anthropic `/v1/messages` format. If it has only the
+OpenAI `/v1/chat/completions` format, as OpenCode Go has, add
+`TOWNREPORTER_DEEPSEEK_SOURCE_3_FORMAT=chat` (or `..._SECOND_FORMAT=chat`) and
+TownReporter translates. Web searches then use TownReporter's own search.
 
 ### One measured comparison
 
