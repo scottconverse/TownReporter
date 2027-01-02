@@ -331,7 +331,7 @@ export async function answerFromChatHome(input: {
       // Pieces of several calls can arrive mixed. Each call is collected whole
       // and written once, at the end; the pings keep the line alive until then.
       for (const piece of delta.tool_calls ?? []) {
-        const key = piece.index ?? piece.id ?? calls.at(-1)?.key ?? 0;
+        const key = piece.index ?? (piece.id || undefined) ?? calls.at(-1)?.key ?? 0;
         let call = calls.find((c) => c.key === key);
         if (!call) {
           call = { key, id: piece.id || `call_${Date.now()}_${calls.length}`, name: piece.function?.name ?? "", args: "" };
@@ -360,7 +360,8 @@ export async function answerFromChatHome(input: {
     } catch {
       // Out of room in the middle of a call: the stop reason says so, and the half call is not run.
       if (stop === "max_tokens") continue;
-      throw new Error(CUT_OFF);
+      // A whole call with a slip in it goes on as it is: the writer program tells the model to correct it.
+      if (!payload.stream) throw new Error(CUT_OFF);
     }
     begin().addInput(begin().start({ type: "tool_use", id: call.id, name: call.name, input: {} }), args);
     input.onToolUse?.(call.id, call.name);

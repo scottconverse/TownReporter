@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { grokChat } from "./ai.ts";
+import { automaticFailoverReason } from "./automatic-failover.ts";
 import { answerFromChatHome, toChatRequest, type MessagesPayload } from "./deepseek-chat-format.server.ts";
 import { deepSeekRelayRoute, type DeepSeekRelayEvidence } from "./deepseek-relay.server.ts";
 import { deepSeekBackupHomes } from "./provider-registry.ts";
@@ -189,12 +190,20 @@ describe("faults a chat source can have", () => {
     assert.equal(body.stop_reason, "max_tokens");
     assert.deepEqual(body.content.map((c: { type: string }) => c.type), ["text"]);
   });
-  it("says what the first source said when the last one cannot be reached", async () => {
+  it("hands a whole but badly written tool call to the writer program, which can correct it", async () => {
+    reply.three = stream(delta({ tool_calls: [callPiece(undefined, "c1", "Write", '{"text":')] }), delta({ tool_calls: [callPiece(undefined, "", undefined, '"a "b""}')] }, "tool_calls"));
+    const sent = events((await relay({ stream: true })).text) as unknown as { type: string; delta?: { partial_json?: string } }[];
+    assert.equal(sent.map((e) => e.delta?.partial_json ?? "").join(""), '{"text":"a "b""}');
+    assert.equal(sent.at(-1)?.type, "message_stop");
+  });
+  it("still moves the story to another model when no source answers", async () => {
     for (const format of ["chat", "messages"]) {
       set({ SOURCE_3_BASE_URL: "http://127.0.0.1:9", SOURCE_3_FORMAT: format });
-      const got = await relay({});
-      assert.equal(got.status, 429);
-      assert.match(got.text, /first DeepSeek server refused \(429\)/);
+      for (const [status, reason] of [[429, "quota"], [402, "unavailable"], [404, "unavailable"]] as const) {
+        reply.one = reply.two = refuse(status);
+        const got = await relay({});
+        assert.equal(automaticFailoverReason(`API Error: ${got.status} ${got.text}`), reason, `${format} ${status}`);
+      }
     }
   });
   it("does not use a source whose address is no address", () => {

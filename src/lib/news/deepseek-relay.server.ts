@@ -131,15 +131,16 @@ async function startListener(): Promise<string> {
         if (route.token === "ollama" && headers.authorization === "Bearer ollama") evidence.forwardedAuthorization = "Bearer ollama";
         emit(route, evidence);
       }
-      // When no source answers, say what the first one said: "usage limit" and
-      // "not reachable" send the story down different roads.
-      let firstRefusal = 0;
+      // When no source answers but one said "limit reached", say that: the story
+      // then moves to the next model for the right reason. Every other refusal
+      // ends as before, as "not reachable".
+      let limitReached = false;
       const giveUp = () => {
         if (res.headersSent) { res.destroy(); return; }
-        if (!firstRefusal) { res.writeHead(502).end("DeepSeek relay upstream failed."); return; }
-        res.writeHead(firstRefusal, { "content-type": "application/json" }).end(JSON.stringify({
+        if (!limitReached) { res.writeHead(502).end("DeepSeek relay upstream failed."); return; }
+        res.writeHead(429, { "content-type": "application/json" }).end(JSON.stringify({
           type: "error",
-          error: { type: firstRefusal === 429 ? "rate_limit_error" : "api_error", message: `The first DeepSeek server refused (${firstRefusal}) and no other one answered.` },
+          error: { type: "rate_limit_error", message: "DeepSeek usage limit reached (429), and no other DeepSeek server answered." },
         }));
       };
       const send = (to: URL, sendHeaders: IncomingHttpHeaders, content: Buffer, next: (() => void) | null) => {
@@ -150,7 +151,7 @@ async function startListener(): Promise<string> {
       }, response => {
         if (next && DEEPSEEK_TRY_NEXT.has(response.statusCode ?? 0)) {
           handedOver = true;
-          firstRefusal ||= response.statusCode ?? 0;
+          limitReached ||= response.statusCode === 429;
           response.on("error", () => {});
           response.resume();
           next();
