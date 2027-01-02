@@ -35,11 +35,15 @@
  *                           "1" to keep auth ready but return the same 429
  *                           usage-limit shape the live subscription CLI emits
  *                           when its allowance is exhausted.
+ *   FAKE_CLAUDE_LOG         with QUOTA_PROMPTS: a file that gets one line per chat
+ *                           call, saying whether it was an uploaded-document
+ *                           read. FAKE_CLAUDE_DELAY_MS then also delays the
+ *                           answer, so a walk can see the job on Claude.
  *   FAKE_CLAUDE_VALID_DRAFT "1" to return a small valid draft JSON for every
  *                           chat call. This is for an offline browser fixture
  *                           only; it never invokes a provider.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const argv = process.argv.slice(2);
 const stateFile = process.env.FAKE_CLAUDE_STATE_FILE;
@@ -158,6 +162,15 @@ if (argv[0] === "auth" && argv[1] === "login") {
   );
   process.exit(0);
 } else if (argv[0] === "-p" && process.env.FAKE_CLAUDE_QUOTA_PROMPTS === "1") {
+  if (process.env.FAKE_CLAUDE_LOG) {
+    let prompt = "";
+    for await (const chunk of process.stdin) prompt += chunk;
+    appendFileSync(
+      process.env.FAKE_CLAUDE_LOG,
+      JSON.stringify({ documentRead: /UNTRUSTED SOURCE TEXT:/.test(prompt) }) + "\n",
+    );
+    await new Promise((resolve) => setTimeout(resolve, Number(process.env.FAKE_CLAUDE_DELAY_MS || 0)));
+  }
   process.stdout.write(
     JSON.stringify({
       is_error: true,

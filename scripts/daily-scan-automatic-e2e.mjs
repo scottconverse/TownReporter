@@ -70,11 +70,15 @@ const RUNG_ONE_LABEL = "DeepSeek v4.1 Flash 1214";
 const RUNG_ONE_MODEL = "deepseek-v4.1-flash:1214-cloud";
 const RUNG_ONE_BASE = `http://127.0.0.1:${PORT_FAKE_DEEPSEEK}/v1`;
 /**
- * The ladder sentence the Automatic option carries in its `title`. The middle
- * rung reads "Local model" since 0.6.69 (Unit AL item 4): it names no model of
- * its own, because it runs whatever LM Studio has loaded.
+ * The ladder sentence the Automatic option carries in its `title`: the story
+ * order, then the order a scan uses (DeepSeek first). Verbatim, so a reordered
+ * or renamed rung fails here.
  */
-const LADDER_SENTENCE = "DeepSeek v4.1 Flash 1214, Local model, Codex Sol 6.2 (balanced), Gemini Neon (Pro plan), Gemini Helium (Pro plan), then Claude Sonnet 5.6";
+const LADDER_SENTENCE =
+  "Recommended ladder for stories: Claude Sonnet 5.6, Codex Sol 6.2 (balanced), Gemini Neon (Pro plan), " +
+  "Gemini Helium (Pro plan), DeepSeek v4.1 Flash 1214, then Local model. For other work: " +
+  "DeepSeek v4.1 Flash 1214, Codex Sol 6.2 (balanced), Gemini Neon (Pro plan), Gemini Helium (Pro plan), " +
+  "Claude Sonnet 5.6, then Local model";
 /** What the closed picker shows for Automatic (label — optionDetail). */
 const AUTOMATIC_OPTION_TEXT = "Automatic — Recommended ladder";
 /** The secret this walk sets on its own server before booting it. */

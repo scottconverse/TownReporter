@@ -113,7 +113,7 @@ jobs:
           check run_desk_production_regression '^(scripts/desk-production-regression\.mjs)$'
           check run_scan_refresh_browser '^(scripts/scan-refresh-old-merge-falsification\.mjs|scripts/scan-refresh-runtime-proof\.mjs)$'
           check run_provider_signin '^(scripts/provider-signin-e2e\.mjs)$'
-          check run_story_quota_failover '^(scripts/story-quota-failover-e2e\.mjs)$'
+          check run_story_quota_failover '^(scripts/story-quota-failover-e2e\.mjs|scripts/fakes/fake-claude-cli\.mjs)$'
           check run_custom_api_ui '^(scripts/custom-api-ui-acceptance\.mjs)$'
           check run_dark_picker '^(scripts/dark-picker-e2e\.mjs)$'
           check run_scan_desk '^(scripts/scan-desk-e2e\.mjs)$'
@@ -884,19 +884,13 @@ jobs:
           }
           node scripts/provider-signin-e2e.mjs
 
-  # Automatic walks its ladder in rank order -- DeepSeek v4.1 Flash, then
-  # whichever model LM Studio has loaded ("Local model" since 0.6.69, Unit AL
-  # item 4), then Codex Terra -- and finishes on the first rung
-  # that is ready. It shipped with unit tests only -- never driven through the
-  # desk. Model-free, same trick as provider-signin: the walk starts
-  # fake-deepseek-endpoint.mjs (an OpenAI-compatible rung 1 that can answer its
-  # readiness probe and then fail a real call the way the test needs),
-  # fake-lmstudio-endpoint.mjs (rung 2's server, on 1234 because that is how
-  # local discovery recognizes an LM Studio one, whose one model reports itself
-  # NOT loaded so the rung has nothing to run), and
-  # fake-codex-cli.mjs with FAKE_CODEX_VALID_DRAFT=1 as the last rung. Nothing
-  # here spends allowance or touches a real credential. See the walk under
-  # scripts/, named for what it proves.
+  # A story draft on Automatic tries Claude Sonnet, Codex, Gemini, DeepSeek, then
+  # the local model. The walk proves, in a browser, that a first rung that is not
+  # ready is walked past to Codex, and that a DeepSeek pick made by hand hops to
+  # Codex on its quota. Model-free: fake-deepseek-endpoint.mjs,
+  # fake-lmstudio-endpoint.mjs (on 1234, nothing loaded) and fake-codex-cli.mjs.
+  # Nothing here spends allowance or touches a real credential. See the walk
+  # under scripts/, named for what it proves.
   failover:
     needs: changes
     if: needs.changes.outputs.run_failover == 'true'
@@ -912,13 +906,15 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - name: A dead first rung and a quota failure both land on Codex Terra
+      - name: A first rung that is not ready and a quota failure both land on Codex
         env:
           BETTER_AUTH_SECRET: ci-failover-secret-not-for-production
           PORT: "3317"
           HOST: 127.0.0.1
           FAILOVER_BASE_URL: http://127.0.0.1:3317
           TOWNREPORTER_DEEPSEEK_BASE_URL: http://127.0.0.1:3318/v1
+          # No such program: Claude, the first rung for a story, is not ready.
+          CLAUDE_CLI_PATH: scripts/fakes/no-claude-program
           CODEX_CLI_PATH: scripts/fakes/fake-codex-cli.mjs
           FAKE_CODEX_SIGNED_IN: "1"
           FAKE_CODEX_VALID_DRAFT: "1"
@@ -1030,13 +1026,18 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - name: A first-rung quota failure preserves the uploaded document through Codex Terra
+      - name: A Claude usage limit on Automatic preserves the uploaded document through Codex
         env:
           BETTER_AUTH_SECRET: ci-story-quota-secret-not-for-production
           PORT: "3320"
           HOST: 127.0.0.1
           STORY_QUOTA_FAILOVER_BASE_URL: http://127.0.0.1:3320
           TOWNREPORTER_DEEPSEEK_BASE_URL: http://127.0.0.1:3321/v1
+          CLAUDE_CLI_PATH: scripts/fakes/fake-claude-cli.mjs
+          FAKE_CLAUDE_SIGNED_IN: "1"
+          FAKE_CLAUDE_QUOTA_PROMPTS: "1"
+          FAKE_CLAUDE_DELAY_MS: "4000"
+          FAKE_CLAUDE_LOG: /tmp/story-quota-claude.log
           CODEX_CLI_PATH: scripts/fakes/fake-codex-cli.mjs
           FAKE_CODEX_SIGNED_IN: "1"
           FAKE_CODEX_VALID_DRAFT: "1"

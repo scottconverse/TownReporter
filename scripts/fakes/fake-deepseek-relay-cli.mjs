@@ -2,7 +2,7 @@
 /*
   A stand-in Claude Code CLI that goes the DeepSeek road (phase0b, walk run 2).
 
-  WHY. scripts/failover-e2e.mjs proves Automatic's ladder without a CLI (the CI
+  WHY. scripts/failover-e2e.mjs proves the ladder without a CLI (the CI
   runner has none). A live paper DOES have one, and then a DeepSeek call takes a
   different road: `claudeCodeChat` / `claudeCodeAgentRun`
   (src/lib/news/ai-claude-code.server.ts:402 and :683) open a relay route
@@ -28,6 +28,16 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
+
+/*
+  The desk's readiness probe for Claude. This stand-in is not signed in to
+  Claude, so the Claude rung reads NOT READY. DeepSeek's road only needs the
+  program: it brings its own relay address and credential.
+*/
+if (args[0] === "auth" && args[1] === "status") {
+  process.stdout.write(JSON.stringify({ loggedIn: false }) + "\n");
+  process.exit(1);
+}
 const argValue = (name) => {
   const index = args.indexOf(name);
   return index < 0 ? undefined : args[index + 1];

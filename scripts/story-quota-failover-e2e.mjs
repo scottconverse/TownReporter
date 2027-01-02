@@ -1,60 +1,44 @@
 #!/usr/bin/env node
 /**
- * Browser acceptance for the real Story failure that prompted this repair
- * (0.6.63 Unit Y2, on the new Automatic ladder).
+ * Browser acceptance for the real Story failure that prompted this repair: an
+ * uploaded packet must survive a usage limit on the model Automatic picked.
  *
- * WHAT THIS PROVED FOR THE OLD LADDER. Codex Sol 6.1 (balanced) was rung 1 and Claude
- * Sonnet rung 2. An editor uploaded a real packet, left the writing model on
- * Automatic, and Codex's own readiness probe SUCCEEDED -- so the job was
- * enqueued on Codex -- and then its very first uploaded-document read came
- * back as a provider-shaped usage limit. Automatic had to move the same saved
- * document to the next rung and land a draft that still carried the packet's
- * exact evidence marker. The point was that the upload is retained across the
- * switch: the failure happened on the document read, not the write, and the
- * finished story proved the document survived it.
+ * An editor uploads a real document and leaves the writing model on Automatic.
+ * A story draft on Automatic starts with Claude Sonnet (`storyLadder`,
+ * provider-registry.ts). Claude's readiness probe succeeds, so the job is
+ * enqueued on it, and then its first uploaded-document read comes back as a
+ * usage limit. Automatic has to move the same saved document to Codex, the next
+ * rung, and land a draft that still carries the packet's exact evidence marker.
+ * The failure happens on the document read, not the write, so the finished
+ * story proves the document survived the switch.
  *
- * WHAT IT PROVES NOW. Rung 1 is DeepSeek v4.1 Flash, an OpenAI-compatible
- * endpoint, so the readiness probe is a real HTTP GET and the document read is
- * a real HTTP POST -- this walk starts a fake of that endpoint
- * (scripts/fakes/fake-deepseek-endpoint.mjs) in its quota mode: /models
- * answers 200 (the rung is genuinely ready and gets pinned BEFORE the job
- * exists), /chat/completions answers a provider-shaped 429 (the rung is
- * genuinely out of quota moments later). Rung 2, "Local model", is skipped for
- * the reason the desk now records -- nothing is loaded in LM Studio, since
- * 0.6.69 (Unit AL item 4) the rung runs whatever that server has loaded rather
- * than a model of its own -- via
- * scripts/fakes/fake-lmstudio-endpoint.mjs on port 1234. Rung 3 is
- * scripts/fakes/fake-codex-cli.mjs with FAKE_CODEX_VALID_DRAFT=1, and it is
- * Codex Sol 6.1 (balanced) that reads the retained document and writes the story.
+ * The receipt on the job row names Claude while it runs (caught by the page's
+ * own poll), then names Codex as what ran while still saying Automatic was asked
+ * for. A mid-run hop records no skipped rung: `planAutomaticFailover` returns
+ * only {next,label,reason}.
  *
- * So the SAME shape is proven against the new ladder, and one thing more: the
- * receipt on the job row names the model Automatic actually pinned (rung 1,
- * caught by the page's own poll before the hop rewrites it), then names Codex
- * Terra as what ran while still saying Automatic was asked for -- not just the
- * model it ended on. What it does NOT name is the rung the mid-run hop passed
- * over on its way: `planAutomaticFailover` returns only {next,label,reason}
- * (automatic-failover.ts:158-184) and the hop writes only the choice, the stage
- * and the note (desk.ts:1375), so a runtime hop's skipped rung lives in no
- * column at all. This walk asserts that absence instead of asserting a key the
- * product never writes; the rung that IS recorded as skipped -- at preflight,
- * where the ladder really walks past one -- is scripts/failover-e2e.mjs's
- * draft 1. The fake's delay stands in for provider thinking time so the running
- * job can actually be observed in both states -- pinned, then switched.
+ * Model-free: Claude is scripts/fakes/fake-claude-cli.mjs answering every chat
+ * call with a usage limit, Codex is scripts/fakes/fake-codex-cli.mjs with
+ * FAKE_CODEX_VALID_DRAFT=1. A fake DeepSeek endpoint and a fake LM Studio
+ * server are up too, and the walk proves neither is needed: for a story they
+ * come after Codex.
  *
  *   STORY_QUOTA_FAILOVER_BASE_URL=http://127.0.0.1:3320 \
  *   TOWNREPORTER_DEEPSEEK_BASE_URL=http://127.0.0.1:3321/v1 \
+ *   CLAUDE_CLI_PATH=scripts/fakes/fake-claude-cli.mjs \
+ *   FAKE_CLAUDE_SIGNED_IN=1 FAKE_CLAUDE_QUOTA_PROMPTS=1 FAKE_CLAUDE_DELAY_MS=4000 \
+ *   FAKE_CLAUDE_LOG=/tmp/story-quota-claude.log \
  *   CODEX_CLI_PATH=scripts/fakes/fake-codex-cli.mjs \
  *   FAKE_CODEX_SIGNED_IN=1 FAKE_CODEX_VALID_DRAFT=1 FAKE_CODEX_DELAY_MS=1500 \
  *   node scripts/story-quota-failover-e2e.mjs
  *
- * On a machine that already runs LM Studio on 1234 with a chat model LOADED,
- * rung 2 is runnable and this walk would call it for real -- so it checks the
- * load state and refuses, naming the model (see `ensureRungTwoServer`). Pin the
- * rung with TOWNREPORTER_QWEN_MODEL=<a model that server does not have> to run
- * it there instead.
+ * On a machine that already runs LM Studio on 1234 with a chat model LOADED the
+ * walk refuses, naming the model (see `ensureLocalServer`). Pin the rung with
+ * TOWNREPORTER_QWEN_MODEL=<a model that server does not have> to run it there.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -68,28 +52,24 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** This walk's own listen ports; see scripts/integration-ports-are-unique.test.mjs. */
 const PORT_STORY_QUOTA_FAILOVER = 3320;
 const PORT_FAKE_DEEPSEEK = 3321;
-/* Rung 2's server is not a port of this walk's own: it is LM Studio's address,
+/* The local server is not a port of this walk's own: it is LM Studio's address,
    imported so both ladder walks share one declaration (./fakes/lmstudio-address.mjs). */
 
 const DEEPSEEK_BASE = `http://127.0.0.1:${PORT_FAKE_DEEPSEEK}/v1`;
 
 // Verbatim from src/lib/news/provider-registry.ts and automatic-failover.ts.
-const DEEPSEEK_LABEL = "DeepSeek v4.1 Flash 1214";
-const TERRA_LABEL = "Codex Sol 6.1 (balanced)";
+const CLAUDE_LABEL = "Claude Sonnet 5.6";
+const CODEX_LABEL = "Codex Sol 6.2 (balanced)";
 /* The durable note is the trail "<reason> → <destination>" that
    appendStoryFailoverNote builds (automatic-failover.ts:225-239), not the
    friendly sentence; the story page prints it as "Model note: ..."
    (desk.story.$leadId.tsx:3832). */
-const SWITCH_NOTE = `${DEEPSEEK_LABEL} reached its usage limit → ${TERRA_LABEL}`;
-/** The pin, when the operator set one: rung 2 then asks for this exact model. */
+const SWITCH_NOTE = `${CLAUDE_LABEL} reached its usage limit → ${CODEX_LABEL}`;
+/** The pin, when the operator set one: the local rung then asks for this exact model. */
 const PINNED_MODEL = (process.env.TOWNREPORTER_QWEN_MODEL || "").trim();
 
-/**
- * Long enough that the pinned-but-not-yet-failed job is observable between the
- * page's 2s polls (the receipt has to be caught naming rung 1), while standing
- * in for nothing more than a provider taking its time to answer.
- */
-const DEEPSEEK_DELAY_MS = 4_000;
+/** One line per Claude chat call (scripts/fakes/fake-claude-cli.mjs). */
+const CLAUDE_LOG = (process.env.FAKE_CLAUDE_LOG || "").trim();
 
 const base = checkedUrl(
   process.env.STORY_QUOTA_FAILOVER_BASE_URL || `http://127.0.0.1:${PORT_STORY_QUOTA_FAILOVER}`,
@@ -156,8 +136,8 @@ function preconditions() {
   if (declared !== DEEPSEEK_BASE) {
     problems.push(
       `TOWNREPORTER_DEEPSEEK_BASE_URL must be ${DEEPSEEK_BASE} (the fake this walk starts); got ` +
-        `${JSON.stringify(process.env.TOWNREPORTER_DEEPSEEK_BASE_URL ?? null)}. Without it rung 1 ` +
-        `is not enabled and the ladder is two rungs.`,
+        `${JSON.stringify(process.env.TOWNREPORTER_DEEPSEEK_BASE_URL ?? null)}. Without it DeepSeek ` +
+        `is not enabled, and "never asked" would prove nothing.`,
     );
   }
   if (process.env.LLM_BASE_URL) {
@@ -165,47 +145,53 @@ function preconditions() {
   }
   if (process.env.FAKE_CODEX_VALID_DRAFT !== "1") {
     problems.push(
-      "FAKE_CODEX_VALID_DRAFT=1 is required: rung 3's fake CLI has to answer as the CURRENT ladder.",
+      "FAKE_CODEX_VALID_DRAFT=1 is required: the walk reads the draft the fake Codex CLI writes with it.",
     );
   }
   if (process.env.FAKE_CODEX_SIGNED_IN !== "1") {
-    problems.push("FAKE_CODEX_SIGNED_IN=1 is required, or rung 3 is not ready and nothing hops.");
+    problems.push("FAKE_CODEX_SIGNED_IN=1 is required, or Codex is not ready and nothing hops.");
   }
   if (process.env.FAKE_CODEX_QUOTA_PROMPTS === "1" || process.env.FAKE_CODEX_FAIL_PROMPTS === "1") {
     problems.push(
-      "FAKE_CODEX_QUOTA_PROMPTS/FAIL_PROMPTS is set: Codex is the destination now, not the source. " +
-        "The usage limit belongs to the fake endpoint (FAKE_DEEPSEEK_MODE=quota).",
+      "FAKE_CODEX_QUOTA_PROMPTS/FAIL_PROMPTS is set: Codex is the destination, not the source. " +
+        "The usage limit belongs to the fake Claude CLI (FAKE_CLAUDE_QUOTA_PROMPTS=1).",
     );
   }
-  for (const off of ["TOWNREPORTER_DEEPSEEK", "TOWNREPORTER_QWEN", "TOWNREPORTER_CODEX"]) {
-    if (process.env[off] === "0") problems.push(`${off}=0 switches that rung off.`);
-  }
-  if (process.env.TOWNREPORTER_LOCAL_DISCOVERY === "0") {
+  const cli = (process.env.CLAUDE_CLI_PATH || "").trim().replace(/\\/g, "/");
+  if (
+    !cli.endsWith("scripts/fakes/fake-claude-cli.mjs") ||
+    process.env.FAKE_CLAUDE_SIGNED_IN !== "1" ||
+    process.env.FAKE_CLAUDE_QUOTA_PROMPTS !== "1" ||
+    !CLAUDE_LOG
+  ) {
     problems.push(
-      "TOWNREPORTER_LOCAL_DISCOVERY=0: rung 2's server is never probed, so its skip reads " +
-        '"its server did not answer" -- and this walk needs rung 2 passed over for a reason the ' +
-        "desk itself found (src/lib/news/ai.ts's resolveRungLocalModel).",
+      "the app needs CLAUDE_CLI_PATH=scripts/fakes/fake-claude-cli.mjs, FAKE_CLAUDE_SIGNED_IN=1, " +
+        "FAKE_CLAUDE_QUOTA_PROMPTS=1 and FAKE_CLAUDE_LOG: Claude is the rung that hits its limit.",
     );
+  }
+  if (process.env.ANTHROPIC_API_KEY) {
+    problems.push("ANTHROPIC_API_KEY is set: Claude would not go through the fake CLI.");
+  }
+  const offs = ["TOWNREPORTER_CLAUDE_CODE", "TOWNREPORTER_DEEPSEEK", "TOWNREPORTER_QWEN", "TOWNREPORTER_CODEX"];
+  for (const off of offs) {
+    if (process.env[off] === "0") problems.push(`${off}=0 switches that rung off.`);
   }
   if (problems.length) throw new Error(`preconditions:\n  ${problems.join("\n  ")}`);
 }
 
 /**
- * Rung 2's server: the fake in CI, the machine's own LM Studio if one is
- * already up -- but only if that server would really SKIP the rung, because
- * this walk's whole premise is that rung 2 is passed over. Pinned, that means
- * "does not have the pinned model"; unpinned (the shipped default) it means
- * "reports nothing loaded", which is a question only LM Studio's own native
- * listing can answer -- `/models` lists what is on disk, loaded or not.
+ * The local model's server: the fake in CI, the machine's own LM Studio if one
+ * is already up -- but only if that rung could not run. The walk expects
+ * Automatic never to need it.
  */
-async function ensureRungTwoServer() {
+async function ensureLocalServer() {
   const live = await readJson(`${LMSTUDIO_BASE}/models`);
   if (live) {
     if (PINNED_MODEL) {
       const ids = (live.data ?? []).map((entry) => entry?.id).filter((id) => typeof id === "string");
       if (ids.includes(PINNED_MODEL)) {
         throw new Error(
-          `a server is already on ${LMSTUDIO_BASE} and has ${PINNED_MODEL}, so rung 2 would be ` +
+          `a server is already on ${LMSTUDIO_BASE} and has ${PINNED_MODEL}, so the local rung could be ` +
             `tried for real. Run this walk with TOWNREPORTER_QWEN_MODEL=<a model that server ` +
             `does not have>.`,
         );
@@ -223,8 +209,8 @@ async function ensureRungTwoServer() {
       .filter(Boolean);
     if (loaded.length) {
       throw new Error(
-        `a server is already on ${LMSTUDIO_BASE} with ${loaded.join(", ")} LOADED, so rung 2 is ` +
-          `runnable and this walk would write with it for real. Pin the rung with ` +
+        `a server is already on ${LMSTUDIO_BASE} with ${loaded.join(", ")} LOADED, so the local rung is ` +
+          `runnable and a regressed order would write with it for real. Pin the rung with ` +
           `TOWNREPORTER_QWEN_MODEL=<a model that server does not have>, or leave the machine's ` +
           `LM Studio with nothing loaded.`,
       );
@@ -232,7 +218,7 @@ async function ensureRungTwoServer() {
     if (!entries.some((m) => typeof m?.state === "string")) {
       throw new Error(
         `a server is already on ${LMSTUDIO_BASE} but its /api/v0/models listing carries no load ` +
-          `state this walk can read, so rung 2's skip would read "load state unknown". Pin the ` +
+          `state this walk can read, so this walk cannot tell whether the local rung could run. Pin the ` +
           `rung with TOWNREPORTER_QWEN_MODEL=<a model that server does not have>.`,
       );
     }
@@ -296,19 +282,19 @@ async function openTheStoryJustFiled() {
 async function main() {
   preconditions();
 
-  // Rung 1 is READY from the start (its probe answers 200, so the preflight
-  // pins it) and out of quota by the time a document read arrives.
+  // DeepSeek is up and healthy: for a story it comes after Codex, so it must
+  // never be asked to write.
+  rmSync(CLAUDE_LOG, { force: true });
   console.log(
     `  fake  ${await startFake("scripts/fakes/fake-deepseek-endpoint.mjs", {
       FAKE_DEEPSEEK_PORT: String(PORT_FAKE_DEEPSEEK),
-      FAKE_DEEPSEEK_MODE: "quota",
-      FAKE_DEEPSEEK_DELAY_MS: String(DEEPSEEK_DELAY_MS),
+      FAKE_DEEPSEEK_MODE: "ready",
       // D160/D162: the rung names the pinned build, so the fake must serve and report
-      // that exact id or rung 1's readiness probe fails before the draft starts.
+      // that exact id, or it reads as down.
       FAKE_DEEPSEEK_MODEL: "deepseek-v4.1-flash:1214-cloud",
     })}`,
   );
-  console.log(`  fake  ${await ensureRungTwoServer()}`);
+  console.log(`  fake  ${await ensureLocalServer()}`);
 
   const browser = await chromium.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   const context = await browser.newContext();
@@ -408,16 +394,14 @@ async function main() {
   assert.equal(
     finished.job.model_choice,
     "codex-balanced",
-    "The finished job should be on rung 3 after rung 1's usage limit",
+    "The finished job should be on Codex after Claude's usage limit",
   );
   assert.equal(finished.job.failover_note, SWITCH_NOTE);
   const receipt = JSON.parse(finished.job.result_json || "{}");
   assert.equal(receipt.requestedRuntime, "auto", `receipt: ${JSON.stringify(receipt)}`);
   assert.equal(receipt.actualRuntime, "codex-balanced", `receipt: ${JSON.stringify(receipt)}`);
-  // No skippedRungs: rung 1 answered this job's own preflight probe, so the
-  // ladder passed nothing over at enqueue and model-runtime-receipt.ts:34 writes
-  // no key at all. The rung the LATER hop passed over is recorded nowhere -- see
-  // the header; the recorded-skip case is scripts/failover-e2e.mjs's draft 1.
+  // No skippedRungs: Claude answered this job's own preflight probe, so the
+  // ladder passed nothing over at enqueue.
   assert.equal(
     receipt.skippedRungs,
     undefined,
@@ -426,19 +410,19 @@ async function main() {
   assert.equal(receipt.preflightFailover, null, `receipt: ${JSON.stringify(receipt)}`);
   step(`the finished job's receipt asks for "auto" and names "codex-balanced" as what ran`);
 
-  // Before the hop the same job was pinned to rung 1 -- the receipt named the
+  // Before the hop the same job was pinned to Claude -- the receipt named the
   // model Automatic had actually resolved, not the one it ended on. This is
   // the state the desk's 2s poll has to be able to see, hence the fake's delay.
   const pinned = snapshots.find(
-    (entry) => entry.job.status === "running" && entry.job.model_choice === "deepseek-flash",
+    (entry) => entry.job.status === "running" && entry.job.model_choice === "claude-sonnet",
   );
   assert.ok(
     pinned,
-    `Never observed the running job pinned to rung 1: ${JSON.stringify(
+    `Never observed the running job pinned to Claude: ${JSON.stringify(
       snapshots.map((entry) => [entry.job.status, entry.job.model_choice, entry.job.stage]),
     )}`,
   );
-  assert.equal(JSON.parse(pinned.job.result_json || "{}").actualRuntime, "deepseek-flash");
+  assert.equal(JSON.parse(pinned.job.result_json || "{}").actualRuntime, "claude-sonnet");
   const sawDurableSwitchWhileRunning = snapshots.some(
     (entry) => entry.job.status === "running" && entry.job.failover_note === SWITCH_NOTE,
   );
@@ -447,38 +431,33 @@ async function main() {
     true,
     "The running Story job never exposed its durable provider switch",
   );
-  step("the running job showed rung 1 pinned, then the durable switch to Codex Sol 6.1 (balanced)");
+  step(`the running job showed Claude pinned, then the durable switch to ${CODEX_LABEL}`);
 
-  // The wire, not just the row: rung 1 was asked to prove itself and then to
-  // read the document, and every one of those document reads came back out of
-  // quota. Nothing else was ever sent to rung 1 -- the hop happened there.
+  // The wire, not just the row: Claude was asked to read the document, and
+  // nothing but document reads ever reached it -- the hop happened there.
+  const claudeCalls = readFileSync(CLAUDE_LOG, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  assert.ok(claudeCalls.length >= 1, "Claude was never asked to read the document");
+  assert.ok(
+    claudeCalls.every((call) => call.documentRead),
+    `Claude got a call that was not a document read: ${JSON.stringify(claudeCalls)}`,
+  );
   const log = await readJson(`http://127.0.0.1:${PORT_FAKE_DEEPSEEK}/__log`);
   assert.ok(log, "fake-deepseek never answered GET /__log");
-  const probes = log.requests.filter((entry) => entry.class === "probe");
-  const documents = log.requests.filter((entry) => entry.class === "document");
-  const leaked = log.requests.filter(
-    (entry) => entry.class === "research" || entry.class === "write",
-  );
-  assert.ok(
-    probes.some((entry) => entry.status === 200),
-    `rung 1's readiness probe never answered 200: ${JSON.stringify(log.requests)}`,
-  );
-  assert.ok(documents.length >= 1, `rung 1 was never asked to read the document: ${JSON.stringify(log.requests)}`);
-  assert.ok(
-    documents.every((entry) => entry.status === 429),
-    `a document read did not come back as a usage limit: ${JSON.stringify(documents)}`,
-  );
-  assert.deepEqual(leaked, [], `rung 1 was asked to draft after the hop: ${JSON.stringify(leaked)}`);
-  step(`rung 1 answered the probe with 200 and ${documents.length} document read(s) with 429, nothing more`);
+  const asked = log.requests.filter((entry) => !["probe", "control"].includes(entry.class));
+  assert.deepEqual(asked, [], `DeepSeek comes after Codex for a story: ${JSON.stringify(asked)}`);
+  step(`Claude got ${claudeCalls.length} document read(s) and nothing more; DeepSeek was never asked`);
 
   const body = await page.getByLabel("Story", { exact: true }).inputValue();
   assert.match(
     body,
     new RegExp(marker),
-    "Codex Sol 6.1 (balanced)'s draft did not contain the uploaded document marker",
+    "Codex's draft did not contain the uploaded document marker",
   );
   assert.doesNotMatch(await page.locator("body").innerText(), /failed Opinion request/i);
-  step("Codex Sol 6.1 (balanced) read the retained upload and its marker reached the finished story");
+  step("Codex read the retained upload and its marker reached the finished story");
 
   await browser.close();
   stopFakes();
@@ -490,7 +469,7 @@ async function main() {
         marker,
         completed,
         receipt,
-        rungOneTraffic: log.requests,
+        claudeCalls,
         finishedJob: finished.job,
       },
       null,

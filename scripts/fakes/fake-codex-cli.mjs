@@ -11,14 +11,12 @@
  *   FAKE_CODEX_MODE        exit-ok | exit-fail | hang   (default exit-ok)
  *   FAKE_CODEX_FAIL_PROMPTS "1" returns an authentication failure for every exec call
  *   FAKE_CODEX_QUOTA_PROMPTS "1" returns a usage-limit failure for every exec call
- *   FAKE_CODEX_VALID_DRAFT "1" answers every pass with content that describes
- *                           the CURRENT ladder (0.6.63 Unit Y: DeepSeek, then
- *                           the local model, then Codex Terra -- "Local model"
- *                           since 0.6.69, Unit AL item 4) instead of the retired
- *                           Claude-then-Codex one. The shapes and the marker
- *                           handling are identical either way, so a walk that
- *                           does not set this knob reads exactly what it read
- *                           before.
+ *   FAKE_CODEX_VALID_DRAFT "1" answers the write pass with text that says a model
+ *                           ahead of Codex on the desk's ladder did not write
+ *                           it, instead of the older Claude-login-lapsed text.
+ *                           The shapes and the marker handling are identical
+ *                           either way, so a walk that does not set this knob
+ *                           reads exactly what it read before.
  *
  * A third command, `exec`, matches what src/lib/news/ai-codex.server.ts's
  * `buildCodexArgs` actually spawns for a draft call: `exec --model <m>
@@ -145,9 +143,9 @@ if (argv[0] === "login" && argv.includes("--device-auth")) {
       JSON.stringify({
         news: "The council approved the item on a fake-CLI test drive.",
         why_it_matters: ladderDraft
-          ? "It shows Automatic walking the ladder from its first rung to Codex Terra, in a browser."
+          ? "It shows the desk moving down its ladder to Codex, in a browser."
           : "It shows Automatic failing over from Claude to Codex, in a browser.",
-        angle: ladderDraft ? "One Automatic ladder, walked end to end." : "A one-shot fail-over, proven end to end.",
+        angle: ladderDraft ? "One model ladder, walked end to end." : "A one-shot fail-over, proven end to end.",
         form: "brief",
         questions: [],
         unknowns: [],
@@ -180,17 +178,16 @@ if (argv[0] === "login" && argv.includes("--device-auth")) {
     process.stdout.write(
       JSON.stringify({
         headline: ladderDraft
-          ? "Codex Terra drafted this after the earlier rungs were unavailable"
+          ? "Codex drafted this after an earlier model was unavailable"
           : "Codex Terra drafted this after Claude's login lapsed",
         dek: ladderDraft
-          ? "The desk walked its Automatic ladder and finished on the last rung."
+          ? "The desk moved down its ladder and finished on Codex."
           : "A one-shot Automatic fail-over, proven in a real browser.",
         body: ladderDraft
-          ? "The newsroom's Automatic writing model started this draft on the first rung of the " +
-            "ladder. That rung did not answer, and the second was not loaded, so the desk moved on " +
-            "its own.\n\n" +
-            "Codex Terra finished the draft from the retained uploaded document. The evidence marker is " +
-            `${documentMarker || "missing"}. The desk explained the provider switch and kept working.`
+          ? "A model ahead of it on the desk's ladder did not write this draft, so the desk moved " +
+            "on to Codex.\n\n" +
+            "Codex finished the draft from the retained material. The evidence marker is " +
+            `${documentMarker || "missing"}.`
           : "The newsroom's Automatic writing model started this draft on Claude Opus. Its " +
             "login had lapsed, so the desk moved to the next rung of the ladder on its own.\n\n" +
             "Codex Terra finished the draft from the retained uploaded document. The evidence marker is " +
