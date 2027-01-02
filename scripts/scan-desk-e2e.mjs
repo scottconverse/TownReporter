@@ -302,14 +302,14 @@ async function dailySettingsJourney(context, observePage) {
   // further down this walk also offers Automatic before the explicit providers.
   const expected = [
     "Automatic",
-    "Codex Astra 6",
-    "Codex Sol 6.1",
+    "Codex Astra 6.3",
+    "Codex Sol 6.2",
     "Codex Luna 6",
-    "Gemini 3.8 Flash (Pro plan)",
-    "Gemini 3.1 Pro (Pro plan)",
+    "Gemini Helium (Pro plan)",
+    "Gemini Neon (Pro plan)",
     "Claude Fable 5.2",
-    "Claude Opus 5.5",
-    "Claude Sonnet 5.5",
+    "Claude Opus 5.6",
+    "Claude Sonnet 5.6",
     "Claude Haiku 5.5",
     "Local model",
     "DeepSeek v4.1 Flash 1214",
@@ -639,14 +639,14 @@ async function draftBatchJourney() {
   );
   const expected = [
     "Automatic",
-    "Codex Astra 6",
-    "Codex Sol 6.1",
+    "Codex Astra 6.3",
+    "Codex Sol 6.2",
     "Codex Luna 6",
-    "Gemini 3.8 Flash (Pro plan)",
-    "Gemini 3.1 Pro (Pro plan)",
+    "Gemini Helium (Pro plan)",
+    "Gemini Neon (Pro plan)",
     "Claude Fable 5.2",
-    "Claude Opus 5.5",
-    "Claude Sonnet 5.5",
+    "Claude Opus 5.6",
+    "Claude Sonnet 5.6",
     "Claude Haiku 5.5",
     "Local model",
     "DeepSeek v4.1 Flash 1214",
@@ -656,7 +656,7 @@ async function draftBatchJourney() {
   }
   await runtime.selectOption("claude-sonnet");
   await batch.getByRole("button", { name: "Start 2 stories", exact: true }).click();
-  await batch.getByText("Draft batch started with Claude Sonnet 5.5.").waitFor();
+  await batch.getByText("Draft batch started with Claude Sonnet 5.6.").waitFor();
 
   // The batch's own results render inside the dialog too, so the walk reloads
   // and opens it again -- on one lead that is still New, since starting the
