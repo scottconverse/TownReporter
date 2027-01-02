@@ -472,10 +472,10 @@ test("a stored SuperGrok choice shows Automatic, explains itself, and offers no 
   assert.match(html, /value="auto"[^>]*selected=""/, "the control must show Automatic");
   assert.doesNotMatch(html, /value="grok-oauth"/);
   // The note explains the fallback; the surface's own help still says what
-  // Automatic will actually do, read from the ladder itself. The middle rung
-  // reads "Local model" since 0.6.69 (Unit AL item 4): it names no model of its
-  // own, because it runs whatever LM Studio has loaded.
-  assert.match(html, /DeepSeek v4\.1 Flash 1214, Local model, Codex Sol 6\.2 \(balanced\), Gemini Neon \(Pro plan\), Gemini Helium \(Pro plan\), then Claude Sonnet 5\.6/);
+  // Automatic will actually do, read from the ladder itself: the story order,
+  // and that meeting stories and evidence checks start elsewhere. "Local model"
+  // names no model of its own: it runs whatever LM Studio has loaded.
+  assert.match(html, /a story draft tries Claude Sonnet 5\.6, Codex Sol 6\.2 \(balanced\), Gemini Neon \(Pro plan\), Gemini Helium \(Pro plan\), DeepSeek v4\.1 Flash 1214, then Local model\. Meeting stories and evidence checks start with DeepSeek v4\.1 Flash 1214\./);
 });
 
 test("a stored SuperGrok choice on the forced surface falls back to Automatic", () => {

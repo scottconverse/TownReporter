@@ -208,6 +208,7 @@ async function renderPanel({ needsSetup, config, setupCheckFails = false }) {
       "@/components/provider-time-field": inlineModule(`export const ProviderTimeField = () => null;`),
       "@/lib/news/desk-copy": names(["editorActionError", "inviteMessage"]),
       "@/lib/news/model-choice": names(["automaticOrderSentence"]),
+      "@/lib/news/provider-registry": names(["storyLadder"]),
       "@/lib/news/provider-availability": names(["localModelCatalog", "refreshLocalModelCatalog"]),
       "@/components/provider-status-card": inlineModule(`export const ProviderStatusCard = () => null;`),
       "@/components/status-chip": inlineModule(`export const Chip = () => null;`),

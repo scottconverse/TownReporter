@@ -105,7 +105,7 @@ export const OPS_CARDS: readonly OpsCardDef[] = [
     anchor: "ops-panel-writing-models",
     title: "Writing models",
     panelTitle: "Writing models",
-    sub: "Every place the desk writes uses this list. Automatic tries them in this order.",
+    sub: "Every place the desk writes uses this list. Automatic tries them in this order. That is the order for a story draft; scans and meeting stories start with DeepSeek.",
     ownerOnly: false,
     tall: true,
     rows: [],

@@ -247,24 +247,12 @@ describe("Dark Desk carries the editor's model choice onto the job", { timeout: 
   });
 
   /*
-    0.6.63 (Unit Y items 1 and 2). Dark Desk's Automatic walks the registry
-    ladder now, and a rung whose model has to be ALREADY loaded is skipped
-    before it is probed rather than pinned -- with the reason on the job's
-    receipt, so a round that ran on rung 3 cannot be mistaken for one that
-    never offered rung 2.
-
-    Rung 1 (DeepSeek) is out by its own off switch, rung 3 is the fake Codex
-    CLI, and the LM Studio rung is the one under test: the stubbed fetch in
-    `before` answers every endpoint with `{}` -- a body that is not a model
-    list -- so discovery finds no server where the rung points and the skip is
-    "its server did not answer". Which of the three skip reasons fires is the
-    shared rule's business and is pinned in ai.test.ts ("not loaded" and
-    "nothing loaded in LM Studio" there); what this test pins is that Dark
-    Desk's Automatic path runs that rule at all, and that the editor's receipt
-    says so. The rung's own name is the bare "Local model" (0.6.69, Unit AL
-    item 4): it runs whatever LM Studio has loaded, so it has no model to name.
+    The local model is the last rung Automatic tries. DeepSeek is out by its
+    own off switch and the fake Codex CLI answers, so the round is pinned to
+    Codex. The local model was never needed: it is not the model of the job, and
+    the receipt does not say that it was passed over.
   */
-  it("skips a local rung it did not find loaded and records why on the receipt", async () => {
+  it("goes from a dead DeepSeek to Codex and leaves the local model alone", async () => {
     await withEnv(
       {
         TOWNREPORTER_DEEPSEEK: "0",
@@ -282,10 +270,9 @@ describe("Dark Desk carries the editor's model choice onto the job", { timeout: 
         assert.equal(jobs.length, 1);
         // The model line the editor reads: the rung that actually answered.
         assert.equal(jobs[0]!.model_choice, "codex-balanced");
-        const receipt = JSON.parse(jobs[0]!.result_json) as { skippedRungs?: string[] };
-        assert.deepEqual(receipt.skippedRungs, [
-          "Local model skipped: its server did not answer",
-        ]);
+        const receipt = JSON.parse(jobs[0]!.result_json) as Record<string, unknown>;
+        assert.equal(receipt.actualRuntime, "codex-balanced");
+        assert.ok(!("skippedRungs" in receipt), "the local model comes last, so it was not passed over");
       },
     );
   });
