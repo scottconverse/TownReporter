@@ -108,6 +108,7 @@ test("THV-1 + THU-8: a second draft on the same model is named in plain words", 
   stubbed -- the same approach the picker tests use for the registry.
 */
 const jobs = await loadModule("../src/lib/news/jobs.ts", {
+  "./job-abort.ts": stub(["runInJobScope", "outsideJobScope"]),
   "../db.ts": stub(["ensureSchemaOnce", "getSql", "withTransaction"]),
   "./automatic-failover.ts": stub(["appendStoryFailoverNote"]),
   "./model-choice.ts": `data:text/javascript;base64,${Buffer.from(
