@@ -191,6 +191,25 @@ describe("failover order with the backup set", () => {
     assert.equal(only?.next, "qwen-local", "a model that already failed is not offered again");
   });
 
+  it("sends an Automatic run that starts on DeepSeek back to the top of the story list, not to the local model", async () => {
+    backupOn();
+    assert.equal((await plan("deepseek-flash", "auto", storyLadder()))?.next, "claude-sonnet");
+  });
+
+  it("asks every other model, DeepSeek too, before the local model takes an editor's pick", async () => {
+    backupOn();
+    for (const ladder of [undefined, FORCED_FAILOVER_LADDER]) {
+      const asked: string[] = [];
+      const result = await planAutomaticFailover({
+        current: "codex-balanced", source: "editor", error: DOWN, ladder,
+        probe: async (choice) => { asked.push(choice); return choice === "qwen-local" ? ready(choice) : { ok: false, error: "down" }; },
+      });
+      assert.equal(result?.next, "qwen-local");
+      assert.deepEqual([...asked].sort(), automaticLadder().filter((id) => id !== "codex-balanced").sort());
+      assert.equal(asked.at(-1), "qwen-local");
+    }
+  });
+
   it("moves an explicit Local model pick to the backup and nowhere else", async () => {
     backupOn();
     assert.equal((await plan("local-model", "editor"))?.next, "qwen-local");
@@ -207,7 +226,8 @@ describe("failover order with the backup set", () => {
     assert.equal(automaticLadder()[0], "deepseek-flash", "scans keep their order");
     assert.equal((await plan("qwen-local", "auto", storyLadder()))?.next, "claude-sonnet");
     assert.equal((await plan("claude-sonnet", "auto", storyLadder()))?.next, "codex-balanced");
-    assert.equal(await plan("deepseek-flash", "auto", storyLadder()), null);
+    const after = (await plan("deepseek-flash", "auto", storyLadder()))?.next;
+    assert.ok(after && after !== "qwen-local", `went to ${after}`);
   });
 
   it("keeps the usual story order without the setting, or without that model", () => {
@@ -317,7 +337,7 @@ describe("single-call jobs", () => {
     it(`reaches the backup last after a technical failure on ${choice}, and says who answered`, async () => {
       backupOn();
       const { asked, reply } = await run(choice, onlyBackupAnswers);
-      assert.deepEqual(asked, [choice, ...ALL]);
+      assert.deepEqual(asked, [...new Set([choice, "deepseek-flash", ...ALL])]);
       assert.ok(reply.ok, JSON.stringify({ asked, reply }));
       assert.equal(reply.answeredBy, "qwen-local");
     });
@@ -337,6 +357,26 @@ describe("single-call jobs", () => {
       id === "gemini-pro" ? "The model declined this request" : DOWN);
     assert.deepEqual(asked, ["deepseek-flash", "codex-balanced", "gemini-pro"]);
     assert.deepEqual(reply, { ok: false, error: DOWN });
+  });
+
+  it("moves past a later model that is switched off or fails without a known reason", async () => {
+    backupOn();
+    const { reply } = await run("deepseek-flash", (id) =>
+      id === "codex-balanced" ? "Codex could not complete this draft." : id === "gemini-pro" ? null : DOWN);
+    assert.ok(reply.ok);
+    assert.equal(reply.answeredBy, "gemini-pro");
+  });
+
+  it("gives all the later models together one call's time", async () => {
+    backupOn();
+    const limits: number[] = [];
+    await chatWithOperatorBackup(async (_s, _u, _m, opts) => {
+      limits.push(opts?.timeoutMs ?? 0);
+      if (limits.length > 1) await new Promise((done) => setTimeout(done, 60));
+      return { ok: false, error: DOWN };
+    }, "s", "u", 10, { choice: "deepseek-flash", timeoutMs: 100 });
+    assert.ok(limits.length < 5, `asked ${limits.length} models`);
+    assert.ok(limits.slice(2).every((limit) => limit < 100));
   });
 
   it("keeps a Local model pick on the backup only", async () => {

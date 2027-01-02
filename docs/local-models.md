@@ -424,8 +424,8 @@ tools. The writer assumes a window of 131,072 tokens for one request; set
 **Put the backup first for stories**
 
 Set `TOWNREPORTER_STORY_FIRST=qwen-local` with both lines above. An Automatic
-story draft then starts on that model. If its run fails, the usual story order
-follows, starting with Claude Sonnet, and the draft says so. Scans, Opinion and
+story draft then starts on that model. If its run fails, DeepSeek writes the
+story, and the draft says so. If DeepSeek is not ready, the same model finishes it. Scans, Opinion and
 meeting stories keep their order. Remove the line to go back.
 
 ### More sources for DeepSeek

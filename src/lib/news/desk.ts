@@ -4628,7 +4628,7 @@ export const performDraftWork = createServerOnlyFn(async function performDraftWo
         const switchNote = failoverNoteSentence(nextLabel, previousLabel, reason);
         await setFailoverNote(job.id, switchNote);
         if (batchSnapshot) {
-          if (nextChoice === "auto" || nextChoice === "configured" || (isAutomaticRungId(nextChoice) && !batchWasAutomatic(batchSnapshot) && !(nextChoice === "qwen-local" && operatorBackupModel())))
+          if (nextChoice === "auto" || nextChoice === "configured" || (isAutomaticRungId(nextChoice) && !batchWasAutomatic(batchSnapshot) && !operatorBackupModel()))
               throw new Error("Draft batch fallback did not resolve to a selectable runtime.");
           const old = batchSnapshot as typeof batchSnapshot & {
             requestedRuntime?: string;

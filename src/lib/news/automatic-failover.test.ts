@@ -205,12 +205,13 @@ describe("planAutomaticFailover", () => {
     assert.equal(plan, null);
   });
 
-  it("does not fail over on a timeout once the ladder's last rung has already failed", async () => {
+  it("does not fail over on a timeout once every rung has already failed", async () => {
     const calls: string[] = [];
     const plan = await planAutomaticFailover({
       source: "auto",
       current: "claude-sonnet",
       ladder: CODEX_TO_SONNET,
+      tried: new Set(CODEX_TO_SONNET),
       error: LIVE_TIMEOUT_NO_OUTPUT,
       probe: async (choice) => {
         calls.push(choice);
@@ -218,7 +219,7 @@ describe("planAutomaticFailover", () => {
       },
     });
     assert.equal(plan, null);
-    assert.deepEqual(calls, [], "there is no rung after the last one to probe");
+    assert.deepEqual(calls, [], "no failed rung is probed again");
   });
 
   it("never fails over on a content refusal", async () => {
@@ -257,12 +258,13 @@ describe("planAutomaticFailover", () => {
     assert.deepEqual(plan, { next: automaticLadder()[1], label: "Next rung", reason: "timeout" });
   });
 
-  it("returns null once the ladder's last rung has already failed", async () => {
+  it("returns null once every rung has already failed", async () => {
     const calls: string[] = [];
     const plan = await planAutomaticFailover({
       source: "auto",
       current: "claude-sonnet",
       ladder: CODEX_TO_SONNET,
+      tried: new Set(CODEX_TO_SONNET),
       error:
         "Codex authentication has expired or Codex is signed out. Open Codex, sign in again, then try again.",
       probe: async (choice) => {
@@ -271,7 +273,7 @@ describe("planAutomaticFailover", () => {
       },
     });
     assert.equal(plan, null);
-    assert.deepEqual(calls, [], "there is no rung after the last one to probe");
+    assert.deepEqual(calls, [], "no failed rung is probed again");
   });
 });
 

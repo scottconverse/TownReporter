@@ -655,7 +655,7 @@ export function modelChoiceHelp(value: unknown, scope: ProviderSurface = "story"
   if (scope === "scan") {
     return `Uses ${ladderSentence()} for each scheduled run and records which one ran.${loadedRungNote()} If the first provider reaches a usage limit, becomes unavailable, loses its login, or does not respond in time, the unfinished call moves to the next. A content refusal stops the run.`;
   }
-  return `Uses your configured gateway when set; otherwise tries ${ladderSentence(storyLadder())}.${loadedRungNote()} If the first provider reaches a usage limit, becomes unavailable, loses its login, or does not respond in time, the unfinished call moves to the next. A content refusal stops the run.`;
+  return `Uses your configured gateway when set; otherwise a story draft tries ${ladderSentence(storyLadder())}. Meeting stories and evidence checks start with ${ladderSentence(automaticLadder().slice(0, 1))}.${loadedRungNote()} If the first provider reaches a usage limit, becomes unavailable, loses its login, or does not respond in time, the unfinished call moves to the next. A content refusal stops the run.`;
 }
 
 /**

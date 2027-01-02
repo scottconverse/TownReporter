@@ -113,7 +113,7 @@ export async function validateDailyRuntime(
     // The operator's backup comes last, or first after a "Local model" pick (see `operatorBackupModel`).
     if (operatorBackupModel()) {
       if (runtime === "local-model") candidates.unshift("qwen-local");
-      else candidates.push("qwen-local");
+      else candidates.push(...(runtime === "deepseek-flash" ? [] : ["deepseek-flash" as const]), "qwen-local");
     }
     for (const choice of candidates) {
       try {

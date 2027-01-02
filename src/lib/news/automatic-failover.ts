@@ -218,23 +218,26 @@ export async function planAutomaticFailover(
   if (!reason && !input.current.startsWith("custom:")) return null;
   if (!reason && looksLikeContentRefusal(input.error)) return null;
 
+  /*
+    One rule for every run: the models after this one, then the ones before it,
+    and the local model last. A run can start in the middle of a list (a meeting
+    story on DeepSeek, an editor's own pick), so the end of the list does not
+    mean that every other model had its turn. `tried` keeps the walk finite.
+  */
   const ladder = input.ladder ?? AUTOMATIC_LADDER;
-  const currentIndex = ladder.indexOf(input.current);
-  const forward = currentIndex >= 0 ? ladder.slice(currentIndex + 1) : ladder;
-  // A model at the end of the list starts again at the top, not at the local
-  // model below it: an editor's pick, and also an Automatic run that did not name
-  // its list (a story on Claude Sonnet came from the top of the story list).
-  const wraps = input.source !== "auto" || input.ladder === undefined;
-  const more = forward.some((rung) => rung !== "qwen-local");
-  const candidates = wraps && !more ? ladder : forward;
+  const at = ladder.indexOf(input.current);
+  const others = [...ladder.slice(at + 1), ...ladder.slice(0, Math.max(at, 0))]
+    .filter((rung) => rung !== "qwen-local");
+  // The hand-pick list leaves DeepSeek out. With a backup set, DeepSeek still goes before it.
+  if (backup && !others.includes("deepseek-flash")) others.push("deepseek-flash");
+  // Not when this list put the local model first: it has had its turn.
+  const local = ladder.indexOf("qwen-local");
+  const localHadTurn = input.source === "auto" && local >= 0 && local < at;
   const ordered = onlyBackup
     ? ["qwen-local"]
     : backupNext
-      ? ["qwen-local", ...candidates.filter((rung) => rung !== "qwen-local")]
-      // The hand-pick list does not name the backup, so it is added at the end.
-      : backup && input.current !== "qwen-local" && !ladder.includes("qwen-local")
-        ? [...candidates, "qwen-local"]
-        : candidates;
+      ? ["qwen-local", ...others]
+      : !localHadTurn && (backup || local >= 0) ? [...others, "qwen-local"] : others;
 
   for (const rung of ordered) {
     if (rung === input.current || input.tried?.has(rung)) continue;
@@ -304,16 +307,17 @@ export function appendStoryFailoverNote(previous: string, next: string): string 
     : `${trail}${sep}${hop}`;
 }
 
-/** Where a single-call job goes after DeepSeek, in order; the local model is last. */
-const SINGLE_CALL_LADDER = [...FORCED_FAILOVER_LADDER, "qwen-local"] as const;
+/** Where a single-call job goes next, in order; the local model is last. */
+const SINGLE_CALL_LADDER = ["deepseek-flash", ...FORCED_FAILOVER_LADDER, "qwen-local"] as const;
 
 /**
  * One single-call job (lead score, duplicate check, headlines, follow-up judge,
  * Dark verification) with other models behind it when the operator has set a
  * backup. These jobs have no ladder walk of their own after the call starts.
  * With no backup set, or on any other model, or on a refusal, the first answer
- * is returned untouched. `answeredBy` names the model that stepped in, for the
- * caller's receipt.
+ * is returned untouched. All the later models together get as long as one full
+ * call, so the editor does not wait for six time limits in a row. `answeredBy`
+ * names the model that stepped in, for the caller's receipt.
  */
 export async function chatWithOperatorBackup(
   chat: typeof grokChat,
@@ -332,19 +336,23 @@ export async function chatWithOperatorBackup(
     (choice === "auto" && (process.env.LLM_BASE_URL?.trim() || process.env.LLM_MODEL?.trim())) ||
     !automaticFailoverReason(first.error)
   ) return first;
+  const endsAt = Date.now() + (options.timeoutMs ?? 180_000);
   // A "Local model" pick stays local.
   for (const next of choice === "local-model" ? ["qwen-local" as const] : SINGLE_CALL_LADDER) {
+    if (next === choice) continue;
+    const left = endsAt - Date.now();
+    if (left <= 0) break;
     const reply = await chat(system, user, maxTokens, {
       ...options,
       choice: next,
       localModel: undefined,
       reasoningEffort: null,
-      // A local model may have to load first.
-      timeoutMs: options.timeoutMs ?? 180_000,
+      timeoutMs: left,
     });
     if (reply.ok) return { ...reply, answeredBy: next };
     // A refusal is an answer about the material; asking around it is not failover.
-    if (!automaticFailoverReason(reply.error)) return first;
+    // Any other failure, such as a model that is switched off, moves on.
+    if (looksLikeContentRefusal(reply.error)) return first;
   }
   return first;
 }

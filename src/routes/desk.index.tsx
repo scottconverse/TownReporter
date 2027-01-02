@@ -123,7 +123,7 @@ import {
 } from "@/components/reporting-assignment";
 import {
   modelChoiceLabel,
-  modelChoicesFor,
+  modelChoiceHelp,
   type StoryModelChoice,
 } from "@/lib/news/model-choice";
 import { defaultModelEffort, type ModelEffort } from "@/lib/news/provider-registry";
@@ -764,7 +764,7 @@ function DeskHome() {
   const accepted = src.filter((s) => s.status === "accepted");
   // The scan picker's own ladder detail, so the confirm names the rungs the
   // page already offers rather than only saying "Automatic".
-  const autoLadderDetail = modelChoicesFor("scan").find((choice) => choice.value === "auto")?.detail;
+  const autoLadderDetail = modelChoiceHelp("auto", "scan");
   const proposed = src.filter((s) => s.status === "proposed");
   const officialFail = accepted.filter((s) => s.last_error && sourceErrorKind(s) === "official");
   const flakyFail = accepted.filter((s) => s.last_error && sourceErrorKind(s) === "flaky");
@@ -2745,7 +2745,7 @@ function DeskHome() {
             >
               <p>
                 {scanModel === "auto"
-                  ? `The model is chosen from the Automatic ladder. ${autoLadderDetail ?? ""}`
+                  ? `The model is chosen from the Automatic ladder. ${autoLadderDetail}`
                   : `The scan will use ${modelChoiceLabel(scanModel)}.`}
               </p>
               {accepted.length === 0 ? (

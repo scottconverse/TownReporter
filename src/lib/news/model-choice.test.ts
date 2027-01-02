@@ -392,7 +392,7 @@ describe("model choice contract", () => {
   it("explains each automatic order and technical fallback for explicit choices", () => {
     assert.equal(
       modelChoiceHelp("auto"),
-      "Uses your configured gateway when set; otherwise tries Claude Sonnet 5.6, Codex Sol 6.2 (balanced), Gemini Neon (Pro plan), Gemini Helium (Pro plan), DeepSeek v4.1 Flash 1214, then Local model. A model on this computer is used only when it is already loaded. The desk writes with whichever one is loaded. If the first provider reaches a usage limit, becomes unavailable, loses its login, or does not respond in time, the unfinished call moves to the next. A content refusal stops the run.",
+      "Uses your configured gateway when set; otherwise a story draft tries Claude Sonnet 5.6, Codex Sol 6.2 (balanced), Gemini Neon (Pro plan), Gemini Helium (Pro plan), DeepSeek v4.1 Flash 1214, then Local model. Meeting stories and evidence checks start with DeepSeek v4.1 Flash 1214. A model on this computer is used only when it is already loaded. The desk writes with whichever one is loaded. If the first provider reaches a usage limit, becomes unavailable, loses its login, or does not respond in time, the unfinished call moves to the next. A content refusal stops the run.",
     );
     assert.equal(
       modelChoiceHelp("auto", "opinion"),
