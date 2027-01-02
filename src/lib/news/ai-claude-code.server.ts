@@ -12,6 +12,7 @@
  * Permission bypass is explicit; settings sources remain enabled so operator
  * MCP servers are available. Prompts and transport stay owned by the desk.
  */
+import { asJobCall, onJobAbort, throwIfJobAborted } from "./job-abort.ts";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
@@ -775,10 +776,15 @@ async function runClaudeCodeChat(opts: {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      unbind();
       cleanupTempDir();
       relay?.release();
       resolve(r);
     };
+    const unbind = onJobAbort(() => {
+      killTree(child);
+      finish({ ok: false, error: "Claude Code request was stopped", meta: baseMeta(false) });
+    });
 
     const timer = setTimeout(() => {
       /*
@@ -877,7 +883,7 @@ async function runClaudeCodeChat(opts: {
 export function claudeCodeChat(
   opts: Parameters<typeof runClaudeCodeChat>[0],
 ): Promise<ClaudeCodeResult> {
-  const result = retryClaudeCliOnce(() => runClaudeCodeChat(opts));
+  const result = asJobCall(() => retryClaudeCliOnce(() => { throwIfJobAborted(); return runClaudeCodeChat(opts); }));
   return opts.deepSeek ? result : result.then(namingSignIn);
 }
 
@@ -1164,9 +1170,14 @@ async function runClaudeCodeAgentRun(opts: {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      unbind();
       relay?.release();
       resolve(done(result));
     };
+    const unbind = onJobAbort(() => {
+      killTree(child);
+      finish({ ok: false, exitCode: null, timedOut: false, error: "The writer was stopped" });
+    });
 
     const timer = setTimeout(() => {
       killTree(child);
@@ -1261,7 +1272,7 @@ async function runClaudeCodeAgentRun(opts: {
 export function claudeCodeAgentRun(
   opts: Parameters<typeof runClaudeCodeAgentRun>[0],
 ): ReturnType<typeof runClaudeCodeAgentRun> {
-  const result = retryClaudeCliOnce(() => runClaudeCodeAgentRun(opts));
+  const result = asJobCall(() => retryClaudeCliOnce(() => { throwIfJobAborted(); return runClaudeCodeAgentRun(opts); }));
   return opts.deepSeek ? result : result.then(namingSignIn);
 }
 
@@ -1310,8 +1321,13 @@ async function runClaudeCodeReadChat(opts: {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      unbind();
       resolve(r);
     };
+    const unbind = onJobAbort(() => {
+      killTree(child);
+      finish({ ok: false, error: "Claude Code request was stopped", meta: baseMeta(false) });
+    });
     const timer = setTimeout(() => {
       killTree(child);
       const tail = stderr.trim().split("\n").pop()?.slice(0, 200) ?? "";
@@ -1348,7 +1364,7 @@ async function runClaudeCodeReadChat(opts: {
 export function claudeCodeReadChat(
   opts: Parameters<typeof runClaudeCodeReadChat>[0],
 ): Promise<ClaudeCodeResult> {
-  return retryClaudeCliOnce(() => runClaudeCodeReadChat(opts)).then(namingSignIn);
+  return asJobCall(() => retryClaudeCliOnce(() => { throwIfJobAborted(); return runClaudeCodeReadChat(opts); })).then(namingSignIn);
 }
 
 /** Pull the answer out of `--output-format json`. Exported for tests. */

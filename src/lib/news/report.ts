@@ -1,3 +1,4 @@
+import { throwIfJobAborted } from "./job-abort.ts";
 import { RESEARCH_GUIDANCE } from "./research-guidance.ts";
 import {
   grokChat,
@@ -1994,7 +1995,7 @@ ${promptExtraEvidence ? `\nEditor pull box (does not print — use as evidence):
         1800,
         effectiveModelChoice,
         { timeoutMs: limits.callMs, draftReply: true, minimumWords: requestedBrief ? 20 : 0 },
-      ).catch(() => ({ ok: false as const, error: "Editing did not complete." }));
+      ).catch(() => { throwIfJobAborted(); return { ok: false as const, error: "Editing did not complete." }; });
       if (editAi.ok) {
         const edited = coerceDraft(editAi.text, {
           headline: coerced.headline,
@@ -2143,7 +2144,7 @@ ${promptExtraEvidence ? `\nEditor pull box (does not print — use as evidence):
         CITATION_REPAIR_SYSTEM,
         `DRAFT:\n${[coerced.headline, coerced.dek, body].join("\n\n")}\n\nSAVED EVIDENCE:\n${evidence}`,
         2600,
-      ).catch(() => ({ ok: false as const, error: "Citation repair did not complete." }));
+      ).catch(() => { throwIfJobAborted(); return { ok: false as const, error: "Citation repair did not complete." }; });
       if (repair.ok) {
         repairedClaims = validateCitationReceipts(
           parseJsonBlock<Record<string, unknown>>(repair.text),

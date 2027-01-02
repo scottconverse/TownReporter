@@ -483,6 +483,24 @@ test("a finished draft.txt left by an earlier run is never saved under this lead
   assert.equal(result.ok, false);
 });
 
+test("a writer that Cancel stopped is a cancelled job, not a writer that could not start", async () => {
+  const { runNewsSkillWriter }: typeof import("./news-skill-writer.server.ts") = await vite.ssrLoadModule("/src/lib/news/news-skill-writer.server.ts") as never;
+  const { runInJobScope }: typeof import("./job-abort.ts") = await vite.ssrLoadModule("/src/lib/news/job-abort.ts") as never;
+  const stopped = new AbortController();
+  const cancelled = new Error("Cancelled by the editor");
+  await assert.rejects(
+    runInJobScope(stopped.signal, async () => runNewsSkillWriter({
+      sql: await getSql(),
+      newsroomId: 88699,
+      jobId: 515152,
+      lead: { id: 1, headline: "Another lead", why: null, topic: null, sourceUrls: "[]", evidence: null, notesJson: "{}" },
+      model: "deepseek-v4.1-flash:1214-cloud",
+      run: async () => { stopped.abort(cancelled); throw cancelled; },
+    })),
+    cancelled,
+  );
+});
+
 test("a writer the server refused for its usage limit is not run again", async () => {
   process.env.TOWNREPORTER_DEEPSEEK_BASE_URL = "http://127.0.0.1:9/v1";
   try {

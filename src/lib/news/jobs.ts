@@ -1,3 +1,4 @@
+import { runInJobScope, outsideJobScope } from "./job-abort.ts";
 import { ensureSchemaOnce, getSql, withTransaction } from "../db.ts";
 import type { Sql } from "../db.ts";
 import { appendStoryFailoverNote } from "./automatic-failover.ts";
@@ -378,6 +379,13 @@ async function realWork(job: DeskJob): Promise<void> {
 
 let runWork: (job: DeskJob) => Promise<void> = realWork;
 
+/** The open-call switch of each run in this process, by job id. */
+const runningCalls = new Map<number, AbortController>();
+/** How often a run looks for a Cancel pressed in another process. */
+const CANCEL_WATCH_MS = 2_000;
+const JOB_CLAIM_LOST_REASON = "Another run took over this job";
+const JOB_ENDED_REASON = "The job has ended";
+
 /**
  * Test-only seam: swap what `executeJob` does for its actual work, without
  * touching the claim/heartbeat/lane machinery around it.
@@ -588,9 +596,12 @@ export async function enqueueJob(opts: {
 }
 
 export function kickJobs() {
-  setTimeout(() => {
-    void drainQueuedJobs();
-  }, 0);
+  // The next drain belongs to no job, even when a job asked for it.
+  outsideJobScope(() =>
+    setTimeout(() => {
+      void drainQueuedJobs();
+    }, 0),
+  );
 }
 
 export async function setJobStage(id: number, stage: string) {
@@ -1045,6 +1056,24 @@ export async function executeJob(job: DeskJob): Promise<boolean> {
   // Never hold the process open on this timer alone.
   (beat as unknown as { unref?: () => void }).unref?.();
 
+  /*
+    This run's open model calls. Aborted by Cancel (at once in this process,
+    within CANCEL_WATCH_MS from another), by a lost claim, and when the run ends.
+  */
+  const calls = new AbortController();
+  runningCalls.set(job.id, calls);
+  const watch = setInterval(() => {
+    void sql<{ cancel_requested: boolean | null; claim_token: string | null }>`
+      select cancel_requested, claim_token from desk_jobs where id = ${job.id}
+    `
+      .then(([row]) => {
+        if (!row || row.cancel_requested === true) calls.abort(new JobCancelledError());
+        else if (row.claim_token !== token) calls.abort(new JobCancelledError(JOB_CLAIM_LOST_REASON));
+      })
+      .catch(() => undefined);
+  }, CANCEL_WATCH_MS);
+  (watch as unknown as { unref?: () => void }).unref?.();
+
   try {
     /*
       Cancelled before we even started. The editor can press Cancel on a queued
@@ -1072,7 +1101,7 @@ export async function executeJob(job: DeskJob): Promise<boolean> {
         console.error(`[ollama] check before job ${job.id} failed: ${String(err)}`);
       }
     }
-    await runWork({ ...seeded, claim_token: token });
+    await runInJobScope(calls.signal, () => runWork({ ...seeded, claim_token: token }));
     // `claim_token` guard: if we were declared stale and someone else took the
     // job, this write must not clobber their result.
     // Derive the editor-facing terminal stage from the receipt in the same
@@ -1111,7 +1140,10 @@ export async function executeJob(job: DeskJob): Promise<boolean> {
     `;
   } finally {
     clearInterval(beat);
-
+    clearInterval(watch);
+    // Nothing this run started may keep a model busy after it.
+    calls.abort(new JobCancelledError(JOB_ENDED_REASON));
+    if (runningCalls.get(job.id) === calls) runningCalls.delete(job.id);
   }
   return true;
 }
@@ -1762,6 +1794,7 @@ export async function requestJobCancel(id: number) {
         error = ${JOB_CANCELLED_REASON}, finished_at = now(), updated_at = now(), claim_token = null
     where id = ${id} and status in ('queued', 'running')
   `;
+  runningCalls.get(id)?.abort(new JobCancelledError());
 }
 
 /** Read the flag fresh. A worker's own copy of the row is from claim time. */

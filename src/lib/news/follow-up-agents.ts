@@ -1,3 +1,4 @@
+import { throwIfJobAborted } from "./job-abort.ts";
 import {
   grokChat,
   parseJsonBlock,
@@ -468,6 +469,7 @@ async function judgeSearchHits(
     };
   } catch (e) {
     handle?.finish({ result: "failed" });
+    throwIfJobAborted();
     return { ok: false, error: e instanceof Error ? e.message.slice(0, 200) : "the model call failed" };
   }
 }

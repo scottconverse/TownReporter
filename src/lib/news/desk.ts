@@ -1,3 +1,4 @@
+import { throwIfJobAborted } from "./job-abort.ts";
 import { toBatchPoolLead, type BatchPoolLead } from "./batch-pool.ts";
 import {
   deskHomeHeld,
@@ -4394,6 +4395,7 @@ export const performScanWork = createServerOnlyFn(async function performScanWork
           );
         }
       } catch (error) {
+        throwIfJobAborted();
         console.warn("[scan] registry rechecks could not run", error);
       }
     }

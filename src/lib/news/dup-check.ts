@@ -50,6 +50,7 @@
  * model and no database at all, the same split `lead-filing.ts` and
  * `queue-rows.ts` already use.
  */
+import { throwIfJobAborted } from "./job-abort.ts";
 import { storableText } from "./storable-text.ts";
 import { nearDuplicate } from "./desk-copy.ts";
 import {
@@ -592,6 +593,7 @@ export async function runSameStoryCheck(input: {
   try {
     reply = await input.chat(SAME_STORY_SYSTEM, sameStoryPromptUser(data), DUP_CHECK_MAX_TOKENS);
   } catch (error) {
+    throwIfJobAborted();
     return empty(`same-story check could not reach a model: ${error instanceof Error ? error.message : String(error)}`);
   }
   if (!reply.ok) return empty(`same-story check failed: ${reply.error}`);
@@ -831,6 +833,7 @@ export async function runDupCheck(input: {
   try {
     reply = await input.chat(DUP_CHECK_SYSTEM, dupCheckPromptUser(pairs), DUP_CHECK_MAX_TOKENS);
   } catch (error) {
+    throwIfJobAborted();
     return empty(`duplicate check could not reach a model: ${error instanceof Error ? error.message : String(error)}`);
   }
   if (!reply.ok) return empty(`duplicate check failed: ${reply.error}`);

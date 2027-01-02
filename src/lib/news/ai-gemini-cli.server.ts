@@ -6,6 +6,7 @@
   because a long story brief does not fit an argv; the call runs in a fresh
   empty directory for each call. Full tools and permission bypass are enabled.
 */
+import { asJobCall, onJobAbort } from "./job-abort.ts";
 import { spawn } from "node:child_process";
 import { access, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -277,6 +278,8 @@ function runGemini(
   args: string[],
   input: string,
   timeoutMs: number,
+  /** A model answer, which ends with its job. A model list does not. */
+  endsWithJob = false,
 ): Promise<GeminiRun> {
   return new Promise((resolve) => {
     const failed: GeminiRun = {
@@ -314,9 +317,16 @@ function runGemini(
           if (settled) return;
           settled = true;
           clearTimeout(timer);
+          unbind();
           resolve(run);
         };
 
+        const unbind = endsWithJob
+          ? onJobAbort(() => {
+              settle({ code: null, stdout, stderr, timedOut: false, startFailed: false });
+              terminateOwnedTree(child);
+            })
+          : () => {};
         child.stdout?.setEncoding("utf8");
         child.stderr?.setEncoding("utf8");
         child.stdout?.on("data", (chunk: string) => {
@@ -356,7 +366,11 @@ function runGemini(
   });
 }
 
-export async function geminiChat(input: {
+export async function geminiChat(input: Parameters<typeof geminiChatOnce>[0]): Promise<ChatResult> {
+  return asJobCall(() => geminiChatOnce(input));
+}
+
+async function geminiChatOnce(input: {
   system: string;
   user: string;
   model: string;
@@ -384,7 +398,7 @@ export async function geminiChat(input: {
     event: "user",
     message: { role: "user", content: buildGeminiPrompt(input.system, input.user) },
   };
-  const run = await runGemini(cli, args, JSON.stringify(event) + NEWLINE, input.timeoutMs);
+  const run = await runGemini(cli, args, JSON.stringify(event) + NEWLINE, input.timeoutMs, true);
 
   if (run.timedOut) {
     return {

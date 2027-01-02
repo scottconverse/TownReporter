@@ -10,6 +10,7 @@
  * still runs first, because it can name an earlier item that shares no words;
  * what it names joins that lead's short list. The model's answer here is final.
  */
+import { throwIfJobAborted } from "./job-abort.ts";
 import {
   collectSameStoryPromptData,
   DECIDE_FROM_THE_TEXT,
@@ -260,6 +261,7 @@ export async function runRepeatCheck(input: {
         }
         lastError = reply.error;
       } catch (error) {
+        throwIfJobAborted();
         lastError = error instanceof Error ? error.message : String(error);
       }
       if (pause == null || !BUSY.test(lastError) || USED_UP.test(lastError)) break;

@@ -23,6 +23,7 @@
   their results do not establish PDF page order. A running PDF render cannot
   be forcibly interrupted by the cooperative whole-document time budget.
 */
+import { withJobSignal } from "./job-abort.ts";
 import type { OcrImpl, OcrOptions, PdfPage } from "./ingest.ts";
 import { isSelfReferential } from "./claim-hygiene.ts";
 import { isCustomModelChoice } from "./model-choice.ts";
@@ -629,7 +630,7 @@ async function openAiCompatibleTranscribePage(
         },
       ],
     }),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: withJobSignal(AbortSignal.timeout(timeoutMs)),
   });
   if (!res.ok) throw new Error(`vision model API error ${res.status}`);
   const body = (await res.json()) as {

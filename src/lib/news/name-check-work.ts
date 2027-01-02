@@ -1,3 +1,4 @@
+import { throwIfJobAborted } from "./job-abort.ts";
 import { RESEARCH_GUIDANCE } from "./research-guidance.ts";
 import { parseJsonBlock } from "./ai.ts";
 import type { ReportChat, FetchedDoc, ReportSearchHit } from "./report.ts";
@@ -407,6 +408,7 @@ export async function checkStoryNames(opts: Options): Promise<{ draft: Draft; ch
     check.checkedText = nameCheckText(draft);
     return result();
   } catch {
+    throwIfJobAborted();
     await reportDiagnostic("unexpected-error");
     check.checkedText = nameCheckText(draft);
     return result();

@@ -24,6 +24,7 @@
   meeting run: everything the run depends on is placed before the agent starts,
   so a failure is always attributable.
 */
+import { throwIfJobAborted } from "./job-abort.ts";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Sql } from "../db.ts";
@@ -244,6 +245,7 @@ export async function runNewsSkillWriter(input: {
       }
     }
   } catch (error) {
+    throwIfJobAborted();
     return {
       ok: false,
       error: `The writer could not start: ${error instanceof Error ? error.message : String(error)}`,

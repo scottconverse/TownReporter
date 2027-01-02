@@ -1,3 +1,4 @@
+import { throwIfJobAborted } from "./job-abort.ts";
 import type { Sql } from "../db.ts";
 import { grokChat, type EffectiveProviderChoice, type LocalModelOverride } from "./ai.ts";
 import { chatWithOperatorBackup } from "./automatic-failover.ts";
@@ -86,6 +87,7 @@ export async function scoreMeetingLead(
       }
     }
   } catch (error) {
+    throwIfJobAborted();
     // A model failure is the no-model path, not a capture failure. The capture
     // run has already reported the lead; the desk will see why the parts say so.
     console.warn(`[desk] meeting lead ${input.leadId} could not be scored by a model`, error);

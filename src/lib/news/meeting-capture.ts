@@ -1,3 +1,4 @@
+import { outsideJobScope } from "./job-abort.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -84,7 +85,7 @@ function scheduleYoutubeRetryPass(newsroomId: number, retryAt: Date): void {
   const timer = setTimeout(() => {
     if (timers.get(newsroomId)?.timer !== timer) return;
     timers.delete(newsroomId);
-    void getSql().then((sql) => runMeetingAwareness(sql, newsroomId)).catch(() => undefined);
+    outsideJobScope(() => void getSql().then((sql) => runMeetingAwareness(sql, newsroomId)).catch(() => undefined));
   }, Math.max(0, at - Date.now()));
   timer.unref?.();
   timers.set(newsroomId, { at, timer });

@@ -144,6 +144,7 @@ async function startListener(): Promise<string> {
         }));
       };
       const send = (to: URL, sendHeaders: IncomingHttpHeaders, content: Buffer, next: (() => void) | null) => {
+      if (res.destroyed) return;
       // Once the next source has the request, nothing here may touch `res`.
       let handedOver = false;
       const upstream = (to.protocol === "https:" ? https : http).request(to, {
@@ -208,6 +209,7 @@ async function startListener(): Promise<string> {
         if (!home) return null;
         const next = askHome(index + 1);
         if (home.format === "chat") return () => {
+          if (res.destroyed) return;
           const gone = new AbortController();
           res.on("close", () => { if (!res.writableFinished) gone.abort(); });
           answerFromChatHome({

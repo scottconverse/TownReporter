@@ -23,6 +23,7 @@
   on is placed before the agent starts, so a failure is always attributable: if
   `story.txt` is missing afterwards, nothing in the run's inputs was missing.
 */
+import { throwIfJobAborted } from "./job-abort.ts";
 import {
   copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync,
 } from "node:fs";
@@ -380,6 +381,7 @@ export async function runMeetingSkillWriter(input: {
       onEvent: input.onStage,
     });
   } catch (error) {
+    throwIfJobAborted();
     return {
       ok: false,
       error: `The writer could not start: ${error instanceof Error ? error.message : String(error)}`,

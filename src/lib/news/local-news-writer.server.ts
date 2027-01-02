@@ -12,6 +12,7 @@
   release. The desk has every page the model read, so it finds the repeated
   passages itself and sends only those back to be reworded.
 */
+import { throwIfJobAborted, withJobSignal } from "./job-abort.ts";
 import http from "node:http";
 import https from "node:https";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -261,7 +262,7 @@ export async function runLocalNewsWriter(input: {
   const startedAt = Date.now();
   const tools = input.tools ?? deskTools;
   const suppliedOnly = input.researchScope === "supplied";
-  const signal = AbortSignal.timeout(input.limitMs ?? LIMIT_MS);
+  const signal = withJobSignal(AbortSignal.timeout(input.limitMs ?? LIMIT_MS));
   const counts: Record<string, number> = {};
   const pages: string[] = [];
   const opened: string[] = [];
@@ -427,6 +428,7 @@ export async function runLocalNewsWriter(input: {
       ...(Object.keys(counts).length ? { toolExecutions: counts } : {}),
     };
   } catch (error) {
+    throwIfJobAborted();
     return {
       ok: false,
       error: signal.aborted

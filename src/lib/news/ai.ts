@@ -1,3 +1,4 @@
+import { asJobCall, withJobSignal } from "./job-abort.ts";
 import { researchSystem, RESEARCH_GUIDANCE } from "./research-guidance.ts";
 import { createToolUsage } from "./tool-usage.ts";
 import { createServerOnlyFn } from "@tanstack/react-start";
@@ -1010,7 +1011,7 @@ async function anthropicChat(
 ): Promise<GrokOk | GrokErr> {
   const startedAt = Date.now();
   const deadline = startedAt + timeoutMs;
-  const signal = AbortSignal.timeout(timeoutMs);
+  const signal = withJobSignal(AbortSignal.timeout(timeoutMs));
   const toolUsage = createToolUsage();
   let toolsFallback = false;
   const meta = (
@@ -1130,7 +1131,11 @@ async function anthropicChat(
   }
 }
 
-export async function grokChat(
+export async function grokChat(...args: Parameters<typeof chatOnce>): ReturnType<typeof chatOnce> {
+  return asJobCall(() => chatOnce(...args));
+}
+
+async function chatOnce(
   system: string,
   user: string,
   maxTokens = 1400,
@@ -1172,7 +1177,7 @@ export async function grokChat(
     // never silently changes author midway through.
     const ready = await (adapters?.probe ?? probeProvider)("auto");
     if (!ready.ok) return ready;
-    return grokChat(
+    return chatOnce(
       system,
       user,
       maxTokens,
@@ -1373,7 +1378,7 @@ export async function grokChat(
     providerHttpError(failureLabel, status, body, sentKey) + firstHomeFailure;
 
   const startedAt = Date.now();
-  const signal = AbortSignal.timeout(timeoutMs);
+  const signal = withJobSignal(AbortSignal.timeout(timeoutMs));
   const toolUsage = createToolUsage();
   let toolsFallback = false;
   const openAiMeta = (

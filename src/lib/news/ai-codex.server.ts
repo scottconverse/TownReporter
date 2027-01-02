@@ -1,3 +1,4 @@
+import { asJobCall, onJobAbort } from "./job-abort.ts";
 import { access } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import path from "node:path";
@@ -207,6 +208,8 @@ function run(
   timeoutMs: number,
   cwd?: string,
   env?: NodeJS.ProcessEnv,
+  /** A model answer, which ends with its job. A login probe does not. */
+  endsWithJob = false,
 ): Promise<{ code: number | null; stdout: string; stderr: string; timedOut: boolean; durationMs: number }> {
   return new Promise((resolve) => {
     const startedAt = Date.now();
@@ -240,6 +243,7 @@ function run(
     const finish = (code: number | null, timedOut = false) => {
       if (settled) return;
       settled = true;
+      unbind();
       if (timerRef.value) clearTimeout(timerRef.value);
       const combined = `${stdout}\n${stderr}`;
       emitCodexDiagnostic({
@@ -255,6 +259,12 @@ function run(
       });
       resolve({ code, stdout, stderr, timedOut, durationMs: Date.now() - startedAt });
     };
+    const unbind = endsWithJob
+      ? onJobAbort(() => {
+          terminateExactTree(child);
+          finish(null);
+        })
+      : () => {};
     child.stdout?.on("data", (chunk) => {
       lastActivityAt = Date.now();
       stdout += String(chunk);
@@ -446,7 +456,11 @@ export function buildCodexPrompt(input: {
   ].join("\n\n");
 }
 
-export async function codexChat(input: {
+export async function codexChat(input: Parameters<typeof codexChatOnce>[0]): Promise<ChatResult> {
+  return asJobCall(() => codexChatOnce(input));
+}
+
+async function codexChatOnce(input: {
   system: string;
   user: string;
   model: string;
@@ -483,6 +497,7 @@ export async function codexChat(input: {
       input.timeoutMs,
       context.cwd,
       context.env,
+      true,
     );
   } finally {
     await context.dispose();
