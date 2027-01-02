@@ -457,7 +457,7 @@ function continuesAbbreviation(previous: string, part: string): boolean {
  */
 export function splitSentences(text: string): string[] {
   if (!text) return [];
-  const parts = text.match(/[^.!?]*[.!?]+["'’)\]]*\s*|[^.!?]+$/g) ?? [text];
+  const parts = text.match(/[^.!?]*[.!?]+["'’”)\]*_]*\s*|[^.!?]+$/g) ?? [text];
   const merged: string[] = [];
   for (const part of parts) {
     const previous = merged[merged.length - 1];

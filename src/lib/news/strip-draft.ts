@@ -34,6 +34,23 @@ const SENTENCE_SPLIT = new RegExp(
   `(?<=[.!?]["”'’)]?)(?<!\\b(?:${ABBREVIATION})\\.)\\s+(?=[A-Z"“([])`,
 );
 
+/** The same split, and also before a digit: "111things reported ..." is its own sentence. */
+const SENTENCE_SPLIT_DIGIT = new RegExp(SENTENCE_SPLIT.source.replace("[A-Z", "[A-Z0-9"));
+
+/** Drop the paper's own failed searches, line by line, so headings and lists keep their shape. */
+function stripOwnSearch(paragraph: string): string {
+  if (!/townreporter/i.test(paragraph)) return paragraph;
+  return paragraph
+    .split("\n")
+    .map((line) => {
+      const sentences = line.split(SENTENCE_SPLIT_DIGIT);
+      const kept = sentences.filter((s) => !OWN_SEARCH.test(s));
+      return kept.length === sentences.length ? line : kept.join(" ");
+    })
+    .filter((line) => line.trim())
+    .join("\n");
+}
+
 function splitSentences(text: string): string[] {
   return text
     .split(SENTENCE_SPLIT)
@@ -114,16 +131,12 @@ export function appendEditorChecks(existing: string | null | undefined, addition
  * clause with nothing to cut on, the sentence is left alone for the editor.
  */
 function stripProcessNarration(paragraph: string): string {
-  const all = splitSentences(paragraph.replace(/\s+/g, " "));
-  const sentences = all.filter((s) => !OWN_SEARCH.test(s));
-  if (!sentences.length) return "";
+  const sentences = splitSentences(paragraph.replace(/\s+/g, " "));
   const hit = (s: string): number => {
     const m = PROCESS_NARRATION.exec(s);
     return m ? m.index : -1;
   };
-  if (!sentences.some((s) => hit(s) >= 0)) {
-    return sentences.length === all.length ? paragraph : sentences.join(" ");
-  }
+  if (!sentences.some((s) => hit(s) >= 0)) return paragraph;
   if (hit(sentences[0]) === 0) return "";
   return sentences
     .map((s) => {
@@ -209,7 +222,7 @@ function stripNotebook(body: string, yearNote: RegExp, writtenOn: Date = new Dat
         .join("\n")
         .trim();
       if (!cleaned) return "";
-      return stripYearNotesFromParagraph(stripProcessNarration(cleaned), writtenOn, yearNote).trim();
+      return stripYearNotesFromParagraph(stripProcessNarration(stripOwnSearch(cleaned)), writtenOn, yearNote).trim();
     })
     .filter(Boolean)
     .join("\n\n")

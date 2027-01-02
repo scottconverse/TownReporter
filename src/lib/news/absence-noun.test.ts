@@ -98,6 +98,11 @@ describe("a story never tells the reader what the paper's software did", () => {
       ],
       ["Before. According to [the city](https://www.longmontcolorado.gov/x), the date is unverified. After.", "Before. After."],
       ["Facts:\n\n1. The vote is Jan. 12.\n2. The fee is unverified\n3. It costs $4.5 million.", "Facts:\n\n1. The vote is Jan. 12.\n3. It costs $4.5 million."],
+      [
+        "Mayor Joan Peck called the plan “a first step.” The budget figure is unverified. Residents may speak.",
+        "Mayor Joan Peck called the plan “a first step.” Residents may speak.",
+      ],
+      ["**The date is unverified.** The council voted 6-1.", "The council voted 6-1."],
       ["- The fee is unverified. Passes go on sale Monday.", "- Passes go on sale Monday."],
     ];
     for (const [written, expected] of cases) {

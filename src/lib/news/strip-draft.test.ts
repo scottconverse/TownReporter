@@ -255,6 +255,15 @@ it("the paper's own failed search is not printed: cuts 'TownReporter did not fin
       keep,
       "the reporting after it stays",
     );
+    for (const [written, expected] of [
+      ["TownReporter did not find that document among the documents it opened: www.timescall.com. 111things reported the closure on Monday.", "111things reported the closure on Monday."],
+      ["- TownReporter did not find the agenda.\n- The pool opens in May.", "- The pool opens in May."],
+      ["## What is next\nStaff meet Monday. TownReporter did not find the agenda.", "## What is next\nStaff meet Monday."],
+      ["TownReporter did not find the agenda.", ""],
+    ] as const) {
+      assert.equal(stripReaderNotebook(written), expected);
+      assert.equal(stripReporterNotebook(written), expected);
+    }
     const closed = "The newsroom did not open Monday after the flood. Staff worked from the library.";
     assert.equal(stripReaderNotebook(closed), closed);
     const reported = "The budget moved money from sewer funds, TownReporter has reported.";
