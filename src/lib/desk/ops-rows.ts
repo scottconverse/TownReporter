@@ -74,7 +74,7 @@ import type { ChipTone } from "@/components/status-chip";
   written relative resolves. Every other unit-tested module in this tree does
   the same (`src/lib/news/daily-scan.ts` imports `"../db.ts"`).
 */
-import { automaticLadder, providerEntry, type ProviderEntry } from "../news/provider-registry.ts";
+import { providerEntry, storyLadder, type ProviderEntry } from "../news/provider-registry.ts";
 /* B4: the same "what is in memory there" rule a run uses (`resolveRungLocalModel`,
    `ai.ts`), read from the same catalog, so Server health's Ready chip and the
    Models screen's Connections list cannot answer the loaded question differently. */
@@ -201,7 +201,7 @@ export type ResearchToolStatus = {
   /**
    * Is the research writer part of the drafting ladder? The news skill writer
    * is the research writer, and it runs ordinary news leads on the ladder's
-   * first rung (DeepSeek v4.1 Flash 1214). When that rung is not the drafting
+   * DeepSeek v4.1 Flash 1214 rung. When that rung is not the drafting
    * path, a missing CLI costs nothing and the row says so quietly.
    */
   researchWriterInLadder: boolean;
@@ -771,12 +771,11 @@ function rungChip(entry: ProviderEntry, read: OpsModelRead): OpsRungChip | undef
 }
 
 /**
- * Writing models: the order Automatic tries, from the registry the runs
+ * Writing models: the order Automatic tries for a story draft, from the registry the runs
  * themselves read, with each rung's readiness chip when the page has a read
  * for it.
  *
- * `automaticLadder()` is the same list `automaticOrderSentence()` and the
- * models screen walk, so this card cannot print an order the desk no longer
+ * `storyLadder()` is the list a story draft walks, so this card cannot print an order the desk no longer
  * has. The unnumbered row is the by-name model the drawing names, resolved
  * through the registry -- if that entry ever leaves the registry the row is
  * dropped rather than printed with a stale name.
@@ -799,7 +798,7 @@ export function writingModelLines(read?: OpsModelRead): OpsModelLine[] {
   /* G27-DOC-4: number the rows 1, 2, 3 in the order the runs try them. The
      registry's ladderRank can skip a number when a rung leaves the ladder. */
   let rank = 0;
-  for (const id of automaticLadder()) {
+  for (const id of storyLadder()) {
     const entry = providerEntry(id);
     /* Unreachable: every id in the ladder came off the registry. */
     if (!entry) continue;

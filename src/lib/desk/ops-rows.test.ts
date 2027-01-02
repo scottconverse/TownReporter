@@ -24,7 +24,7 @@ import {
   type OpsRow,
 } from "./ops-rows.ts";
 import { OPS_CARDS, DRAWN_ROWS_WITHOUT_A_READ } from "./ops-cards.ts";
-import { automaticLadder, providerEntry } from "../news/provider-registry.ts";
+import { storyLadder, providerEntry } from "../news/provider-registry.ts";
 import type { HealthCheck } from "../ops/health.ts";
 import type { ProviderStatus } from "../news/provider-login.ts";
 import type { ProviderTimeSetting } from "../news/provider-settings.ts";
@@ -561,9 +561,9 @@ describe("Server card rows (CX2)", () => {
     assert.equal(value(rows, "Subscription CLIs"), "2 min 30 s per call");
   });
 
-  it("Writing models: the ladder is the registry's own, in the order the runs try it", () => {
+  it("Writing models: the story-draft ladder is the registry's own, in the order the runs try it", () => {
     const lines = writingModelLines();
-    const ladder = automaticLadder();
+    const ladder = storyLadder();
     assert.equal(lines.length, ladder.length + 1);
     assert.deepEqual(
       lines.slice(0, ladder.length).map((line) => line.n),

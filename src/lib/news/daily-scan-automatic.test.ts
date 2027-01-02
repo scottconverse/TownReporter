@@ -25,6 +25,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { probeProvider } from "./ai.ts";
+import { automaticLadder } from "./provider-registry.ts";
 import { validateDailyRuntime } from "./daily-scan.server.ts";
 import { cleanDailyScanPolicyInput, dailyScanRuntime } from "./daily-scan.ts";
 import { validateForcedRuntime } from "./forced-runtime.server.ts";
@@ -162,7 +163,7 @@ describe("daily scan on Automatic", () => {
     );
   });
 
-  it("skips a rung that is not loaded, records why, and lands on Codex Sol 6.1 (balanced)", async () => {
+  it("skips a rung that is not loaded and records why, after walking past the rungs that are not ready", async () => {
     await withEnvAsync(
       {
         ...BARE,
@@ -195,29 +196,30 @@ describe("daily scan on Automatic", () => {
         const restore = stubFetch(() => null);
         const probed: string[] = [];
         try {
-          const snapshot = await resolveAutomaticForcedRuntime!(1, null, {
-            probe: async (rung: string) => {
-              probed.push(rung);
-              return probeProvider(
-                rung,
-                1,
-                { resolveLocalCatalog: async () => notLoaded } as never,
-                "forced",
-              );
-            },
-          });
-          assert.deepEqual(probed, ["deepseek-flash", "qwen-local", "codex-balanced"]);
-          assert.equal(snapshot.modelChoice, "codex-balanced");
-          assert.equal(snapshot.transport, "codex");
-          /*
-            0.6.69 (Unit AL item 4): the rung names no model of its own, so the
-            skip says the rung's own words -- nothing loaded in LM Studio -- not
-            a model id. The catalog above still lists the model as downloaded
-            (`loaded: false`), which is exactly the case that has to skip.
-          */
-          assert.deepEqual(snapshot.skippedRungs, [
-            "Local model skipped: nothing loaded in LM Studio",
-          ]);
+          // The local model is Automatic's last rung, so it is reached only when
+          // every rung before it is not ready. Only it is probed for real.
+          await assert.rejects(
+            resolveAutomaticForcedRuntime!(1, null, {
+              probe: async (rung: string) => {
+                probed.push(rung);
+                if (rung !== "qwen-local") return { ok: false, error: `${rung} is not ready.` };
+                return probeProvider(
+                  rung,
+                  1,
+                  { resolveLocalCatalog: async () => notLoaded } as never,
+                  "forced",
+                );
+              },
+            }),
+            /*
+              0.6.69 (Unit AL item 4): the rung names no model of its own, so the
+              skip says the rung's own words -- nothing loaded in LM Studio -- not
+              a model id. The catalog above still lists the model as downloaded
+              (`loaded: false`), which is exactly the case that has to skip.
+            */
+            /Skipped: Local model skipped: nothing loaded in LM Studio\./,
+          );
+          assert.deepEqual(probed, [...automaticLadder()]);
         } finally {
           restore();
         }
@@ -287,13 +289,17 @@ describe("daily scan on Automatic", () => {
                 ? { ok: false, error: "DeepSeek v4.1 Flash 1214 is rate limited (429)." }
                 : { ok: true, text: '{"claims":[]}' };
             }) as never,
-            probe: (choice) =>
-              probeProvider(
-                choice,
-                1,
-                { resolveLocalCatalog: async () => LM_STUDIO_CATALOG } as never,
-                "scan",
-              ),
+            // The local model is the last rung, so the ones before it are not
+            // ready here. It is probed for real.
+            probe: async (choice) =>
+              choice === "qwen-local"
+                ? probeProvider(
+                    choice,
+                    1,
+                    { resolveLocalCatalog: async () => LM_STUDIO_CATALOG } as never,
+                    "scan",
+                  )
+                : { ok: false, error: `${choice} is not ready.` },
             setModelChoice: async () => {},
             setStage: async () => {},
             // The first half of the real `runDailyScanWork` closure: the hop
@@ -372,7 +378,7 @@ describe("daily scan on Automatic", () => {
     assert.equal(calls.includes("deepseek-flash"), false);
   });
 
-  it("Dec 8: a run whose first models lose the Claude program walks down to Codex Sol and files leads", async () => {
+  it("Dec 8: a run whose first models lose the Claude program walks down the whole list and files leads", async () => {
     /*
       A single hop was the bug: the run moved to the next rung, that rung failed
       on the same missing program, and the batch stopped with Codex -- signed in
@@ -399,7 +405,7 @@ describe("daily scan on Automatic", () => {
           options: { choice?: string } | undefined,
         ) => {
           calls.push(String(options?.choice));
-          return options?.choice === "codex-balanced"
+          return options?.choice === "qwen-local"
             ? { ok: true, text: '{"leads":[]}' }
             : { ok: false, error: missing };
         }) as never,
@@ -413,9 +419,10 @@ describe("daily scan on Automatic", () => {
       });
       assert.equal(reply.ok, true);
       assert.equal(reply.text, '{"leads":[]}');
-      // deepseek -> Local model -> Codex Sol, three models tried, leads filed.
-      assert.deepEqual(calls, ["deepseek-flash", "qwen-local", "codex-balanced"]);
-      assert.equal(switched.length, 2);
+      // Every model before the last one fails; Claude is not ready and is passed over.
+      const tried = automaticLadder().filter((rung) => rung !== "claude-sonnet");
+      assert.deepEqual(calls, tried);
+      assert.equal(switched.length, tried.length - 1);
       assert.match(switched[0], /was unavailable/i);
     });
     resetLocalCatalogCacheForTests();

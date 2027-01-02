@@ -1,4 +1,5 @@
 // guards: a retry must use the model shown on the file and stay on its own file
+import { automaticLadder } from "./provider-registry.ts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { applyMigrationsToTestPglite } from "../test-support/pglite-migrations.ts";
@@ -178,8 +179,8 @@ it("retries on the next ready model, ignoring the picker choice", async () => {
   );
 
   assert.ok(result.ok);
-  assert.deepEqual(probed, ["qwen-local"]);
-  assert.equal(startedChoice, "qwen-local");
+  assert.deepEqual(probed, [automaticLadder()[1]]);
+  assert.equal(startedChoice, automaticLadder()[1]);
 });
 
 it("a failed stopped job releases Keep investigating even if the investigation poll is still investigating", () => {

@@ -206,7 +206,7 @@ The 0.6.85 change is kept in the [changelog](CHANGELOG.md#0685--2026-10-28) and 
 
 124 pull requests since 0.6.83. The short list; the long list is in the [changelog](CHANGELOG.md#0684--2026-10-27) and the [release guide](docs/releases/0.6.84.md).
 
-- **One model picker, with the full list, on every AI screen.** **Automatic** tries DeepSeek v4.1 Flash 1214, then the Local model the computer has loaded, then Codex Sol (balanced), Gemini Neon, Gemini Helium, then Claude Sonnet. See [Model](#model-the-automatic-ladder-and-named-picks).
+- **One model picker, with the full list, on every AI screen.** **Automatic** uses one order for story drafts and another for scans and Dark Desk. The local model is last in both. See [Model](#model-the-automatic-ladder-and-named-picks).
 - **Find evidence** on the Story page: search the paper's captured evidence by exact words and by meaning, including **Our past stories close in meaning** and uploaded files. Editor desk only; the public paper is unchanged.
 - **Today in town** prints a time-ordered list of the day's events from approved public calendars, and every routine run says why items need review.
 - **The app warns; it never blocks.** Every warning has an "anyway" button: **Publish anyway in <section>**, **Kill anyway**, **Hold anyway**, **Draft anyway**. Each override is written to an audit trail.
@@ -489,7 +489,8 @@ The default is **Automatic**. The paper's default writing model is **DeepSeek v4
 
 | Automatic covers                   | The order it walks                                                                                          |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Stories, scans, Dark Desk, Follow-ups | DeepSeek v4.1 Flash 1214 → **Local model** (whichever model is loaded) → Codex Sol (balanced) → Gemini Neon → Gemini Helium → Claude Sonnet |
+| Story drafts                       | Claude Sonnet → Codex Sol (balanced) → Gemini Neon → Gemini Helium → DeepSeek v4.1 Flash 1214 → Local model |
+| Scans, Dark Desk, meeting stories, Follow-ups | DeepSeek v4.1 Flash 1214 → Codex Sol (balanced) → Gemini Neon → Gemini Helium → Claude Sonnet → Local model |
 | Opinion                            | DeepSeek v4.1 Flash 1214 → Codex Sol → Claude Sonnet                                                |
 
 If `LLM_BASE_URL`, or the `LLM_API_KEY` + `LLM_MODEL` pair, names a gateway, Automatic records that gateway as the preferred first runtime instead. A rung that is not ready (a local model nothing has loaded, a Codex login that expired) is skipped. If a model reaches a usage limit, becomes unavailable, loses its login, times out, is unloaded mid-draft or returns no output, TownReporter moves **only the unfinished call** to the next ready rung and records the requested and the actual model and effort. A provider refusal stops the run. Opus, Codex Astra and Claude Haiku are available only when an editor picks them by hand.
@@ -637,7 +638,7 @@ Yes. The first owner completes **Set up the paper**, and can revise the same dat
 No. Story drafting can use a signed-in Codex/Claude CLI, a model on your own hardware, or a configured `LLM_BASE_URL` gateway. Set `ANTHROPIC_API_KEY` if you would rather bill a Claude key, or point `LLM_BASE_URL` at an OpenAI-compatible endpoint. That configured gateway becomes Automatic's preferred first runtime. Recognized technical failures can move only the unfinished call; refusals stop. Grok (xAI) is no longer a provider: `XAI_API_KEY` is ignored, with a start-up warning saying so. A hosted Ollama model (such as the DeepSeek build the paper uses) is a cloud service and may spend credits.
 
 **Does Automatic use Gemini?**
-Yes. After DeepSeek, the local model and Codex Sol it tries Gemini Neon, then Gemini Helium, then Claude Sonnet. Opinion's order does not include Gemini.
+Yes. It tries Gemini Neon, then Gemini Helium, after Codex Sol. Opinion's order does not include Gemini.
 
 **Are YouTube captions the official record?**
 No. Captions are a map of the tape. Minutes and the packet are the official record. Names in captions are often wrong. Dark Desk is told this; drafts still need a human check.
@@ -685,7 +686,7 @@ Created by **Scott Converse**. Companion civic tools: [civic-transparency-toolki
 
 Opinion and Write a story share large-document upload, OCR, long pasted text and URL intake. Both writers read the complete configured voice and can research while writing. Failed requests retain saved material for restoration. A provider refusal creates no draft. A saved editorial missing its required claims-and-sources appendix remains marked for review and is flagged at Publish until repaired. Written-source name matches support corrections; unresolved identities remain visible. See [the current desk guide](docs/editor-desk.md) for the complete editor flow.
 
-Dark Desk walks the same Automatic ladder as stories and scans (DeepSeek v4.1 Flash 1214, the loaded Local model, Codex Sol (balanced), Claude Sonnet), and only the unfinished stage moves to the next provider if a login has lapsed or synthesis does not respond in time. Claude Haiku plans Claude runs and Codex Luna plans Astra/Luna runs. Research is checkpointed before synthesis, so a synthesis retry does not repeat completed searches or document reads. Each round enforces one wall-time, model-call, search, and document-read budget and stores its actual call ledger when the provider reports usage.
+Dark Desk walks the same Automatic order as scans (DeepSeek v4.1 Flash 1214, then Codex Sol (balanced), then Gemini Neon, then Gemini Helium, then Claude Sonnet, then the local model), and only the unfinished stage moves to the next provider if a login has lapsed or synthesis does not respond in time. Claude Haiku plans Claude runs and Codex Luna plans Astra/Luna runs. Research is checkpointed before synthesis, so a synthesis retry does not repeat completed searches or document reads. Each round enforces one wall-time, model-call, search, and document-read budget and stores its actual call ledger when the provider reports usage.
 
 ---
 

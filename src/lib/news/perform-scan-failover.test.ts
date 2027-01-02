@@ -1,6 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { runScanChatWithFailover, scanCallTimeoutMs } from "./scan-model-run.ts";
+import { modelChoiceLabel } from "./model-choice.ts";
+import { automaticLadder, modelEffort } from "./provider-registry.ts";
+
+/** The rung after DeepSeek on the ladder a scan walks. */
+const NEXT = automaticLadder()[1]!;
 
 const LIVE_401 =
   "Claude Code error (401): Failed to authenticate. API Error: 401 OAuth access token has expired. Re-authenticate to continue.";
@@ -17,8 +22,8 @@ const RUNG_TIMEOUT_NO_OUTPUT = "The call timed out after 150s, 0 bytes out";
  * rung of AUTOMATIC_LADDER, once, using the SAME `system`/`user` text --
  * never a second fetch pass over the watch list.
  *
- * The ladder those scenarios walk is the 0.6.63 one: DeepSeek v4.1 Flash 1214,
- * then Qwen 3.6 35B on this computer, then Codex Terra. The two failure
+ * The ladder those scenarios walk is `automaticLadder()`: DeepSeek first, the
+ * local model last. The two failure
  * messages above are provider-neutral on purpose -- each test names the rung
  * it runs on, and the failure text is whatever that rung's transport said.
  */
@@ -123,7 +128,7 @@ describe("runScanChatWithFailover", () => {
       },
       probe: async (choice) => {
         probeCalls.push(choice);
-        return { ok: true as const, label: "Qwen 3.6 35B", choice: "qwen-local" as const };
+        return { ok: true as const, label: modelChoiceLabel(choice), choice: choice as "codex-balanced" };
       },
       setModelChoice: async (_id, choice) => {
         modelChoiceSetTo = choice;
@@ -136,7 +141,7 @@ describe("runScanChatWithFailover", () => {
     assert.equal(result.ok, true);
     assert.deepEqual(
       grokCalls.map((c) => c.choice),
-      ["deepseek-flash", "qwen-local"],
+      ["deepseek-flash", NEXT],
       "the retry must run on the next ladder rung, not the one that just failed",
     );
     assert.ok(
@@ -145,12 +150,12 @@ describe("runScanChatWithFailover", () => {
     );
     assert.deepEqual(
       probeCalls,
-      ["qwen-local"],
+      [NEXT],
       "must probe only the rung strictly after the current one",
     );
-    assert.equal(modelChoiceSetTo, "qwen-local");
+    assert.equal(modelChoiceSetTo, NEXT);
     assert.ok(
-      stageMessages.some((s) => /Switched to Qwen 3.6 35B: .* sign-in lapsed/.test(s)),
+      stageMessages.some((s) => s.startsWith(`Switched to ${modelChoiceLabel(NEXT)}: `) && s.endsWith(" sign-in lapsed")),
       `expected a "Switched to" stage message, got: ${JSON.stringify(stageMessages)}`,
     );
   });
@@ -179,7 +184,7 @@ describe("runScanChatWithFailover", () => {
       },
       probe: async (choice) => {
         probeCalls.push(choice);
-        return { ok: true as const, label: "Qwen 3.6 35B", choice: "qwen-local" as const };
+        return { ok: true as const, label: modelChoiceLabel(choice), choice: choice as "codex-balanced" };
       },
       setModelChoice: async (_id, choice) => {
         modelChoiceSetTo = choice;
@@ -192,13 +197,13 @@ describe("runScanChatWithFailover", () => {
     assert.equal(result.ok, true);
     assert.deepEqual(
       grokCalls.map((c) => c.choice),
-      ["deepseek-flash", "qwen-local"],
+      ["deepseek-flash", NEXT],
       "the retry must run on the next ladder rung, not the one that just failed",
     );
-    assert.deepEqual(probeCalls, ["qwen-local"]);
-    assert.equal(modelChoiceSetTo, "qwen-local");
+    assert.deepEqual(probeCalls, [NEXT]);
+    assert.equal(modelChoiceSetTo, NEXT);
     assert.ok(
-      stageMessages.some((s) => s === "Switched to Qwen 3.6 35B: DeepSeek v4.1 Flash 1214 timed out"),
+      stageMessages.some((s) => s === `Switched to ${modelChoiceLabel(NEXT)}: DeepSeek v4.1 Flash 1214 timed out`),
       `expected the "timed out" stage wording, got: ${JSON.stringify(stageMessages)}`,
     );
     assert.ok(
@@ -254,10 +259,10 @@ describe("runScanChatWithFailover", () => {
           ? { ok: false as const, error: RUNG_TIMEOUT_NO_OUTPUT }
           : { ok: true as const, text: '{"leads":[]}' };
       },
-      probe: async () => ({
+      probe: async (choice) => ({
         ok: true as const,
-        label: "Qwen 3.6 35B",
-        choice: "qwen-local" as const,
+        label: modelChoiceLabel(choice),
+        choice: choice as "codex-balanced",
       }),
       onSwitch: async (receipt) => {
         events.push("persist-receipt");
@@ -267,26 +272,25 @@ describe("runScanChatWithFailover", () => {
       setStage: async () => undefined,
     });
     assert.equal(result.ok, true);
-    assert.deepEqual(events, ["chat:deepseek-flash", "persist-receipt", "chat:qwen-local"]);
+    assert.deepEqual(events, ["chat:deepseek-flash", "persist-receipt", `chat:${NEXT}`]);
     assert.deepEqual(receipts, [{
       previousChoice: "deepseek-flash",
-      nextChoice: "qwen-local",
+      nextChoice: NEXT,
       previousLabel: "DeepSeek v4.1 Flash 1214",
-      nextLabel: "Qwen 3.6 35B",
-      // The Qwen rung declares no measured efforts, so the receipt records
-      // that the destination ran on its own default rather than carrying the
-      // DeepSeek rung's "none" across.
-      nextEffort: null,
+      nextLabel: modelChoiceLabel(NEXT),
+      // The next rung does not take DeepSeek's "none", so the receipt records
+      // the effort that rung really runs at.
+      nextEffort: modelEffort(NEXT, "none"),
       reason: "timeout",
       switchReason: "DeepSeek v4.1 Flash 1214 timed out",
-      switchNote: "This draft moved to Qwen 3.6 35B because DeepSeek v4.1 Flash 1214 timed out",
+      switchNote: `This draft moved to ${modelChoiceLabel(NEXT)} because DeepSeek v4.1 Flash 1214 timed out`,
     }]);
   });
 
   it("gives the rung a mid-run failover lands on an effort only that rung accepts", async () => {
     const efforts: unknown[] = [];
     const result = await runScanChatWithFailover({
-      job: { id: 101, model_choice: "qwen-local", model_choice_source: "auto" },
+      job: { id: 101, model_choice: "deepseek-flash", model_choice_source: "auto" },
       system: "S",
       user: "U",
       maxTokens: 3500,
@@ -298,19 +302,18 @@ describe("runScanChatWithFailover", () => {
           ? { ok: false as const, error: RUNG_TIMEOUT_NO_OUTPUT }
           : { ok: true as const, text: '{"leads":[]}' };
       },
-      probe: async () => ({
+      probe: async (choice) => ({
         ok: true as const,
-        label: "Codex Sol 6.1 (balanced)",
-        choice: "codex-balanced" as const,
+        label: modelChoiceLabel(choice),
+        choice: choice as "codex-balanced",
       }),
       setModelChoice: async () => undefined,
       setStage: async () => undefined,
     });
 
     assert.equal(result.ok, true);
-    // The Qwen rung has no measured effort list, so nothing is sent for it;
-    // Codex Sol 6.1 (balanced) replaces unsupported "none" with its default "medium".
-    assert.deepEqual(efforts, [undefined, "medium"]);
+    // DeepSeek takes "none"; the rung after it replaces it with its own default.
+    assert.deepEqual(efforts, ["none", "medium"]);
   });
 
   /**
@@ -335,10 +338,10 @@ describe("runScanChatWithFailover", () => {
           ? { ok: false as const, error: RUNG_AUTH_FAILURE }
           : { ok: true as const, text: "not json at all" };
       },
-      probe: async () => ({
+      probe: async (choice) => ({
         ok: true as const,
-        label: "Qwen 3.6 35B",
-        choice: "qwen-local" as const,
+        label: modelChoiceLabel(choice),
+        choice: choice as "codex-balanced",
       }),
       setModelChoice: async () => undefined,
       setStage: async () => undefined,
@@ -346,22 +349,10 @@ describe("runScanChatWithFailover", () => {
 
     assert.equal(result.ok, false);
     if (result.ok) assert.fail("expected the unreadable reply to be reported");
-    assert.equal(result.error, "Qwen 3.6 35B sent a reply the desk could not read (unreadable JSON).");
+    assert.equal(result.error, `${modelChoiceLabel(automaticLadder().at(-1))} sent a reply the desk could not read (unreadable JSON).`);
     assert.deepEqual(
       grokCalls,
-      [
-        "deepseek-flash",
-        "qwen-local",
-        "qwen-local",
-        "codex-balanced",
-        "codex-balanced",
-        "gemini-pro",
-        "gemini-pro",
-        "gemini-flash",
-        "gemini-flash",
-        "claude-sonnet",
-        "claude-sonnet",
-      ],
+      ["deepseek-flash", ...automaticLadder().slice(1).flatMap((rung) => [rung, rung])],
       "each rung is asked twice, and a stutter on one moves the walk to the next",
     );
   });
@@ -469,10 +460,10 @@ describe("runScanChatWithFailover per-attempt timeout", () => {
         if (seenTimeouts.length === 1) return { ok: false as const, error: RUNG_AUTH_FAILURE };
         return { ok: true as const, text: '{"leads":[]}' };
       },
-      probe: async () => ({
+      probe: async (choice) => ({
         ok: true as const,
-        label: "Qwen 3.6 35B",
-        choice: "qwen-local" as const,
+        label: modelChoiceLabel(choice),
+        choice: choice as "codex-balanced",
       }),
       setModelChoice: async () => undefined,
       setStage: async () => undefined,
@@ -480,11 +471,11 @@ describe("runScanChatWithFailover per-attempt timeout", () => {
 
     assert.equal(result.ok, true);
     // Computed fresh per attempt, on the rung that attempt actually runs on,
-    // not carried over from the first: both rungs here are local, so the
-    // second attempt gets the local budget rather than the first's.
+    // not carried over from the first: the second attempt gets the budget of
+    // the rung it moved to.
     assert.deepEqual(seenTimeouts, [
       scanCallTimeoutMs("deepseek-flash"),
-      scanCallTimeoutMs("qwen-local"),
+      scanCallTimeoutMs(NEXT),
     ]);
   });
 });

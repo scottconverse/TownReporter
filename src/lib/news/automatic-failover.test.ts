@@ -9,6 +9,7 @@ import {
   appendStoryFailoverNote,
 } from "./automatic-failover.ts";
 import { unreadableReplyError } from "./ai.ts";
+import { automaticLadder } from "./provider-registry.ts";
 
 it("appends a third Story hop without dropping earlier reasons or duplicating a retried receipt", () => {
   const first = failoverNoteSentence("DeepSeek v4.1 Flash 1214", "Claude Haiku", "auth");
@@ -251,9 +252,9 @@ describe("planAutomaticFailover", () => {
       source: "auto",
       current: "deepseek-flash",
       error: "empty model response",
-      probe: async () => ({ ok: true, label: "Qwen 3.6 35B", choice: "qwen-local" }),
+      probe: async () => ({ ok: true, label: "Next rung", choice: "codex-balanced" }),
     });
-    assert.deepEqual(plan, { next: "qwen-local", label: "Qwen 3.6 35B", reason: "timeout" });
+    assert.deepEqual(plan, { next: automaticLadder()[1], label: "Next rung", reason: "timeout" });
   });
 
   it("returns null once the ladder's last rung has already failed", async () => {
@@ -303,7 +304,7 @@ describe("failoverReasonPhrase", () => {
       error: detail,
       probe: async (choice) => ({ ok: true, choice: choice as import("./model-choice.ts").EffectiveStoryModelChoice, label: "Next rung" }),
     });
-    assert.equal(plan?.next, "qwen-local");
+    assert.equal(plan?.next, automaticLadder()[1]);
     assert.equal(plan?.reason, "timeout-no-reply");
   });
 
@@ -345,18 +346,18 @@ describe("an unreadable reply is a provider failure like any other", () => {
       error: unreadableReplyError("DeepSeek v4.1 Flash 1214"),
       probe: async (choice) => {
         calls.push(choice);
-        return choice === "qwen-local"
-          ? { ok: false, error: "Qwen 3.6 35B skipped: not loaded" }
-          : { ok: true, label: "Codex Sol 6.1 (balanced)", choice: "codex-balanced" };
+        return choice === "codex-balanced"
+          ? { ok: false, error: "Codex is signed out." }
+          : { ok: true, label: "Gemini Neon (Pro plan)", choice: "gemini-pro" };
       },
     });
 
     assert.deepEqual(plan, {
-      next: "codex-balanced",
-      label: "Codex Sol 6.1 (balanced)",
+      next: "gemini-pro",
+      label: "Gemini Neon (Pro plan)",
       reason: "unreadable",
     });
-    assert.deepEqual(calls, ["qwen-local", "codex-balanced"]);
+    assert.deepEqual(calls, automaticLadder().slice(1, 3), "a rung that is not ready is passed over");
   });
 
   it("still treats a content refusal as terminal, not as an unreadable reply", async () => {

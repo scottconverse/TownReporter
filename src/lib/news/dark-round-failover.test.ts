@@ -1,4 +1,5 @@
 import { describe, it } from "node:test";
+import { automaticLadder } from "./provider-registry.ts";
 import assert from "node:assert/strict";
 import {
   planDarkRoundFailover,
@@ -79,13 +80,16 @@ function job(overrides: Partial<DeskJob> = {}): DeskJob {
   } as DeskJob;
 }
 
+/** The rung after DeepSeek on the ladder Dark Desk walks. */
+const NEXT = automaticLadder()[1]!;
+
 describe("planDarkRoundFailover", () => {
   it("fails over on an auth-lapse error: picks the next rung and words the switch as 'sign-in lapsed'", async () => {
     const modelChoiceCalls: [number, string][] = [];
     const stageMessages: string[] = [];
     const probed: string[] = [];
 
-    /* The job starts on DeepSeek, so its next ready rung is Local model. */
+    /* The job starts on DeepSeek, so its next ready rung is the one after it. */
     const result = await planDarkRoundFailover(
       job({ model_choice: "deepseek-flash" }),
       DEEPSEEK_AUTH_FAILURE,
@@ -100,21 +104,15 @@ describe("planDarkRoundFailover", () => {
       },
     );
 
-    /*
-      The label is the registry's own for the rung, which is the bare "Local
-      model" since 0.6.69 (Unit AL item 4): the rung names no model of its own.
-      A real probe labels the picked model as "Local model (<name>)", and the
-      fake probe here is deliberately the plain registry label.
-    */
     assert.deepEqual(result, {
-      next: "qwen-local",
-      label: "Local model",
+      next: NEXT,
+      label: modelChoiceLabel(NEXT),
       switchedBecause: "DeepSeek v4.1 Flash 1214 sign-in lapsed",
     });
-    assert.deepEqual(probed, ["qwen-local"], "a hop stops at the first ready rung");
-    assert.deepEqual(modelChoiceCalls, [[99, "qwen-local"]]);
+    assert.deepEqual(probed, [NEXT], "a hop stops at the first ready rung");
+    assert.deepEqual(modelChoiceCalls, [[99, NEXT]]);
     assert.deepEqual(stageMessages, [
-      "Switched to Local model: DeepSeek v4.1 Flash 1214 sign-in lapsed",
+      `Switched to ${modelChoiceLabel(NEXT)}: DeepSeek v4.1 Flash 1214 sign-in lapsed`,
     ]);
   });
 
@@ -138,13 +136,13 @@ describe("planDarkRoundFailover", () => {
     );
 
     assert.deepEqual(result, {
-      next: "qwen-local",
-      label: "Local model",
+      next: NEXT,
+      label: modelChoiceLabel(NEXT),
       switchedBecause: "DeepSeek v4.1 Flash 1214 timed out",
     });
-    assert.deepEqual(probed, ["qwen-local"]);
-    assert.deepEqual(modelChoiceCalls, [[99, "qwen-local"]]);
-    assert.deepEqual(stageMessages, ["Switched to Local model: DeepSeek v4.1 Flash 1214 timed out"]);
+    assert.deepEqual(probed, [NEXT]);
+    assert.deepEqual(modelChoiceCalls, [[99, NEXT]]);
+    assert.deepEqual(stageMessages, [`Switched to ${modelChoiceLabel(NEXT)}: DeepSeek v4.1 Flash 1214 timed out`]);
   });
 
   it("routes an editor's explicit model choice around a technical failure", async () => {

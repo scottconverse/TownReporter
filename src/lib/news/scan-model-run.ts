@@ -122,15 +122,16 @@ export type RunScanChatWithFailoverInput = {
  * "Daily scan & lead filing".
  *
  * A run that Automatic resolved sits on one of Automatic's own rungs, so it
- * keeps walking that ladder (DeepSeek, Local model, Codex Sol, Claude Sonnet).
+ * keeps walking that ladder (`automaticLadder()`).
  * A hand pick has no rung position: it walks the editor's scheduled fallbacks
  * (resolved before the job was queued) and then FORCED_FAILOVER_LADDER, which
- * is Codex Sol and then Claude Sonnet. It must never be handed to one of
+ * is Codex Sol, the two Gemini rungs and then Claude Sonnet. It must never be handed to one of
  * Automatic's internal rungs on the way -- the Dec 8 2026 run did exactly that
  * and died on the same missing program it had just left.
  */
-function scanFailoverLadder(current: string): readonly string[] {
-  return isAutomaticRungId(current) ? AUTOMATIC_LADDER : FORCED_FAILOVER_LADDER;
+function scanFailoverLadder(tried: ReadonlySet<string>): readonly string[] {
+  // One list for the whole walk: a run that was on an Automatic rung stays on that list after it moves.
+  return [...tried].some(isAutomaticRungId) ? AUTOMATIC_LADDER : FORCED_FAILOVER_LADDER;
 }
 
 /**
@@ -201,7 +202,8 @@ export async function runScanChatWithFailover(
       current,
       error: ai.error,
       probe,
-      ladder: scanFailoverLadder(current),
+      ladder: scanFailoverLadder(tried),
+      tried,
       /*
         D159 (Scott, Oct 19 2026, "a"): the SCHEDULED daily scan may leave a
         hand-picked Local model mid-run. On Oct 11 the scan's "Local model" was

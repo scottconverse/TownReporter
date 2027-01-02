@@ -81,7 +81,7 @@ export async function runPinnedCallWithFailover<
       return {result: {...result,error},snapshot};
     }
     const plan = await planAutomaticFailover({source: opts.source, current: snapshot.modelChoice,
-      error: result.error, probe: opts.probe, ladder: opts.ladder});
+      error: result.error, probe: opts.probe, ladder: opts.ladder, tried: visited});
     if (!plan || plan.next === "auto" || visited.has(plan.next) || opts.outOfTime?.()) {
       const terminalError = snapshot.modelChoice.startsWith("custom:")
         ? `${result.error} ${looksLikeContentRefusal(result.error) ? "The desk stopped this request without switching models" : "The desk found no ready fallback"}; no draft was created.`

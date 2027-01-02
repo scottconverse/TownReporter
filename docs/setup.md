@@ -49,7 +49,7 @@ on an editor's action:
 
 | What               | Triggered by                                      | Where it goes                                                                                                                                                                                                                                                                                    |
 | ------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Model calls**    | Scan, Draft, Dark Desk, Opinion                   | Each desk records its per-run choice first. A recognized technical failure can retry only the unfinished call on the next ready runtime and records requested/actual model and effort; a content refusal is terminal. Automatic walks DeepSeek v4.1 Flash 1214, the loaded Local model, Codex Sol (balanced), then Claude Sonnet — never Opus, and never Gemini (a named pick only). |
+| **Model calls**    | Scan, Draft, Dark Desk, Opinion                   | Each desk records its per-run choice first. A recognized technical failure can retry only the unfinished call on the next ready runtime and records requested/actual model and effort; a content refusal is terminal. Automatic walks one order for story drafts (Claude Sonnet, then Codex Sol (balanced), then Gemini Neon, then Gemini Helium, then DeepSeek v4.1 Flash 1214, then the local model) and another for scans and Dark Desk (DeepSeek v4.1 Flash 1214, then Codex Sol (balanced), then Gemini Neon, then Gemini Helium, then Claude Sonnet, then the local model) — never Opus. |
 | **Source fetches** | Watched pages, packets, PDFs, YouTube transcripts | The sites that host them. Normal web requests, guarded at connect time against private addresses (the SSRF guard).                                                                                                                                                                               |
 | **Searches**       | Public-source research, PULL, and Dark Desk hops  | A third-party search chain, tried in order: Exa's hosted endpoint (`https://mcp.exa.ai/mcp`), then DuckDuckGo, Bing, Brave and Wikipedia (`src/lib/news/search-web.ts`). None needs an API key. Drafting scope **Use only supplied material** skips discovery/search for that draft, but still opens URLs you supply. PULL and Dark Desk remain separate external-research actions. |
 
@@ -126,8 +126,8 @@ The following is the low-level configured-provider resolution. Story, Scan and D
 | #   | Set this                                      | What runs                                                                   |
 | --- | --------------------------------------------- | --------------------------------------------------------------------------- |
 | 1   | `LLM_BASE_URL` or `LLM_API_KEY` + `LLM_MODEL` | any OpenAI-compatible endpoint; Story Automatic tries this gateway first    |
-| 2   | `ANTHROPIC_API_KEY`                           | credentials for selected Claude models; Claude Sonnet is the last rung of every Automatic ladder |
-| 3   | _nothing_                                     | stories, scans and Dark Desk walk the Automatic ladder — DeepSeek v4.1 Flash 1214, then the local model on this computer (whichever one LM Studio has loaded), then Codex Sol (balanced), then Claude Sonnet; Opinion walks DeepSeek v4.1 Flash, then Codex Sol, then Claude Sonnet. Gemini is on neither ladder. |
+| 2   | `ANTHROPIC_API_KEY`                           | credentials for selected Claude models; Claude Sonnet is first for story drafts and next to last for scans and Dark Desk |
+| 3   | _nothing_                                     | story drafts walk Claude Sonnet, then Codex Sol (balanced), then Gemini Neon, then Gemini Helium, then DeepSeek v4.1 Flash 1214, then the local model; scans and Dark Desk walk DeepSeek v4.1 Flash 1214, then Codex Sol (balanced), then Gemini Neon, then Gemini Helium, then Claude Sonnet, then the local model; Opinion walks DeepSeek v4.1 Flash, then Codex Sol, then Claude Sonnet. |
 
 There is no fourth rung. Grok (xAI) was removed as a provider: `XAI_API_KEY`
 is ignored, the SuperGrok sign-in is gone, and an install that still sets the
@@ -250,8 +250,10 @@ sign in for you.
 
 Every active Queue row and the story workbench default to **Automatic**. A
 configured `LLM_*` gateway is forced for Automatic. Without one, TownReporter
-uses DeepSeek v4.1 Flash 1214 first, then the local model this computer has loaded
-if there is one, then Codex Sol (balanced), then Claude Sonnet, and stores the first ready provider on the job before it is
+uses Claude Sonnet first for a story draft, then Codex Sol (balanced), Gemini
+Neon, Gemini Helium, DeepSeek v4.1 Flash 1214 and the local model this computer
+has loaded, if there is one. Scans and Dark Desk start on DeepSeek and try Claude
+Sonnet next to last. It stores the first ready provider on the job before it is
 enqueued. Every pass in that Story run uses the same
 effective provider unless it reaches a usage limit, becomes unavailable,
 loses its login, or times out mid-run. Automatic then moves the unfinished
@@ -323,10 +325,11 @@ Automatic. **Opinion's own
 Automatic** tries DeepSeek v4.1 Flash, then Codex Sol, then Claude Sonnet
 once if the one before it is unavailable.
 That is the Opinion ladder only, and DeepSeek is the one rung it shares with the
-desk's own ladder. Stories, scans and Dark Desk walk the desk's
-own Automatic ladder: DeepSeek v4.1 Flash 1214, then the local model on this computer
-(whichever one LM Studio has loaded), then Codex Sol (balanced), then Claude
-Sonnet. Gemini is a hand pick on every surface. Explicit choices remain the requested first
+desk's own ladder. Story drafts walk the story
+order: Claude Sonnet, Codex Sol (balanced), Gemini Neon, Gemini Helium, DeepSeek
+v4.1 Flash 1214, then the local model on this computer (whichever one LM Studio
+has loaded). Scans and Dark Desk walk DeepSeek, Codex Sol, Gemini Neon, Gemini
+Helium, Claude Sonnet, then that local model. Explicit choices remain the requested first
 runtime and can move only an unfinished call after a recognized technical
 failure. An invalid
 delivery -- a refusal, an assistant note, an incomplete piece --

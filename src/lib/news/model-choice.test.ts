@@ -26,7 +26,7 @@ import {
 } from "./model-choice.ts";
 import { LOCAL_MODEL_UNCONFIGURED } from "./preflight.ts";
 import { isOfferedForJob, jobModelOptions } from "./model-assignments.ts";
-import { RETIRED_PROVIDER_IDS, automaticLadder, providersFor } from "./provider-registry.ts";
+import { RETIRED_PROVIDER_IDS, automaticLadder, storyLadder, providersFor } from "./provider-registry.ts";
 
 const STORY_VALUES = [
   "auto",
@@ -76,18 +76,29 @@ describe("model choice contract", () => {
       ],
     );
   });
-  it("runs Automatic on DeepSeek, then Local model, then balanced Codex, Gemini Neon, Gemini Helium, then Claude Sonnet", () => {
+  it("runs Automatic on DeepSeek, then balanced Codex, Gemini Neon, Gemini Helium, Claude Sonnet, then Local model", () => {
     assert.deepEqual([...automaticLadder()], [
       "deepseek-flash",
-      "qwen-local",
       "codex-balanced",
       "gemini-pro",
       "gemini-flash",
       "claude-sonnet",
+      "qwen-local",
     ]);
-    // Claude Sonnet is the last rung again (Scott, Oct 18 2026: Automatic uses
-    // any model the user has a subscription to). The frontier Codex stays off it.
+    // Claude Sonnet is on it (Scott, Oct 18 2026: Automatic uses any model the
+    // user has a subscription to). The local model is last (Jan 1 2027). The
+    // frontier Codex stays off it.
     assert.ok(!automaticLadder().includes("codex-frontier"));
+  });
+  it("writes story drafts in their own order: Claude Sonnet first, then the local model last", () => {
+    assert.deepEqual([...storyLadder()], [
+      "claude-sonnet",
+      "codex-balanced",
+      "gemini-pro",
+      "gemini-flash",
+      "deepseek-flash",
+      "qwen-local",
+    ]);
   });
   it("never converts a missing or malformed custom connection into Automatic", () => {
     for (const value of ["custom:", "custom:deleted", "custom:untrusted/input"]) {
@@ -381,7 +392,7 @@ describe("model choice contract", () => {
   it("explains each automatic order and technical fallback for explicit choices", () => {
     assert.equal(
       modelChoiceHelp("auto"),
-      "Uses your configured gateway when set; otherwise tries DeepSeek v4.1 Flash 1214, Local model, Codex Sol 6.2 (balanced), Gemini Neon (Pro plan), Gemini Helium (Pro plan), then Claude Sonnet 5.6. A model on this computer is used only when it is already loaded. The desk writes with whichever one is loaded. If the first provider reaches a usage limit, becomes unavailable, loses its login, or does not respond in time, the unfinished call moves to the next. A content refusal stops the run.",
+      "Uses your configured gateway when set; otherwise tries Claude Sonnet 5.6, Codex Sol 6.2 (balanced), Gemini Neon (Pro plan), Gemini Helium (Pro plan), DeepSeek v4.1 Flash 1214, then Local model. A model on this computer is used only when it is already loaded. The desk writes with whichever one is loaded. If the first provider reaches a usage limit, becomes unavailable, loses its login, or does not respond in time, the unfinished call moves to the next. A content refusal stops the run.",
     );
     assert.equal(
       modelChoiceHelp("auto", "opinion"),
@@ -397,7 +408,7 @@ describe("model choice contract", () => {
     */
     assert.equal(
       modelChoiceHelp("auto", "dark"),
-      "Uses your configured gateway when set; otherwise tries DeepSeek v4.1 Flash 1214, Local model, Codex Sol 6.2 (balanced), Gemini Neon (Pro plan), Gemini Helium (Pro plan), then Claude Sonnet 5.6. A model on this computer is used only when it is already loaded. The desk writes with whichever one is loaded. Planning uses the selected provider's faster planning model. If the first provider's login has lapsed or synthesis does not respond in time, only the unfinished stage moves to the next provider.",
+      "Uses your configured gateway when set; otherwise tries DeepSeek v4.1 Flash 1214, Codex Sol 6.2 (balanced), Gemini Neon (Pro plan), Gemini Helium (Pro plan), Claude Sonnet 5.6, then Local model. A model on this computer is used only when it is already loaded. The desk writes with whichever one is loaded. Planning uses the selected provider's faster planning model. If the first provider's login has lapsed or synthesis does not respond in time, only the unfinished stage moves to the next provider.",
     );
     assert.equal(
       modelChoiceHelp("codex-frontier"),
@@ -416,7 +427,7 @@ describe("model choice contract", () => {
       reordered or retired rung cannot leave this wording behind.
     */
     const help = modelChoiceHelp("auto", "scan");
-    assert.match(help, /DeepSeek v4.1 Flash 1214, Local model, Codex Sol 6\.2 \(balanced\), Gemini Neon \(Pro plan\), Gemini Helium \(Pro plan\), then Claude Sonnet 5\.6/);
+    assert.match(help, /DeepSeek v4.1 Flash 1214, Codex Sol 6\.2 \(balanced\), Gemini Neon \(Pro plan\), Gemini Helium \(Pro plan\), Claude Sonnet 5\.6, then Local model/);
     assert.match(help, /records which one ran/i);
     assert.doesNotMatch(help, /configured gateway/i);
     /*
@@ -430,7 +441,7 @@ describe("model choice contract", () => {
     assert.ok(pickerOptionText(automatic!).length <= PICKER_OPTION_TEXT_MAX);
     assert.match(
       pickerOptionTitle(automatic!),
-      /DeepSeek v4.1 Flash 1214, Local model, Codex Sol 6\.2 \(balanced\), Gemini Neon \(Pro plan\), Gemini Helium \(Pro plan\), then Claude Sonnet 5\.6/,
+      /stories: Claude Sonnet 5\.6, Codex Sol 6\.2 \(balanced\), Gemini Neon \(Pro plan\), Gemini Helium \(Pro plan\), DeepSeek v4\.1 Flash 1214, then Local model\. Other work starts with DeepSeek v4\.1 Flash 1214/,
     );
   });
 
@@ -566,7 +577,7 @@ describe("the Writing models panel's ladder sentence", () => {
     const sentence = await orderSentenceFn();
     assert.equal(
       sentence(),
-      "Automatic uses DeepSeek v4.1 Flash 1214 first, then the model on this computer if it is loaded, then Codex Sol 6.2 (balanced), then Gemini Neon (Pro plan), then Gemini Helium (Pro plan), then Claude Sonnet 5.6.",
+      "Automatic uses DeepSeek v4.1 Flash 1214 first, then Codex Sol 6.2 (balanced), then Gemini Neon (Pro plan), then Gemini Helium (Pro plan), then Claude Sonnet 5.6, then the model on this computer if it is loaded.",
     );
   });
 

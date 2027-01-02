@@ -115,8 +115,8 @@ export const PICKER_PROVIDER_IDS = [
   "claude-haiku",
   "local-model",
   /*
-    `deepseek-flash` is also Automatic's first rung everywhere (unit U29,
-    owner decision 2026-09-30). It is a named choice on the shared Story, Scan,
+    `deepseek-flash` is also Automatic's first rung for everything but story
+    drafts (unit U29, owner decision 2026-09-30; story order Jan 1 2027). It is a named choice on the shared Story, Scan,
     Follow-up, Opinion, Dark Desk and forced-runtime pickers. Its named forced
     snapshot preserves the DeepSeek transport. OCR excludes it because this
     model does not provide vision support.
@@ -166,7 +166,7 @@ export type AutomaticRungId = (typeof AUTOMATIC_RUNG_IDS)[number];
 
   Unit U29 (owner decision 2026-09-30): an id can now be in this list AND in
   `PICKER_PROVIDER_IDS`. `deepseek-flash` is Automatic's first rung on every
-  surface, and is also a named runtime for ordinary and forced jobs. The
+  surface but story drafts, and is also a named runtime for ordinary and forced jobs. The
   internal list records which ids Automatic can resolve; it does not exclude
   a provider from named pickers. `configured` and `qwen-local`
   are still offered nowhere.
@@ -300,6 +300,12 @@ export type ProviderEntry = {
    * unattended work. The configured gateway is checked before that ladder.
    */
   ladderRank?: number;
+  /**
+   * Position in the STORY DRAFT ladder, lowest first (owner decision, Jan 1
+   * 2027, after a blind check of six models on the same three stories). Scans,
+   * Dark Desk and meeting stories keep `ladderRank`. Read by `storyLadder()`.
+   */
+  storyLadderRank?: number;
   /**
    * Position in OPINION's own Automatic ladder, lowest first. Omitted means
    * "Opinion's Automatic never chooses this on its own".
@@ -579,14 +585,14 @@ export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
     // erase an otherwise available native subscription provider.
     offeredFor: EVERY_SURFACE,
     /*
-      0.6.63 (Unit Y item 1): Automatic starts on the DeepSeek and Qwen
-      entries below and reaches Codex Terra LAST. Terra was rank 1 before
-      this; the measured blind research bake-off (2026-09-24) put DeepSeek
+      0.6.63 (Unit Y item 1) put the DeepSeek entry below ahead of Terra.
+      Terra was rank 1 before this; the measured blind research bake-off (2026-09-24) put DeepSeek
       v4.1 Flash at 30.9 against Terra's 15.3 with zero wrong facts, and the
       owner's decision that followed was "make deepseek first for research and
       drafting". Terra stays a named pick on every surface.
     */
-    ladderRank: 3,
+    ladderRank: 2,
+    storyLadderRank: 2,
   }, "Codex Sol", " (balanced)"),
   tracked({
     id: "gemini-flash",
@@ -603,7 +609,8 @@ export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
     // Scott, Jan 1 2027: Gemini is back in the Automatic backup order, Neon
     // (`gemini-pro`) then Helium, after Codex Sol and before Claude Sonnet.
     // A machine without the Gemini program fails the probe and skips both.
-    ladderRank: 5,
+    ladderRank: 4,
+    storyLadderRank: 4,
   }, "Gemini", " (Pro plan)"),
   tracked({
     id: "gemini-pro",
@@ -620,7 +627,8 @@ export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
     offeredFor: { ...EVERY_SURFACE, ocr: false },
     efforts: GEMINI_EFFORTS,
     defaultEffort: "medium",
-    ladderRank: 4,
+    ladderRank: 3,
+    storyLadderRank: 3,
   }, "Gemini", " (Pro plan)"),
   tracked({
     id: "claude-fable",
@@ -645,10 +653,9 @@ export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
     offeredFor: EVERY_SURFACE,
     /*
       Automatic uses any model the user has a subscription to (Scott, Oct 18
-      2026), so Claude Sonnet is the LAST rung on the desk's ladder, after
-      DeepSeek, the local model, Codex Sol and the two Gemini rungs. A rung that is not ready
-      is skipped, so a desk with DeepSeek ready never reaches Claude; a desk
-      whose only signed-in model is Claude still writes.
+      2026). Jan 1 2027: it is FIRST for story drafts (`storyLadderRank`), and
+      after DeepSeek, Codex Sol and the two Gemini rungs for everything else.
+      A rung that is not ready is skipped.
 
       It had been off the ladder since 0.6.63 (Unit Y item 1), when the bake-off
       scored it 13.1 against DeepSeek's 30.9. That result still stands: DeepSeek
@@ -658,7 +665,8 @@ export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
       paper's own voice, and Sonnet is the last thing Opinion tries before a
       piece fails (0.6.52; unit U29 put DeepSeek ahead of it).
     */
-    ladderRank: 6,
+    ladderRank: 5,
+    storyLadderRank: 1,
     opinionLadderRank: 3,
   }, "Claude Sonnet"),
   tracked({
@@ -816,8 +824,8 @@ export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
   /*
     Automatic's own local rungs (0.6.63, Unit Y item 1).
 
-    Rank 1 is DeepSeek v4.1 Flash on the Ollama endpoint the live paper
-    already points its "Local model" pick at; rank 2 is whichever model LM
+    `deepseek-flash` is DeepSeek v4.1 Flash on the Ollama endpoint the live paper
+    already points its "Local model" pick at; `qwen-local` is whichever model LM
     Studio has LOADED (0.6.69, Unit AL item 4 -- it named a fixed Qwen 3.6 35B
     before that). Both are `kind: "local"`, which is the same OpenAI-compatible
     transport the "Local model" entry uses -- they add no third config
@@ -882,6 +890,7 @@ export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
       forced: true,
     },
     ladderRank: 1,
+    storyLadderRank: 5,
     // The one rung both ladders share, and first on each: the desk researches
     // and drafts with it, and Opinion does too.
     opinionLadderRank: 1,
@@ -921,7 +930,8 @@ export const PROVIDER_REGISTRY: readonly ProviderEntry[] = [
       (Boolean(env("TOWNREPORTER_QWEN_BASE_URL")) || localDiscoveryReachable),
     offSwitchEnv: "TOWNREPORTER_QWEN",
     offeredFor: NO_SURFACE,
-    ladderRank: 2,
+    ladderRank: 6,
+    storyLadderRank: 6,
     /*
       The one rung with a LOADED requirement: LM Studio lists downloaded
       models on `/v1/models` whether or not they are in memory, so a probe
@@ -1237,7 +1247,7 @@ export function enabledAutomaticLadder(): readonly ProviderId[] {
  * Is the research writer part of the desk's drafting ladder?
  *
  * The news skill writer (the research writer) is what drafts an ordinary news
- * lead on the ladder's first rung, DeepSeek v4.1 Flash 1214 (D234); the
+ * lead on DeepSeek v4.1 Flash 1214 (D234); the
  * four-pass writer is only that run's fallback. So the research writer is part
  * of the ladder exactly while that rung is on it and has not been switched off.
  *
@@ -1293,8 +1303,7 @@ export function opinionAutomaticLadder(): readonly ProviderId[] {
  * NOT the scheduled daily scan any more (0.6.64, Unit AA): a scan left on
  * Automatic resolves its policy to a rung snapshot before the job is queued
  * and then walks `automaticLadder()` itself, one hop at a time
- * (scan-model-run.ts), so its failover is DeepSeek, then Qwen, then Codex
- * Terra. A scan whose runtime was picked by hand still starts here.
+ * (scan-model-run.ts), so its failover starts DeepSeek, then Codex Sol. A scan whose runtime was picked by hand still starts here.
  */
 export const FORCED_FAILOVER_LADDER = [
   "codex-balanced",
@@ -1312,9 +1321,10 @@ export const FORCED_FAILOVER_LADDER = [
  * does not need the server to report a load state (llama-swap and others report
  * none, and load on demand), and a desk's saved local-model pick does not
  * replace it -- on a desk whose saved pick is the first-choice model, the
- * "backup" would otherwise be the model that just failed. A Draft, Scan or
- * similar run on the first-choice model also moves here first after a technical
- * failure. With either unset this is null and nothing changes.
+ * "backup" would otherwise be the model that just failed. It is the LAST model
+ * every run moves to, because a local server often does other work and runs one
+ * job at a time; only a "Local model" pick moves straight to it. With either
+ * unset this is null.
  *
  * `TOWNREPORTER_QWEN=0` still switches the rung off. Server-side answer only:
  * a browser bundle has no environment and reads null.
@@ -1327,17 +1337,19 @@ export function operatorBackupModel(): { baseUrl: string; id: string } | null {
 }
 
 /**
- * The order Automatic tries models in for a STORY DRAFT on this server.
+ * The order Automatic tries models in for a STORY DRAFT.
  *
- * `TOWNREPORTER_STORY_FIRST=qwen-local` puts the operator's own server first
- * and the usual ladder behind it, so DeepSeek becomes the backup writer. It
- * needs `operatorBackupModel()`: without a named server and model there is
- * nothing to put first. Unset, this is `automaticLadder()`. Scans, Opinion,
- * Dark Desk and meeting stories never read it. Server-side answer only.
+ * Its own order, from `storyLadderRank`. Scans, Opinion, Dark Desk and meeting
+ * stories never read it. `TOWNREPORTER_STORY_FIRST=qwen-local` still puts the
+ * operator's own server first; it needs `operatorBackupModel()`, and a browser
+ * bundle has no environment, so it reads the built-in order.
  */
 export function storyLadder(): readonly ProviderId[] {
-  const ladder = automaticLadder();
-  if (env("TOWNREPORTER_STORY_FIRST") !== "qwen-local" || !operatorBackupModel()) return ladder;
+  const ladder = PROVIDER_REGISTRY.filter((entry) => entry.storyLadderRank !== undefined)
+    .slice()
+    .sort((a, b) => a.storyLadderRank! - b.storyLadderRank!)
+    .map((entry) => entry.id);
+  if (!operatorBackupModel() || env("TOWNREPORTER_STORY_FIRST") !== "qwen-local") return ladder;
   return ["qwen-local", ...ladder.filter((id) => id !== "qwen-local")];
 }
 

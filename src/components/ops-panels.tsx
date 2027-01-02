@@ -65,6 +65,7 @@ import { getProviderTimeSettings } from "@/lib/news/provider-settings";
 import { ProviderTimeField } from "@/components/provider-time-field";
 import { editorActionError, inviteMessage } from "@/lib/news/desk-copy";
 import { automaticOrderSentence } from "@/lib/news/model-choice";
+import { storyLadder } from "@/lib/news/provider-registry";
 import { localModelCatalog, refreshLocalModelCatalog } from "@/lib/news/provider-availability";
 import { ProviderStatusCard } from "@/components/provider-status-card";
 import { Chip } from "@/components/status-chip";
@@ -591,7 +592,9 @@ export function WritingModelsPanel({
         cannot advertise an order the desk no longer has. Shown to everyone:
         it is a fact about the desk, not about this machine's logins.
       */}
-      <p className="mt-4 max-w-2xl text-sm text-ink-2">{automaticOrderSentence()}</p>
+      <p className="mt-4 max-w-2xl text-sm text-ink-2">
+        For story drafts: {automaticOrderSentence(storyLadder())} For scans and Dark Desk: {automaticOrderSentence()}
+      </p>
       {known ? (
         <div className="mt-6">
           <h3 className="font-display text-lg font-semibold">Who does what</h3>

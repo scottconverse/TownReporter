@@ -15,7 +15,13 @@ import {
 import type { DeskJob } from "./jobs.ts";
 import type { EffectiveProviderChoice, ProviderProbe } from "./ai.ts";
 import { modelChoiceLabel } from "./model-choice.ts";
-import { KIND_BUDGETS } from "./provider-registry.ts";
+import { automaticLadder, KIND_BUDGETS, modelEffort } from "./provider-registry.ts";
+
+/** The rung after DeepSeek, and everything after it, on Automatic's ladder. */
+const NEXT = automaticLadder()[1]!;
+const NEXT_LABEL = modelChoiceLabel(NEXT);
+const LATER = automaticLadder().slice(1);
+const LAST_LABEL = modelChoiceLabel(LATER.at(-1));
 
 /**
  * `failOverAndRetry` is the exact function job 41 hit on 2026-09-02 (see
@@ -37,8 +43,9 @@ import { KIND_BUDGETS } from "./provider-registry.ts";
  * rather than assertions being relaxed:
  *
  *  - A hop only ever goes FORWARD (`planAutomaticFailover` slices the ladder
- *    after `current`). DeepSeek advances to Local model; balanced Codex
- *    advances to Claude Sonnet (Gemini left the ladder Oct 26 2026).
+ *    after `current`). Since Jan 1 2027 the local model is the LAST rung, so
+ *    DeepSeek advances to balanced Codex; the tests read the order from
+ *    `automaticLadder()`.
  *  - The fake probe answers about the rung it was handed instead of returning
  *    one hardcoded provider. The old constant probe ("Claude Sonnet") silently
  *    disagreed with the ladder the moment the ladder changed, and a test that
@@ -111,7 +118,7 @@ describe("runPinnedCallWithFailover", () => {
     const calls: string[] = [];
     const switches: string[] = [];
     const initial = { modelChoice: "deepseek-flash", researchCheckpoint: "complete" };
-    const fallback = { modelChoice: "qwen-local", researchCheckpoint: "complete" };
+    const fallback = { modelChoice: NEXT, researchCheckpoint: "complete" };
 
     const result = await runPinnedCallWithFailover({
       snapshot: initial,
@@ -124,7 +131,7 @@ describe("runPinnedCallWithFailover", () => {
       },
       probe: readyProbe(),
       resolve: async (choice) => {
-        assert.equal(choice, "qwen-local");
+        assert.equal(choice, NEXT);
         return fallback;
       },
       onSwitch: async ({ nextChoice }) => {
@@ -132,10 +139,10 @@ describe("runPinnedCallWithFailover", () => {
       },
     });
 
-    assert.deepEqual(calls, ["deepseek-flash", "qwen-local"]);
+    assert.deepEqual(calls, ["deepseek-flash", NEXT]);
     assert.equal(result.snapshot, fallback);
     assert.equal(result.result.ok, true);
-    assert.deepEqual(switches, ["qwen-local"]);
+    assert.deepEqual(switches, [NEXT]);
     assert.equal(result.snapshot.researchCheckpoint, "complete");
   });
 
@@ -304,15 +311,15 @@ describe("failOverAndRetry", () => {
     });
 
     assert.equal(result, successfulDraft);
-    assert.deepEqual(modelChoiceCalls, [[41, "qwen-local"]]);
-    assert.deepEqual(runReportCalls, ["qwen-local"], "the retry must run on the next rung");
+    assert.deepEqual(modelChoiceCalls, [[41, NEXT]]);
+    assert.deepEqual(runReportCalls, [NEXT], "the retry must run on the next rung");
     assert.ok(
-      stageMessages.some((s) => s === "Switched to Local model: DeepSeek v4.1 Flash 1214 sign-in lapsed"),
+      stageMessages.some((s) => s === `Switched to ${NEXT_LABEL}: DeepSeek v4.1 Flash 1214 sign-in lapsed`),
       `expected the auth-lapse stage wording, got: ${JSON.stringify(stageMessages)}`,
     );
     assert.equal(
       noteWritten,
-      "This draft moved to Local model because DeepSeek v4.1 Flash 1214 sign-in lapsed",
+      `This draft moved to ${NEXT_LABEL} because DeepSeek v4.1 Flash 1214 sign-in lapsed`,
       "the durable failover_note must carry the same 'sign-in lapsed' wording as the stage",
     );
   });
@@ -335,7 +342,7 @@ describe("failOverAndRetry", () => {
 
     assert.equal(
       noteWritten,
-      "This draft moved to Local model because DeepSeek v4.1 Flash 1214 sign-in lapsed (DeepSeek v4.1 Flash 1214 ran at effort none)",
+      `This draft moved to ${NEXT_LABEL} because DeepSeek v4.1 Flash 1214 sign-in lapsed (DeepSeek v4.1 Flash 1214 ran at effort none)`,
       "DeepSeek v4.1 Flash 1214 does not offer medium, so it ran with effort none (G25-EF-1) and the receipt must say none",
     );
   });
@@ -367,15 +374,15 @@ describe("failOverAndRetry", () => {
     });
 
     assert.equal(result, successfulDraft);
-    assert.deepEqual(modelChoiceCalls, [[41, "qwen-local"]]);
-    assert.deepEqual(runReportCalls, ["qwen-local"], "the retry must run on the next rung");
+    assert.deepEqual(modelChoiceCalls, [[41, NEXT]]);
+    assert.deepEqual(runReportCalls, [NEXT], "the retry must run on the next rung");
     assert.ok(
-      stageMessages.some((s) => s === "Switched to Local model: DeepSeek v4.1 Flash 1214 timed out"),
+      stageMessages.some((s) => s === `Switched to ${NEXT_LABEL}: DeepSeek v4.1 Flash 1214 timed out`),
       `expected the timeout stage wording, got: ${JSON.stringify(stageMessages)}`,
     );
     assert.equal(
       noteWritten,
-      "This draft moved to Local model because DeepSeek v4.1 Flash 1214 timed out",
+      `This draft moved to ${NEXT_LABEL} because DeepSeek v4.1 Flash 1214 timed out`,
       "the durable failover_note must carry the same 'timed out' wording as the stage",
     );
   });
@@ -410,15 +417,28 @@ describe("failOverAndRetry", () => {
     assert.equal(modelChoiceSet, true);
     assert.equal(stageSet, true);
     assert.equal(noteSet, true);
-    /*
-      "none" is DeepSeek's effort, and the rung that answered here is Qwen --
-      whose levels are unmeasured, so it accepts none of them. The retry must
-      not carry the previous rung's effort to a rung that cannot take it, which
-      is the same rule the pre-0.6.63 fixture checked with Claude Sonnet:
-      `modelEffortsFor("qwen-local")` is empty, so the validated effort is null
-      and the provider's own default applies.
-    */
-    assert.equal(retryEffort, null, "Qwen must not receive DeepSeek-only none effort");
+    // "none" is DeepSeek's effort; the next rung gets one it accepts instead.
+    assert.equal(retryEffort, modelEffort(NEXT, "none"));
+    assert.notEqual(retryEffort, "none");
+  });
+
+  it("sends no effort to the local model, which accepts none", async () => {
+    let retryEffort: unknown = "unset";
+    await failOverAndRetry({
+      job: job({ model_choice: "claude-sonnet" }),
+      error: LIVE_401,
+      draftInput: { ...draftInput, modelEffort: "medium" },
+      runReport: async (input) => {
+        retryEffort = input.modelEffort;
+        return successfulDraft;
+      },
+      probe: (async (choice?: string) => choice === "qwen-local"
+        ? { ok: true, label: "Local model" } : { ok: false, error: "not ready" }) as never,
+      setModelChoice: async () => {},
+      setStage: async () => {},
+      setFailoverNote: async () => {},
+    });
+    assert.equal(retryEffort, null);
   });
 
   it("explains why Automatic did not move on when no later rung was ready", async () => {
@@ -447,11 +467,11 @@ describe("failOverAndRetry", () => {
     });
 
     assert.ok("error" in result);
-    /* A failed first rung probes all three later rungs once, in order.
-       The message names Claude Sonnet 5.6, the final rung that was tried. */
-    assert.deepEqual(probed, ["qwen-local", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet"], "each later rung is probed once");
-    assert.match(result.error, /Automatic tried Claude Sonnet 5\.6 next, but it was not ready/);
-    assert.match(result.error, /Claude Sonnet 5\.6 is not ready on this machine\./);
+    /* A failed first rung probes every later rung once, in order.
+       The message names the final rung that was tried. */
+    assert.deepEqual(probed, LATER, "each later rung is probed once");
+    assert.ok(result.error.includes(`Automatic tried ${LAST_LABEL} next, but it was not ready`), result.error);
+    assert.ok(result.error.includes(`${LAST_LABEL} is not ready on this machine.`), result.error);
   });
 });
 
@@ -480,7 +500,7 @@ describe("Story provider failure and stage failover", () => {
     assert.equal(storyProviderFailure(refusal), refusal);
   });
 
-  it("fails over a document-reading stage once and resumes it on the local rung", async () => {
+  it("fails over a document-reading stage once and resumes it on the next rung", async () => {
     const calls: string[] = [];
     const stages: string[] = [];
     const result = await failOverOperationAndRetry({
@@ -497,10 +517,10 @@ describe("Story provider failure and stage failover", () => {
       },
       setFailoverNote: async () => undefined,
     });
-    assert.deepEqual(result, { ok: true, value: "document evidence", choice: "qwen-local" });
-    assert.deepEqual(calls, ["qwen-local"]);
+    assert.deepEqual(result, { ok: true, value: "document evidence", choice: NEXT });
+    assert.deepEqual(calls, [NEXT]);
     assert.deepEqual(stages, [
-      "Switched to Local model: DeepSeek v4.1 Flash 1214 reached its usage limit",
+      `Switched to ${NEXT_LABEL}: DeepSeek v4.1 Flash 1214 reached its usage limit`,
     ]);
   });
 
@@ -580,9 +600,9 @@ describe("Story provider failure and stage failover", () => {
     });
     assert.equal(result.ok, false);
     if (result.ok) return;
-    assert.deepEqual(probed, ["qwen-local", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet"], "each later rung is probed once");
-    assert.match(result.error, /Automatic tried Claude Sonnet 5\.6 next/);
-    assert.match(result.error, /Claude Sonnet 5\.6 is not ready/);
+    assert.deepEqual(probed, LATER, "each later rung is probed once");
+    assert.ok(result.error.includes(`Automatic tried ${LAST_LABEL} next`), result.error);
+    assert.ok(result.error.includes(`${LAST_LABEL} is not ready`), result.error);
     assert.doesNotMatch(result.error, /Opinion request/);
   });
 });

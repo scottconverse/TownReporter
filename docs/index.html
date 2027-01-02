@@ -1165,18 +1165,19 @@
               <h3>One model picker, on every AI screen</h3>
               <p>
                 Wherever an AI does work, you see the same picker with the full list. Choose
-                <b>Automatic</b> and the desk tries these in order, using the first that is ready,
+                <b>Automatic</b>. For story drafts the desk tries these in order, using the first that is ready,
                 and moves only the unfinished call down the list if one fails:
               </p>
               <ol class="ladder">
-                <li>DeepSeek v4.1 Flash 1214 <span>the paper’s default</span></li>
-                <li>Local model <span>whichever the computer has loaded</span></li>
+                <li>Claude Sonnet</li>
                 <li>Codex Sol (balanced)</li>
                 <li>Gemini Neon</li>
                 <li>Gemini Helium</li>
-                <li>Claude Sonnet</li>
+                <li>DeepSeek v4.1 Flash 1214 <span>the paper’s default</span></li>
+                <li>Local model <span>whichever the computer has loaded</span></li>
               </ol>
               <p class="small muted">
+                Scans, Dark Desk and meeting stories start on DeepSeek, then Codex Sol, Gemini, Claude Sonnet, and the local model last.
                 The other Codex and Claude models stay available as named picks. You can also add any OpenAI-compatible endpoint as a saved
                 connection. After each draft the story page shows
                 <b>Last draft: &lt;model&gt;, &lt;time&gt;</b>.
@@ -1373,7 +1374,7 @@
             </div>
             <div class="card">
               <h3>One picker, one ladder</h3>
-              <p>The same full model list on every AI screen. Automatic walks DeepSeek, the Local model, Codex Sol, Gemini Neon and Helium, then Claude Sonnet.</p>
+              <p>The same full model list on every AI screen. Automatic starts a story on Claude Sonnet and a scan on DeepSeek. The local model is last.</p>
             </div>
             <div class="card">
               <h3>Find evidence</h3>

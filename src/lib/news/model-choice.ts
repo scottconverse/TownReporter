@@ -20,6 +20,7 @@ import {
   providersFor,
   providerEntry,
   providerModel,
+  storyLadder,
   OCR_AUTOMATIC_ORDER,
   type AutomaticChoiceId,
   type AutomaticRungId,
@@ -100,7 +101,7 @@ export function pickerOptionTitle(option: ModelChoiceOption): string {
 const AUTOMATIC: ModelChoiceOption = {
   value: "auto",
   label: "Automatic",
-  get detail() { return `Recommended ladder: ${ladderSentence()}`; },
+  get detail() { return `Recommended ladder for stories: ${ladderSentence(storyLadder())}. Other work starts with ${ladderSentence(automaticLadder().slice(0, 1))}`; },
   optionDetail: "Recommended ladder",
 };
 
@@ -207,12 +208,11 @@ export const OPINION_AUTOMATIC_LADDER: readonly Exclude<OpinionModelChoice, "aut
   opinionAutomaticLadder().filter((id): id is AutomaticChoiceId => isAutomaticChoiceId(id));
 
 /** The order an Opinion run really walks on this server: the list above, with
- * the operator's backup model right after DeepSeek when one is configured.
+ * the operator's backup model at the end when one is configured.
  * Read at run time, so server code calls this and the browser's copy does not. */
 export function opinionRunLadder(): typeof OPINION_AUTOMATIC_LADDER {
   if (!operatorBackupModel()) return OPINION_AUTOMATIC_LADDER;
-  const at = OPINION_AUTOMATIC_LADDER.indexOf("deepseek-flash") + 1;
-  return [...OPINION_AUTOMATIC_LADDER.slice(0, at), "qwen-local", ...OPINION_AUTOMATIC_LADDER.slice(at)];
+  return [...OPINION_AUTOMATIC_LADDER, "qwen-local"];
 }
 
 /**
@@ -252,8 +252,8 @@ export const DEFAULT_OPINION_MODEL = "auto" as const;
  * cannot drift: `probeDarkProvider` spreads this one, and the mid-round
  * failover passes it to `planAutomaticFailover`.
  *
- * Terra is still on it, in the registry's position -- rank 3, after the two
- * local rungs. Opus and Astra remain explicit choices for an editor who wants
+ * Terra is still on it, in the registry's position, right after DeepSeek; the
+ * local rung is last. Opus and Astra remain explicit choices for an editor who wants
  * them.
  */
 export const DARK_AUTOMATIC_LADDER: readonly string[] = automaticLadder();
@@ -261,8 +261,8 @@ export const DARK_AUTOMATIC_LADDER: readonly string[] = automaticLadder();
  * Opinion uses the same complete list as every other ModelPicker. Its
  * Automatic ladder and assignment defaults remain Opinion-specific.
  *
- * DeepSeek remains the first rung on Opinion's and the general Automatic
- * ladders. Naming it directly on Story, Scan, Follow-up and Dark Desk gives
+ * DeepSeek remains the first rung on Opinion's and the general (not story
+ * draft) Automatic ladders. Naming it directly on Story, Scan, Follow-up and Dark Desk gives
  * those screens the same choice path Opinion already had. OCR and forced
  * single-runtime work keep it visible but disabled because that rung is not
  * offered for those jobs.
@@ -560,7 +560,8 @@ function plainRungName(id: string): string {
  *
  * Read from `automaticLadder`, like every other sentence the desk shows about
  * Automatic, so a reordered or retired rung cannot leave the Server page
- * describing a ladder the desk no longer walks.
+ * describing a ladder the desk no longer walks. The Server page prints the
+ * story order (`storyLadder`) beside it; the two differ since Jan 1 2027.
  */
 export function automaticOrderSentence(ladder: readonly string[] = automaticLadder()): string {
   const names = ladder.map(plainRungName);
@@ -654,7 +655,7 @@ export function modelChoiceHelp(value: unknown, scope: ProviderSurface = "story"
   if (scope === "scan") {
     return `Uses ${ladderSentence()} for each scheduled run and records which one ran.${loadedRungNote()} If the first provider reaches a usage limit, becomes unavailable, loses its login, or does not respond in time, the unfinished call moves to the next. A content refusal stops the run.`;
   }
-  return `Uses your configured gateway when set; otherwise tries ${ladderSentence()}.${loadedRungNote()} If the first provider reaches a usage limit, becomes unavailable, loses its login, or does not respond in time, the unfinished call moves to the next. A content refusal stops the run.`;
+  return `Uses your configured gateway when set; otherwise tries ${ladderSentence(storyLadder())}.${loadedRungNote()} If the first provider reaches a usage limit, becomes unavailable, loses its login, or does not respond in time, the unfinished call moves to the next. A content refusal stops the run.`;
 }
 
 /**

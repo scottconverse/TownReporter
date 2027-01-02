@@ -299,12 +299,13 @@ describe("the provider registry is the one description of a writing model", () =
 });
 
 describe("the Automatic ladder is derived, not typed out", () => {
-  it("orders Automatic with DeepSeek first and Claude Sonnet last, Gemini after Codex", () => {
+  it("orders Automatic with DeepSeek first and the local model last, Gemini after Codex", () => {
     // 0.6.63, Unit Y item 1, on the owner's measured blind research test:
     // DeepSeek v4.1 Flash 1214 30.9, Qwen3.6-35B 15.8, Terra 15.3. Oct 18, 2026:
-    // Automatic uses any subscribed model, so Claude Sonnet is the last rung.
+    // Automatic uses any subscribed model, so Claude Sonnet is on it. Jan 1
+    // 2027: the local model is used last.
     const ladder = automaticLadder();
-    assert.deepEqual(ladder, ["deepseek-flash", "qwen-local", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet"]);
+    assert.deepEqual(ladder, ["deepseek-flash", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet", "qwen-local"]);
     for (const id of ladder) {
       assert.ok(providerEntry(id), `ladder names ${id}, which is not in the registry`);
     }
@@ -395,11 +396,11 @@ describe("the Automatic ladder is derived, not typed out", () => {
           },
           () => enabledAutomaticLadder(),
         ),
-        ["deepseek-flash", "qwen-local", "gemini-pro", "gemini-flash", "claude-sonnet"],
+        ["deepseek-flash", "gemini-pro", "gemini-flash", "claude-sonnet", "qwen-local"],
       );
       // The static list is unchanged: it is read at module load by ai.ts, and
       // the probe loop already copes with a rung that turns out to be gone.
-      assert.deepEqual(automaticLadder(), ["deepseek-flash", "qwen-local", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet"]);
+      assert.deepEqual(automaticLadder(), ["deepseek-flash", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet", "qwen-local"]);
     });
     withEnv({ TOWNREPORTER_CLAUDE_CODE: "0", TOWNREPORTER_CODEX: "0" }, () => {
       assert.deepEqual(enabledAutomaticLadder(), ["gemini-pro", "gemini-flash"]);
@@ -408,7 +409,7 @@ describe("the Automatic ladder is derived, not typed out", () => {
 
   it("takes DeepSeek out of the enabled ladder on its own off switch", () => {
     // The Qwen rung stays: the switch is per rung, not per kind. This is how
-    // the live-paper proof (Unit Y item 6) forces the ladder to rung 2.
+    // the live-paper proof (Unit Y item 6) forces the ladder past DeepSeek.
     assert.deepEqual(
       withEnvValue(
         {
@@ -419,7 +420,7 @@ describe("the Automatic ladder is derived, not typed out", () => {
         },
         () => enabledAutomaticLadder(),
       ),
-      ["qwen-local", "gemini-pro", "gemini-flash", "claude-sonnet"],
+      ["gemini-pro", "gemini-flash", "claude-sonnet", "qwen-local"],
     );
   });
 });

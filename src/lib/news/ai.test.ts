@@ -1180,10 +1180,16 @@ describe("model-picker provider readiness", () => {
           FAKE_CODEX_SIGNED_IN: "1",
         },
         async () => {
-          const result = await probeProvider("auto", undefined, {
-            resolveLocalCatalog: async () =>
-              localCatalog([localEntry("halo/qwen3.6-35b-a3b", false)]),
-          });
+          // Automatic asks the local model last, so the skip-and-carry-on rule
+          // is shown on a caller's own order with it ahead of Codex.
+          const result = await probeProvider(
+            "auto",
+            undefined,
+            { resolveLocalCatalog: async () => localCatalog([localEntry("halo/qwen3.6-35b-a3b", false)]) },
+            undefined,
+            undefined,
+            ["deepseek-flash", "qwen-local", "codex-balanced"],
+          );
           assert.equal(result.ok, true);
           if (result.ok) {
             assert.equal(result.choice, "codex-balanced");

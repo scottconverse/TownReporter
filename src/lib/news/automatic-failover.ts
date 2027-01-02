@@ -34,7 +34,7 @@
  */
 
 import { AUTOMATIC_LADDER, type GrokErr, type GrokOk, type ProviderProbe, type grokChat } from "./ai.ts";
-import { operatorBackupModel } from "./provider-registry.ts";
+import { FORCED_FAILOVER_LADDER, operatorBackupModel } from "./provider-registry.ts";
 import { looksLikeProviderAuthFailure, looksLikeTimeoutText } from "./preflight.ts";
 import { FAILOVER_TRAIL_SEPARATOR, modelChoiceLabel, storyModelChoice, type StoryModelChoice } from "./model-choice.ts";
 
@@ -50,6 +50,8 @@ export type AutomaticFailoverInput = {
   probe: (choice: string) => Promise<ProviderProbe>;
   /** Optional surface-specific ladder; Story/Scan retain the shared default. */
   ladder?: readonly string[];
+  /** Models that already failed in this run; they are not offered again. */
+  tried?: ReadonlySet<string>;
 };
 
 /** Why Automatic is moving on, so the caller can word the switch accurately. */
@@ -204,18 +206,10 @@ export async function planAutomaticFailover(
 ): Promise<AutomaticFailoverPlan | null> {
   // A newsroom that explicitly chose a local/Ollama model must not have its
   // work silently handed to a different provider after a technical failure.
-  // With the operator's backup set, a run on the first-choice model moves there
-  // before any other rung, on every ladder. A "Local model" pick counts: the
-  // desk's pick is commonly the first-choice model itself.
-  // Not when the run's own ladder already put the operator's model ahead of
-  // this one (a story with that model first): it has had its turn.
-  const alreadyTried = input.source === "auto" && (() => {
-    const ladder = input.ladder ?? AUTOMATIC_LADDER;
-    const at = ladder.indexOf("qwen-local");
-    return at >= 0 && at < ladder.indexOf(input.current);
-  })();
-  const backupNext = operatorBackupModel() !== null && !alreadyTried &&
-    (input.current === "deepseek-flash" || input.current === "local-model");
+  // With the operator's backup set, a "Local model" pick moves to it first: the
+  // editor asked for a local model. Every other run reaches it last.
+  const backup = operatorBackupModel() !== null;
+  const backupNext = backup && input.current === "local-model";
   // An explicit local pick may move to that backup, which the operator named,
   // and nowhere else.
   const onlyBackup = input.current === "local-model" && input.source !== "auto" && !input.allowExplicitLocalFailover;
@@ -227,15 +221,23 @@ export async function planAutomaticFailover(
   const ladder = input.ladder ?? AUTOMATIC_LADDER;
   const currentIndex = ladder.indexOf(input.current);
   const forward = currentIndex >= 0 ? ladder.slice(currentIndex + 1) : ladder;
-  const candidates = (input.source === "auto" ? forward : forward.length ? forward : ladder)
-    .filter((rung) => rung !== input.current);
-  const ordered = !backupNext
-    ? candidates
-    : onlyBackup
-      ? ["qwen-local"]
-      : ["qwen-local", ...candidates.filter((rung) => rung !== "qwen-local")];
+  // A model at the end of the list starts again at the top, not at the local
+  // model below it: an editor's pick, and also an Automatic run that did not name
+  // its list (a story on Claude Sonnet came from the top of the story list).
+  const wraps = input.source !== "auto" || input.ladder === undefined;
+  const more = forward.some((rung) => rung !== "qwen-local");
+  const candidates = wraps && !more ? ladder : forward;
+  const ordered = onlyBackup
+    ? ["qwen-local"]
+    : backupNext
+      ? ["qwen-local", ...candidates.filter((rung) => rung !== "qwen-local")]
+      // The hand-pick list does not name the backup, so it is added at the end.
+      : backup && input.current !== "qwen-local" && !ladder.includes("qwen-local")
+        ? [...candidates, "qwen-local"]
+        : candidates;
 
   for (const rung of ordered) {
+    if (rung === input.current || input.tried?.has(rung)) continue;
     const probed = await input.probe(rung);
     if (probed.ok) {
       return {
@@ -302,12 +304,16 @@ export function appendStoryFailoverNote(previous: string, next: string): string 
     : `${trail}${sep}${hop}`;
 }
 
+/** Where a single-call job goes after DeepSeek, in order; the local model is last. */
+const SINGLE_CALL_LADDER = [...FORCED_FAILOVER_LADDER, "qwen-local"] as const;
+
 /**
  * One single-call job (lead score, duplicate check, headlines, follow-up judge,
- * Dark verification) with the operator's backup behind it. These jobs have no
- * ladder walk of their own after the call starts. With no backup set, or on any
- * other model, or on a refusal, the first answer is returned untouched. A
- * successful backup answer says so (`backupUsed`) for the caller's receipt.
+ * Dark verification) with other models behind it when the operator has set a
+ * backup. These jobs have no ladder walk of their own after the call starts.
+ * With no backup set, or on any other model, or on a refusal, the first answer
+ * is returned untouched. `answeredBy` names the model that stepped in, for the
+ * caller's receipt.
  */
 export async function chatWithOperatorBackup(
   chat: typeof grokChat,
@@ -315,7 +321,7 @@ export async function chatWithOperatorBackup(
   user: string,
   maxTokens: number,
   options: NonNullable<Parameters<typeof grokChat>[3]>,
-): Promise<(GrokOk | GrokErr) & { backupUsed?: boolean }> {
+): Promise<(GrokOk | GrokErr) & { answeredBy?: (typeof SINGLE_CALL_LADDER)[number] }> {
   const first = await chat(system, user, maxTokens, options);
   const choice = options.choice ?? "auto";
   if (
@@ -326,13 +332,19 @@ export async function chatWithOperatorBackup(
     (choice === "auto" && (process.env.LLM_BASE_URL?.trim() || process.env.LLM_MODEL?.trim())) ||
     !automaticFailoverReason(first.error)
   ) return first;
-  const second = await chat(system, user, maxTokens, {
-    ...options,
-    choice: "qwen-local",
-    localModel: undefined,
-    reasoningEffort: null,
-    // The model may have to load first.
-    timeoutMs: options.timeoutMs ?? 180_000,
-  });
-  return second.ok ? { ...second, backupUsed: true } : first;
+  // A "Local model" pick stays local.
+  for (const next of choice === "local-model" ? ["qwen-local" as const] : SINGLE_CALL_LADDER) {
+    const reply = await chat(system, user, maxTokens, {
+      ...options,
+      choice: next,
+      localModel: undefined,
+      reasoningEffort: null,
+      // A local model may have to load first.
+      timeoutMs: options.timeoutMs ?? 180_000,
+    });
+    if (reply.ok) return { ...reply, answeredBy: next };
+    // A refusal is an answer about the material; asking around it is not failover.
+    if (!automaticFailoverReason(reply.error)) return first;
+  }
+  return first;
 }

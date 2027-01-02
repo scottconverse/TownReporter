@@ -159,8 +159,8 @@ export type FollowUpAgentDeps = {
   step?: (step: string, pct?: number | null) => Promise<void>;
   throwIfCancelled?: () => Promise<void>;
   budget?: DarkRunBudget;
-  /** The operator's backup model answered for the judge; the job says so. */
-  onJudgeBackup?: () => Promise<void>;
+  /** Another model answered for the judge; the job says which. */
+  onJudgeBackup?: (answeredBy: EffectiveProviderChoice) => Promise<void>;
 };
 
 export type FollowUpAgentInput = {
@@ -405,7 +405,7 @@ async function defaultSearch(question: string, newsroomId: number): Promise<Sear
 
 async function judgeSearchHits(
   input: SearchJudgeInput,
-  onBackup?: () => Promise<void>,
+  onBackup?: (answeredBy: EffectiveProviderChoice) => Promise<void>,
 ): Promise<SearchJudgeResult> {
   const listing = input.hits
     .slice(0, 8)
@@ -433,7 +433,7 @@ async function judgeSearchHits(
       handle?.finish({ result: "provider-failed" });
       return { ok: false, error: ai.error.slice(0, 200) };
     }
-    if (ai.backupUsed) await onBackup?.();
+    if (ai.answeredBy) await onBackup?.(ai.answeredBy);
     const parsed = parseJsonBlock<{
       answers?: unknown;
       url?: unknown;
@@ -920,9 +920,9 @@ export async function performFollowUpRun(
         step,
         throwIfCancelled,
         model,
-        onJudgeBackup: async () => {
-          await setJobModelRuntime(job.id, "qwen-local", null);
-          await setJobFailoverNote(job.id, failoverNoteSentence(modelChoiceLabel("qwen-local"), modelChoiceLabel(modelChoice), "unavailable"));
+        onJudgeBackup: async (answeredBy) => {
+          await setJobModelRuntime(job.id, answeredBy, null);
+          await setJobFailoverNote(job.id, failoverNoteSentence(modelChoiceLabel(answeredBy), modelChoiceLabel(modelChoice), "unavailable"));
         },
       },
     );

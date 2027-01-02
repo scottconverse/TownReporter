@@ -69,7 +69,7 @@ The public paper is the front of the house: a front page, a searchable archive, 
 
 - **Watches and scans.** A watch list of civic sources is read on demand or once a day. Each page is compared with the last saved copy and what changed, vanished or failed to appear becomes a lead. Sources the site refuses are tried through a real browser and the site’s public feeds. A newsletter mailbox can feed in email newsletters. The scan says how many sources it read, skipped and why.
 - **Files and sorts leads.** The Queue scores leads out of 20 (four parts, 1 to 5 each: immediacy, impact, conflict and novelty, each with a reason), spots repeats (“Came back N times”) and possible duplicates, and compares a lead with stories already in print.
-- **Writes drafts.** One shared model picker offers the same list of AI models on every screen that uses one, with Automatic as the default. The paper’s default writer is **DeepSeek v4.1 Flash 1214** with thinking off. Automatic tries DeepSeek v4.1 Flash 1214, then a model already loaded on the computer, then Codex Sol (balanced), then Gemini Neon, then Gemini Helium, then Claude Sonnet. After each draft the story page names the model that wrote it (“Last draft: <model>, <time>”) and says why if it moved to another one. A drafting scope of **Use only supplied material** tells the writer to search nothing and open no other pages.
+- **Writes drafts.** One shared model picker offers the same list of AI models on every screen that uses one, with Automatic as the default. The paper’s default writer is **DeepSeek v4.1 Flash 1214** with thinking off. For story drafts, Automatic tries Claude Sonnet, then Codex Sol (balanced), then Gemini Neon, then Gemini Helium, then DeepSeek v4.1 Flash 1214, then the local model. For scans, Dark Desk and meeting stories it tries DeepSeek v4.1 Flash 1214, then Codex Sol (balanced), then Gemini Neon, then Gemini Helium, then Claude Sonnet, then the local model. After each draft the story page names the model that wrote it (“Last draft: <model>, <time>”) and says why if it moved to another one. A drafting scope of **Use only supplied material** tells the writer to search nothing and open no other pages.
 - **Checks its own work.** Evidence checks compare a draft with the saved web pages and uploaded documents. Names are checked against written sources. A Style check flags weak writing. **Find evidence** searches saved evidence by exact words and by meaning, and finds past stories close in meaning. Meaning search is on the editor desk only.
 - **Never prints for you, except routine notices.** An editor reads each ordinary story and presses **Publish**. The app warns about risks but never blocks you: every warning has an “anyway” button, such as **Publish anyway in <Section>**, and the choice is recorded. Approved routine sources can print fixed-format roundups such as “Today in town” by themselves, if the owner switches that on.
 - **Investigates.** Dark Desk takes a question and a tip, searches, keeps copies, argues with itself, and offers a case file. It has no Publish button. Its only way out is **Send to the queue**.
@@ -746,7 +746,7 @@ Do not send yourself to the public `/evidence/…` pages for unpublished capture
 
 ### Models and warnings on Dark Desk
 
-The **Digging model** picker is the shared picker (see [Models](#models)). Automatic here tries DeepSeek v4.1 Flash 1214, then a loaded Local model, then Codex Sol (balanced), then Claude Sonnet; if synthesis times out, only that stage moves on, and completed searches are not repeated. A model you name is tried first; a content refusal stops the run. If no model is ready, the round does not start and nothing is spent. When a round moves to DeepSeek after another model fails, DeepSeek gets its own thinking effort and time limit. After a stop, **Keep investigating** and **Retry** use the model and thinking effort currently shown in **Digging model for this file**. The retry note names the queued model, for example **Retry queued on DeepSeek v4.1 Flash 1214.** **Retry on next model** names the model that will run, for example **Retry on next model (DeepSeek v4.1 Flash 1214)**.
+The **Digging model** picker is the shared picker (see [Models](#models)). Automatic here tries DeepSeek v4.1 Flash 1214, then Codex Sol (balanced), then Gemini Neon, then Gemini Helium, then Claude Sonnet, then the local model if one is loaded; if synthesis times out, only that stage moves on, and completed searches are not repeated. A model you name is tried first; a content refusal stops the run. If no model is ready, the round does not start and nothing is spent. When a round moves to DeepSeek after another model fails, DeepSeek gets its own thinking effort and time limit. After a stop, **Keep investigating** and **Retry** use the model and thinking effort currently shown in **Digging model for this file**. The retry note names the queued model, for example **Retry queued on DeepSeek v4.1 Flash 1214.** **Retry on next model** names the model that will run, for example **Retry on next model (DeepSeek v4.1 Flash 1214)**.
 
 Warnings arrive as **Before you continue** with an “anyway” button: the paper is not set up (**Open this investigation anyway**), a round is running on another model (**Stop and restart with <model>**), or more than 8 rounds an hour (**Run anyway**). The Reddit check is capped at 6 an hour with no override.
 
@@ -779,7 +779,7 @@ An editorial is an unsigned draft of the paper’s position until you publish it
 1. Press **+ New editorial**, or the card **Have the AI write an editorial →**.
 2. Give it a position in **Subject, source text, or links**, and/or add documents (**Add documents**, up to 20; PDF, Word, Excel, PowerPoint, text, images with OCR). Keep the writing instruction separate from the evidence. **Anything you want it to know (optional)** is for the angle.
 3. Choose **Drafting scope**: **Research public sources** or **Use only supplied material**.
-4. Choose the **Writing model**. Opinion opens on **Automatic**. Opinion’s own Automatic tries **DeepSeek v4.1 Flash 1214**, then **Codex Sol**, then **Claude Sonnet**. It has no Local model rung unless the installation has named a backup model, which then comes right after DeepSeek. A named choice is tried first; a technical failure can move only the unfinished call; a refusal is final.
+4. Choose the **Writing model**. Opinion opens on **Automatic**. Opinion’s own Automatic tries **DeepSeek v4.1 Flash 1214**, then **Codex Sol**, then **Claude Sonnet**. It has no Local model rung unless the installation has named a backup model, which then comes last. A named choice is tried first; a technical failure can move only the unfinished call; a refusal is final.
 5. Press **Write an editorial**.
 
 The desk writes with the paper’s **editorial voice**, a text file that also holds the research protocol. If none is saved, the page says “The paper’s editorial voice has not been saved.” The owner sets it in the **Paper’s editorial voice** panel on this page (paste it or **Load voice from a text file**, at least 500 characters, then **Save paper’s voice**). An editor can press **Write anyway** to use a neutral house voice.
@@ -831,7 +831,7 @@ Behind every AI button on the desk is the same **model picker**. It is labelled 
 
 A model that is not ready shows the reason after its name.
 
-**What Automatic does.** It tries, in order: **DeepSeek v4.1 Flash 1214**, then **Local model** (only if one is already loaded; TownReporter never loads one for you), then **Codex Sol (balanced)**, then **Gemini Neon**, then **Gemini Helium**, then **Claude Sonnet**. A computer without the Gemini program passes the two Gemini steps by. If the first reaches a usage limit, becomes unavailable, loses its login or runs out of time, the unfinished call moves to the next one that is ready, once, and the desk shows the move. A content refusal stops the run. Opus is never picked by Automatic. An installation can also name a backup model ([how](local-models.md)); it then takes the Local model place without needing to be loaded already.
+**What Automatic does.** It has two orders. For story drafts it tries **Claude Sonnet**, then **Codex Sol (balanced)**, then **Gemini Neon**, then **Gemini Helium**, then **DeepSeek v4.1 Flash 1214**, then a **Local model**. For scans, Dark Desk and meeting stories it tries **DeepSeek v4.1 Flash 1214**, then **Codex Sol (balanced)**, then **Gemini Neon**, then **Gemini Helium**, then **Claude Sonnet**, then a **Local model**. The local model is used only if one is already loaded; TownReporter never loads one for you. A computer without the Gemini program passes the two Gemini steps by. If a model reaches a usage limit, becomes unavailable, loses its login or runs out of time, the unfinished call moves to the next one that is ready, and the desk shows the move. A content refusal stops the run. Opus is never picked by Automatic. An installation can also name a backup model ([how](local-models.md)); it takes the Local model place, at the end, and does not need to be loaded already.
 
 **Opinion has its own shorter Automatic:** DeepSeek v4.1 Flash 1214, then Codex Sol, then Claude Sonnet. See [Opinion](#opinion).
 
@@ -1189,15 +1189,20 @@ that answers. The ladder is derived from `ladderRank` in the registry:
 | Rung | Model                                                  | Notes                                                                                     |
 | ---- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | 1    | **DeepSeek v4.1 Flash 1214** (`deepseek-v4.1-flash:1214-cloud`) | The paper's default. Served through Ollama at `http://127.0.0.1:11434/v1`. Runs at effort **None** unless an editor picks another effort DeepSeek offers. |
-| 2    | **Local model**                                        | Whichever model LM Studio has **loaded** right now (`http://127.0.0.1:1234/v1`). With nothing loaded the rung is skipped and the run says "Local model skipped: nothing loaded in LM Studio". The desk never loads or unloads a model. |
-| 3    | **Codex Sol (balanced)** (newest `gpt-<n>-sol`)        | The signed-in Codex program                                                               |
-| 4    | **Gemini Neon** (newest `gemini-*-neon`)               | The signed-in Gemini program `agy`; skipped on a computer without it                      |
-| 5    | **Gemini Helium** (newest `gemini*-helium`)            | The signed-in Gemini program `agy`; skipped on a computer without it                      |
-| 6    | **Claude Sonnet** (newest Sonnet)                      | The signed-in Claude Code program, or `ANTHROPIC_API_KEY`                                 |
+| 2    | **Codex Sol (balanced)** (newest `gpt-<n>-sol`)        | The signed-in Codex program                                                               |
+| 3    | **Gemini Neon** (newest `gemini-*-neon`)               | The signed-in Gemini program `agy`; skipped on a computer without it                      |
+| 4    | **Gemini Helium** (newest `gemini*-helium`)            | The signed-in Gemini program `agy`; skipped on a computer without it                      |
+| 5    | **Claude Sonnet** (newest Sonnet)                      | The signed-in Claude Code program, or `ANTHROPIC_API_KEY`                                 |
+| 6    | **Local model**                                        | Whichever model LM Studio has **loaded** right now (`http://127.0.0.1:1234/v1`). With nothing loaded the rung is skipped and the run says "Local model skipped: nothing loaded in LM Studio". The desk never loads or unloads a model. |
 
 Gemini Neon and Gemini Helium are on the ladder again (owner decision, Jan 1
 2027; PR 331 had taken Gemini off it). A draft batch or hand-picked scan that
 fails over moves from Codex Sol to Neon, then Helium, then Claude Sonnet.
+
+The table is the order for scans, Dark Desk and meeting stories. Story drafts
+use their own order (`storyLadderRank`): Claude Sonnet, Codex Sol (balanced),
+Gemini Neon, Gemini Helium, DeepSeek, then the Local model. The change came from
+a blind check of six models on the same three stories.
 
 Opinion has its own Automatic order: DeepSeek v4.1 Flash, then Codex Sol,
 then Claude Sonnet (`opinionLadderRank`). DeepSeek is the one rung the two
@@ -1361,7 +1366,7 @@ excluded; historical rows are not reassigned or rewritten.
 | Draft, normal news lead               | **The `report-local-news` skill** (an agent, one run per lead) on **DeepSeek v4.1 Flash 1214** and on the Claude picks (Fable, Opus, Sonnet, Haiku). The operator's backup model, when one is set, has its own smaller writer ([local models](local-models.md)). Every other pick keeps the four-pass writer on that same pick. If the skill cannot finish, the same model writes the story the usual way and the story page says so. |
 | Draft, meeting lead                   | The whole-meeting skill writer. It runs on DeepSeek v4.1 Flash 1214 or on a Claude pick; any other pick runs on DeepSeek and the run record says what was asked for. A lead whose notes name one agenda item stays on the one-item meeting path.                              |
 | **Write a story** (desk landing page) | Files the lead, then the Draft rules above                                                                                                                                                                                                                                 |
-| Dark Desk synthesis and brief         | The one you pick beside **Keep digging**; Automatic uses the same ladder as Draft (Sonnet is its last rung), and a recognised technical failure switches mid-round (`dark.ts`)                                                                                         |
+| Dark Desk synthesis and brief         | The one you pick beside **Keep digging**; Automatic uses the same order as Scan (the local model is last), and a recognised technical failure switches mid-round (`dark.ts`)                                                                                         |
 | Dark Desk **planner**                 | A cheaper model from the SAME provider: Haiku on Claude, Codex Sol on any Codex pick, the picked Gemini model on Gemini; on a gateway, DeepSeek or Local, the model you chose                                                                                                      |
 | **Opinion (editorials)**              | Automatic = DeepSeek v4.1 Flash, then Codex Sol, then Claude Sonnet, resolved before the run starts. Named picks run first.                                                                                                                                        |
 | Routine editions                      | No model. Fixed templates over owner-approved sources.                                                                                                                                                                                                                     |
@@ -1828,7 +1833,7 @@ found no contract" — are dropped instead of filed as findings about the world.
 
 `src/lib/news/provider-registry.ts` is the one place that names providers. Each
 entry carries its picker id and label, program kind, model id, whether it is on
-the Automatic ladder (`ladderRank`) or Opinion's (`opinionLadderRank`), the
+the Automatic ladder (`ladderRank`, and `storyLadderRank` for story drafts) or Opinion's (`opinionLadderRank`), the
 efforts it offers, a planner model, and its time budgets. The ladder, the
 picker, the readiness probe and the failover order are all derived from it, so
 adding a model is one entry.
@@ -1838,8 +1843,10 @@ adding a model is one entry.
 `probeProvider(choice)` (`src/lib/news/ai.ts`) answers "can this run now, and
 on what". For a named pick it probes that provider. For **Automatic** it uses a
 configured gateway (`LLM_BASE_URL`) when there is one, otherwise walks the
-ladder: DeepSeek v4.1 Flash 1214, the loaded Local model, Codex Sol
-(balanced), Gemini Neon, Gemini Helium, Claude Sonnet. Each skipped rung is recorded with its reason
+order for the job. Story drafts: Claude Sonnet, Codex Sol (balanced),
+Gemini Neon, Gemini Helium, DeepSeek v4.1 Flash 1214, the loaded Local model.
+Scans, Dark Desk and meeting stories: DeepSeek first, then Codex Sol, Gemini
+Neon, Gemini Helium, Claude Sonnet, the loaded Local model. Each skipped rung is recorded with its reason
 (`skippedRungs`). The effective provider is **resolved before the job is
 enqueued** and stored on the job, so what the editor sees in the queue is what
 will run, and a later change to settings cannot change a queued job.
@@ -1881,7 +1888,7 @@ Ollama.
 login, an unavailable provider, an unreadable reply, a reply cut off at the
 output limit and an empty draft are recoverable; a **content refusal is
 terminal**. The forced ladder after a failure is `FORCED_FAILOVER_LADDER` (Codex
-Sol balanced, then Claude Sonnet). Only the unfinished call is retried,
+Sol balanced, Gemini Neon, Gemini Helium, then Claude Sonnet). Only the unfinished call is retried,
 once per hop, and an explicit Local model pick fails closed rather than going to
 a cloud provider. Draft, Dark Desk (`dark.ts`) and scan all use it; Dark Desk can
 switch mid-round and says so in the stage text. The result is written as
@@ -2441,7 +2448,7 @@ flowchart TB
     CALL["A model-backed desk action"] --> KIND{"Story / Scan / Dark picker?"}
     KIND -->|yes: Automatic| Q1{"LLM_BASE_URL configured?"}
     Q1 -->|yes| OAI["Try that gateway first"]
-    Q1 -->|no| READY["First ready rung<br/>DeepSeek v4.1 Flash 1214<br/>then the loaded Local model<br/>then Codex Sol (balanced)<br/>then Claude Sonnet"]
+    Q1 -->|no| READY["First ready rung<br/>Story drafts: Claude Sonnet, Codex Sol, Gemini,<br/>DeepSeek, then Local model<br/>Scans and Dark: DeepSeek, Codex Sol, Gemini,<br/>Claude Sonnet, then Local model"]
     KIND -->|yes: named choice| ONE["Try that recorded provider first<br/>(no ladder walk for a named choice)"]
     OAI --> SAVE["Persist the effective provider on the job"]
     READY --> SAVE
@@ -2458,7 +2465,8 @@ flowchart TB
 
 Opinion walks its own order (DeepSeek, Codex Sol, Claude Sonnet), and OCR
 its own (Codex Sol, Claude Sonnet, then a vision-marked local model).
-A forced failover always lands on Codex Sol (balanced) or Claude Sonnet.
+A forced failover lands on Codex Sol (balanced), Gemini or Claude Sonnet, or on
+the backup model if one is named.
 
 ## How a meeting becomes a story
 
@@ -2814,7 +2822,7 @@ here; name a key, set it in your own `.env`. Everything is optional unless marke
 | `LLM_BASE_URL` · `LLM_API_KEY` · `LLM_MODEL` · `LLM_REASONING_EFFORT` | A configured OpenAI-compatible gateway: first runtime for Scan and Dark Desk, preferred first runtime for Story Automatic. Technical recovery can still retry only the unfinished call. |
 | `OPENAI_API_KEY`                                                  | Read only as a fallback for an OpenAI-compatible gateway                                                                               |
 | `TOWNREPORTER_DEEPSEEK_BASE_URL` · `_MODEL` · `_API_KEY`          | The DeepSeek rung (Ollama). The model defaults to `deepseek-v4.1-flash:1214-cloud`.                                                    |
-| `TOWNREPORTER_QWEN_BASE_URL` · `_API_KEY` · `_MODEL`              | The Local model rung. With the address **and** the model both set it is your backup model: used when that server lists the model, first in line when DeepSeek cannot be reached (see [local models](local-models.md)). With only the model set it **pins** the rung, which is skipped unless LM Studio reports that exact model loaded. |
+| `TOWNREPORTER_QWEN_BASE_URL` · `_API_KEY` · `_MODEL`              | The Local model rung. With the address **and** the model both set it is your backup model: used when that server lists the model, and used last, after every other model (see [local models](local-models.md)). With only the model set it **pins** the rung, which is skipped unless LM Studio reports that exact model loaded. |
 | `TOWNREPORTER_DEEPSEEK=0` · `TOWNREPORTER_QWEN=0`                 | Take that rung out of Automatic                                                                                                        |
 | `TOWNREPORTER_LOCAL=0`                                            | Take the Local model out of the pickers without unsetting `LLM_BASE_URL`                                                               |
 | `TOWNREPORTER_LOCAL_DISCOVERY=0`                                  | Stop probing the two default local ports (`LLM_BASE_URL`, if set, is still tried)                                                      |
@@ -2837,8 +2845,10 @@ and Gemini Helium for writing; it keeps the separate API-key Gemini connection
 unchanged. Thinking effort selects the model suffix: both have low, medium,
 high and xhigh, and start on medium.
 
-Automatic tries DeepSeek v4.1 Flash 1214, the loaded Local model, Codex Sol
-(balanced), Gemini Neon, Gemini Helium, then Claude Sonnet. Unavailable models remain
+For story drafts Automatic tries Claude Sonnet, Codex Sol (balanced), Gemini
+Neon, Gemini Helium, DeepSeek v4.1 Flash 1214, then the loaded Local model. For
+scans, Dark Desk and meeting stories it tries DeepSeek, Codex Sol, Gemini Neon,
+Gemini Helium, Claude Sonnet, then the loaded Local model. Unavailable models remain
 selectable and explain how to fix the connection. A remembered Ollama Cloud
 usage-limit response appears as a warning with Ollama's own words until a later
 call or a connection test succeeds. Add credit at `ollama.com/settings`, or the
@@ -3018,7 +3028,7 @@ Up to 20 files, 100 MB each. Large files upload in 4 MB parts. The full original
 
 ## Current Opinion document and review workflow
 
-Opinion and Write a story share large-document upload, OCR, long pasted text and URL intake. Opinion's picker opens on Automatic, which tries DeepSeek v4.1 Flash, then Codex Sol, then Claude Sonnet, and DeepSeek is offered in Opinion's picker by name too. Stories, scans and Dark Desk walk the desk's own Automatic ladder — DeepSeek v4.1 Flash 1214, then the local model on this computer when one is loaded, then Codex Sol (balanced), then Claude Sonnet — and Gemini is a hand pick everywhere. Claude and Codex read the complete configured voice using native instruction-file options and research with it in hand, since the voice file carries the research protocol; DeepSeek, the local model and saved connections have no web tools of their own, so the desk does the searching and reading for them and the same voice governs what it looks for. Research runs to the protocol's stopping conditions or the safety ceiling (30 minutes, 80 pages, configurable), not to a fixed search count. Failed requests retain saved material for restoration. A provider refusal creates no draft. A saved editorial missing its required claims-and-sources appendix remains marked for review (`drafts.integrity_notes` says why) and is flagged for completion before publication. Written-source name matches support corrections; unresolved identities remain visible. See [the current desk guide](editor-desk.md) for the complete editor flow.
+Opinion and Write a story share large-document upload, OCR, long pasted text and URL intake. Opinion's picker opens on Automatic, which tries DeepSeek v4.1 Flash, then Codex Sol, then Claude Sonnet, and DeepSeek is offered in Opinion's picker by name too. Story drafts walk the story order — Claude Sonnet, then Codex Sol (balanced), then Gemini Neon, then Gemini Helium, then DeepSeek v4.1 Flash 1214, then the local model when one is loaded. Scans and Dark Desk walk theirs — DeepSeek v4.1 Flash 1214, then Codex Sol (balanced), then Gemini Neon, then Gemini Helium, then Claude Sonnet, then the local model when one is loaded. Claude and Codex read the complete configured voice using native instruction-file options and research with it in hand, since the voice file carries the research protocol; DeepSeek, the local model and saved connections have no web tools of their own, so the desk does the searching and reading for them and the same voice governs what it looks for. Research runs to the protocol's stopping conditions or the safety ceiling (30 minutes, 80 pages, configurable), not to a fixed search count. Failed requests retain saved material for restoration. A provider refusal creates no draft. A saved editorial missing its required claims-and-sources appendix remains marked for review (`drafts.integrity_notes` says why) and is flagged for completion before publication. Written-source name matches support corrections; unresolved identities remain visible. See [the current desk guide](editor-desk.md) for the complete editor flow.
 
 ## Release notes in the manual
 

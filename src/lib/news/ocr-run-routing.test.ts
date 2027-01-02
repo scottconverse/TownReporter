@@ -326,9 +326,9 @@ describe("ordinary public-document OCR model routing", () => {
     const priorTerraModel = process.env.TOWNREPORTER_CODEX_TERRA_MODEL;
     try {
       delete process.env.TOWNREPORTER_CODEX_TERRA_MODEL;
-      // Writing now tries DeepSeek, Local model, balanced Codex,
-      // then Claude Sonnet last. OCR keeps its own vision-capable Codex -> Claude order.
-      assert.deepEqual([...automaticLadder()], ["deepseek-flash", "qwen-local", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet"]);
+      // Writing now tries DeepSeek, balanced Codex, both Gemini,
+      // Claude Sonnet, then the local model. OCR keeps its own vision-capable Codex -> Claude order.
+      assert.deepEqual([...automaticLadder()], ["deepseek-flash", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet", "qwen-local"]);
 
       const selected: string[] = [];
       const result = await productionOcr(singleRenderedPdfFixture(), {

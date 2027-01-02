@@ -862,7 +862,8 @@ export async function probeProvider(
       Claude, then Codex.
 
       0.6.63 (Unit Y item 1): DeepSeek v4.1 Flash, then Qwen on this computer,
-      then Codex Terra. The skip of a rung that has to be already loaded is NOT
+      then Codex Terra. (Since Jan 1 2027 the local rung is last, and story drafts
+      pass their own order in `autoLadder`.) The skip of a rung that has to be already loaded is NOT
       written here: it lives at the rung, in the `isAutomaticRungId` branch
       above, so the mid-run hop (automatic-failover.ts) and Dark Desk's own
       preflight get the same rule instead of each re-implementing it.

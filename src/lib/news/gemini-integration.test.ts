@@ -20,7 +20,7 @@ test("Gemini Pro plan models are named picks on every writing surface", () => {
 });
 test("Automatic and failover use Gemini Neon then Helium, between Codex Sol and Claude Sonnet", async () => {
   assert.deepEqual(automaticLadder(), [
-    "deepseek-flash", "qwen-local", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet",
+    "deepseek-flash", "codex-balanced", "gemini-pro", "gemini-flash", "claude-sonnet", "qwen-local",
   ]);
   const ready = (ids: string[]) => async (choice: string) => ids.includes(choice)
     ? { ok: true as const, choice: choice as "gemini-pro", label: choice }

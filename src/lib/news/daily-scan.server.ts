@@ -110,9 +110,10 @@ export async function validateDailyRuntime(
       (choice): choice is Exclude<PickerProviderId, RetiredProviderId> =>
         choice !== runtime && (PICKER_PROVIDER_IDS as readonly string[]).includes(choice),
     ) as ForcedRuntime[];
-    // The operator's backup comes before the later rungs (see `operatorBackupModel`).
-    if (operatorBackupModel() && (runtime === "deepseek-flash" || runtime === "local-model")) {
-      candidates.unshift("qwen-local");
+    // The operator's backup comes last, or first after a "Local model" pick (see `operatorBackupModel`).
+    if (operatorBackupModel()) {
+      if (runtime === "local-model") candidates.unshift("qwen-local");
+      else candidates.push("qwen-local");
     }
     for (const choice of candidates) {
       try {

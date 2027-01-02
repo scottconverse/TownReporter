@@ -204,9 +204,9 @@ Story routing and a separate Opinion frontier path:
 | Work               | Current provider rule                                                                                                             |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | Scan and Dark Desk | Automatic: a configured `LLM_*` gateway when present; otherwise the ladder below. Or an explicit picker choice including Local model |
-| Story — Automatic  | configured `LLM_*` gateway when present; otherwise Automatic's ladder — DeepSeek v4.1 Flash 1214, then the local model this computer has loaded if there is one, then Codex Sol (balanced), Gemini Neon, Gemini Helium, then Claude Sonnet. |
+| Story — Automatic  | configured `LLM_*` gateway when present; otherwise the story order — Claude Sonnet, then Codex Sol (balanced), then Gemini Neon, then Gemini Helium, then DeepSeek v4.1 Flash 1214, then the local model this computer has loaded, if there is one. |
 | Story — named      | Codex Astra, Luna, Sol (balanced) or Sol; Claude Fable, Opus, Sonnet or Haiku; Gemini Neon or Helium; DeepSeek v4.1 Flash 1214; Local model; or a saved custom connection is tried first; recognized technical failures move only the unfinished call (an explicit Local model pick fails closed and is never handed to a cloud model) |
-| Dark — Automatic   | configured gateway when present; otherwise the same ladder — DeepSeek v4.1 Flash 1214, then the local model this computer has loaded if there is one, then Codex Sol (balanced), then Claude Sonnet; technical retry is per failed call and does not replay searches or completed reads |
+| Dark — Automatic   | configured gateway when present; otherwise the scan order — DeepSeek v4.1 Flash 1214, then Codex Sol (balanced), then Gemini Neon, then Gemini Helium, then Claude Sonnet, then the local model this computer has loaded, if there is one; technical retry is per failed call and does not replay searches or completed reads |
 | Opinion            | Automatic uses DeepSeek v4.1 Flash → Codex Sol → Claude Sonnet (the local model is not on it); a named choice is tried first and the same technical-only per-call retry applies |
 
 Pointing `LLM_BASE_URL` at LM Studio therefore makes that gateway the configured
@@ -376,13 +376,16 @@ anything that speaks the OpenAI chat format.
 - It is ready when the server answers and lists the model. It does not have to
   report that the model is loaded, so a server that loads on demand works. The
   first call after a quiet spell may take longer while the model loads.
-- When DeepSeek cannot be reached, the order is DeepSeek, then the backup, then
-  the same later models as before. This covers Automatic and also a run where
-  an editor picked DeepSeek.
+- The backup is the **last** model every run moves to, after all the others.
+  A local server often does other work and runs one job at a time. This covers
+  Automatic and also a run where an editor picked another model.
+- Short jobs (lead score, duplicate check, headlines) that fail on DeepSeek or
+  Automatic try Codex Sol, Gemini Neon, Gemini Helium and Claude Sonnet, then
+  the backup.
 - A run where an editor picked **Local model** moves to the backup first if that
   model cannot be reached. If the backup then fails too, the run is treated like
   any other and may move on to the next ready model after it.
-- Opinion's Automatic gains the backup after DeepSeek.
+- Opinion's Automatic gains the backup at the end.
 - A model that declines a request is not a technical failure. The backup is not
   asked.
 - If the model id contains `qwen` followed by a digit (for example `qwen4`), the desk asks it not to "think" first
@@ -421,9 +424,9 @@ tools. The writer assumes a window of 131,072 tokens for one request; set
 **Put the backup first for stories**
 
 Set `TOWNREPORTER_STORY_FIRST=qwen-local` with both lines above. An Automatic
-story draft then starts on that model. If its run fails, DeepSeek writes the
-story in a new folder, and the draft says so. Scans, Opinion and meeting stories
-keep their order. Remove the line to go back.
+story draft then starts on that model. If its run fails, the usual story order
+follows, starting with Claude Sonnet, and the draft says so. Scans, Opinion and
+meeting stories keep their order. Remove the line to go back.
 
 ### More sources for DeepSeek
 
@@ -596,8 +599,7 @@ provider is refused for this path with the reason stated. OCR starts with the mo
 after a recognized technical failure, can try the next ready vision-capable
 cloud runtime. **Unattended OCR has its own order, and it is not the writing
 ladder:** Codex Sol (balanced), then Claude Sonnet, then a local model marked `· vision`. The
-writing ladder for stories and scans (DeepSeek v4.1 Flash 1214, then the local model
-this computer has loaded, then Codex Sol (balanced), then Claude Sonnet) never re-points OCR. Claude here uses Sonnet or
+writing orders for story drafts and scans never re-point OCR. Claude here uses Sonnet or
 Haiku, never an automatic Opus default. This
 does not guarantee that a particular scan will be readable. A **local** model can only do it if it
 was built to accept images at all — an ordinary text-only local model

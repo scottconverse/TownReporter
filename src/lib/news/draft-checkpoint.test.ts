@@ -7,7 +7,10 @@ import { createServer, type ViteDevServer } from "vite";
 import type { DeskJob } from "./jobs.ts";
 import type { ReportedDraftResult } from "./desk-model-run.ts";
 import type { EffectiveProviderChoice } from "./ai.ts";
+import { automaticLadder } from "./provider-registry.ts";
 
+/** The rung after DeepSeek on Automatic's ladder. */
+const NEXT = automaticLadder()[1]!;
 let vite: ViteDevServer;
 let getSql: typeof import("../db.ts").getSql;
 let ensureJobsSchema: typeof import("./jobs.ts").ensureJobsSchema;
@@ -144,11 +147,11 @@ test("document reading retries only the failed chunk and keeps completed chunks"
   assert.deepEqual(calls, [
     { choice: "deepseek-flash", marker: "first" },
     { choice: "deepseek-flash", marker: "second" },
-    { choice: "qwen-local", marker: "second" },
+    { choice: NEXT, marker: "second" },
   ]);
-  assert.deepEqual(switches, ["qwen-local"]);
+  assert.deepEqual(switches, [NEXT]);
   assert.match(evidence, /first evidence from deepseek-flash/);
-  assert.match(evidence, /second evidence from qwen-local/);
+  assert.match(evidence, new RegExp(`second evidence from ${NEXT}`));
 });
 test("Story retries only the failed writer call and keeps completed research", async (t) => {
   const interval = globalThis.setInterval;

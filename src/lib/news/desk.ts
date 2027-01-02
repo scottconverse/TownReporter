@@ -9444,8 +9444,8 @@ export async function performSuggestHeadlines(
     ...(localModel ? { localModel } : {}),
     reasoningEffort: assignment.effort,
   });
-  // The receipt names what answered, which is the backup when it had to step in.
-  const answeredBy: EffectiveProviderChoice = got.backupUsed ? "qwen-local" : choice;
+  // The receipt names what answered, which is another model when one had to step in.
+  const answeredBy: EffectiveProviderChoice = got.answeredBy ?? choice;
   /*
     DHG-3 / DHH-3: every headline call leaves a receipt row, the way a draft
     does -- what the editor asked for, what ran, and the effort it ran with --
@@ -9461,7 +9461,7 @@ export async function performSuggestHeadlines(
     requestedEffort: modelEffort(model?.choice ?? "auto", model?.effort),
     actualRuntime: answeredBy,
     actualEffort: modelEffort(answeredBy, assignment.effort, ranModel ?? undefined),
-    localModel: got.backupUsed ? null : (localModel ?? null),
+    localModel: got.answeredBy ? null : (localModel ?? null),
   });
   const recordReceipt = async (status: "completed" | "failed", error: string | null, count: number) => {
     try {
