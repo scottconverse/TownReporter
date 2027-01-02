@@ -131,6 +131,17 @@ async function startListener(): Promise<string> {
         if (route.token === "ollama" && headers.authorization === "Bearer ollama") evidence.forwardedAuthorization = "Bearer ollama";
         emit(route, evidence);
       }
+      // When no source answers, say what the first one said: "usage limit" and
+      // "not reachable" send the story down different roads.
+      let firstRefusal = 0;
+      const giveUp = () => {
+        if (res.headersSent) { res.destroy(); return; }
+        if (!firstRefusal) { res.writeHead(502).end("DeepSeek relay upstream failed."); return; }
+        res.writeHead(firstRefusal, { "content-type": "application/json" }).end(JSON.stringify({
+          type: "error",
+          error: { type: firstRefusal === 429 ? "rate_limit_error" : "api_error", message: `The first DeepSeek server refused (${firstRefusal}) and no other one answered.` },
+        }));
+      };
       const send = (to: URL, sendHeaders: IncomingHttpHeaders, content: Buffer, next: (() => void) | null) => {
       // Once the next source has the request, nothing here may touch `res`.
       let handedOver = false;
@@ -139,6 +150,7 @@ async function startListener(): Promise<string> {
       }, response => {
         if (next && DEEPSEEK_TRY_NEXT.has(response.statusCode ?? 0)) {
           handedOver = true;
+          firstRefusal ||= response.statusCode ?? 0;
           response.on("error", () => {});
           response.resume();
           next();
@@ -179,8 +191,7 @@ async function startListener(): Promise<string> {
       upstream.on("error", () => {
         if (handedOver) return;
         if (next && !answered && !res.destroyed) next();
-        else if (!res.headersSent) res.writeHead(502).end("DeepSeek relay upstream failed.");
-        else res.destroy();
+        else giveUp();
       });
       res.on("close", () => upstream.destroy());
       upstream.end(content);
@@ -201,10 +212,7 @@ async function startListener(): Promise<string> {
           answerFromChatHome({
             payload: messages, home, res, signal: gone.signal,
             tryNext: next ? DEEPSEEK_TRY_NEXT : new Set(), onToolUse: noteToolUse,
-          }).then(answered => { if (!answered) next?.(); }, () => {
-            if (!res.headersSent) res.writeHead(502).end("DeepSeek relay upstream failed.");
-            else res.destroy();
-          });
+          }).then(answered => { if (!answered) next?.(); }).catch(giveUp);
         };
         return () => {
           const content = Buffer.from(JSON.stringify({ ...messages, model: home.model }));

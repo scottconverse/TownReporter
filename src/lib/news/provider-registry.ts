@@ -1370,8 +1370,11 @@ export function deepSeekBackupHomes(): DeepSeekHome[] {
     const baseUrl = env(`${prefix}_BASE_URL`);
     const model = env(`${prefix}_MODEL`);
     if (!baseUrl || !model) return [];
+    // "127.0.0.1:8095/v1" is what people type. Anything that is still no address is not used.
+    const address = /^https?:\/\//i.test(baseUrl) ? baseUrl : `http://${baseUrl}`;
+    if (!URL.canParse(address)) return [];
     return [{
-      baseUrl: baseUrl.replace(/\/+$/, "").replace(/\/v1$/, ""),
+      baseUrl: address.replace(/\/+$/, "").replace(/\/v1$/, ""),
       model,
       token: env(`${prefix}_API_KEY`) || "not-needed",
       format: env(`${prefix}_FORMAT`)?.toLowerCase() === "chat" ? "chat" : "messages",

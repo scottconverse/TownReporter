@@ -108,6 +108,8 @@ export function toChatRequest(payload: MessagesPayload, model: string): Record<s
   };
 }
 
+const CUT_OFF = "The source stopped in the middle of its answer.";
+
 const STOP_REASON: Record<string, string> = {
   stop: "end_turn",
   tool_calls: "tool_use",
@@ -162,6 +164,9 @@ class MessagesAnswer {
   addInput(index: number, piece: string) {
     this.args.set(index, `${this.args.get(index) ?? ""}${piece}`);
     this.event("content_block_delta", { index, delta: { type: "input_json_delta", partial_json: piece } });
+  }
+  ping() {
+    this.event("ping", {});
   }
   isOpen(type: string): boolean {
     return this.open && this.blocks[this.index]?.type === type;
@@ -250,7 +255,7 @@ async function* chunksOf(body: ReadableStream<Uint8Array>): AsyncGenerator<ChatC
     while ((newline = pending.indexOf("\n")) >= 0) {
       const line = pending.slice(0, newline).trim();
       pending = pending.slice(newline + 1);
-      if (line.startsWith("data:") && !line.includes("[DONE]")) yield JSON.parse(line.slice(5)) as ChatChunk;
+      if (line.startsWith("data:") && line.slice(5).trim() !== "[DONE]") yield JSON.parse(line.slice(5)) as ChatChunk;
     }
     if (done) return;
   }
@@ -299,40 +304,67 @@ export async function answerFromChatHome(input: {
     );
     return true;
   }
-  const answer = new MessagesAnswer(res, home.model, payload.stream === true);
+  let answer: MessagesAnswer | undefined;
+  // Nothing is written until the source says something, so a refusal inside a
+  // 200 answer still goes to the next source.
+  const begin = () => (answer ??= new MessagesAnswer(res, home.model, payload.stream === true));
   const thinks = payload.thinking?.type === "enabled";
-  const calls = new Map<number, number>();
+  const calls: { key: number | string; id: string; name: string; args: string }[] = [];
   let stop = "";
   let usage = { input_tokens: 0, output_tokens: 0 };
-  for await (const chunk of chunksOf(upstream.body)) {
-    if (chunk.error) throw new Error("The source stopped in the middle of its answer.");
-    if (chunk.usage) usage = { input_tokens: chunk.usage.prompt_tokens ?? 0, output_tokens: chunk.usage.completion_tokens ?? 0 };
-    const choice = chunk.choices?.[0];
-    if (!choice) continue;
-    const delta = choice.delta ?? {};
-    const thought = delta.reasoning_content || delta.reasoning;
-    if (thought && thinks) {
-      if (!answer.isOpen("thinking")) answer.start({ type: "thinking", thinking: "", signature: "" });
-      answer.add("thinking", thought);
-    }
-    if (delta.content) {
-      if (!answer.isOpen("text")) answer.start({ type: "text", text: "" });
-      answer.add("text", delta.content);
-    }
-    for (const call of delta.tool_calls ?? []) {
-      const key = call.index ?? 0;
-      if (!calls.has(key)) {
-        const id = call.id || `call_${Date.now()}_${key}`;
-        const name = call.function?.name ?? "";
-        calls.set(key, answer.start({ type: "tool_use", id, name, input: {} }));
-        input.onToolUse?.(id, name);
+  try {
+    for await (const chunk of chunksOf(upstream.body)) {
+      if (chunk.error) throw new Error(CUT_OFF);
+      if (chunk.usage) usage = { input_tokens: chunk.usage.prompt_tokens ?? 0, output_tokens: chunk.usage.completion_tokens ?? 0 };
+      const choice = chunk.choices?.[0];
+      if (!choice) continue;
+      const delta = choice.delta ?? {};
+      const thought = delta.reasoning_content || delta.reasoning;
+      if (thought && thinks) {
+        if (!begin().isOpen("thinking")) begin().start({ type: "thinking", thinking: "", signature: "" });
+        begin().add("thinking", thought);
       }
-      if (call.function?.arguments) answer.addInput(calls.get(key)!, call.function.arguments);
+      if (delta.content) {
+        if (!begin().isOpen("text")) begin().start({ type: "text", text: "" });
+        begin().add("text", delta.content);
+      }
+      // Pieces of several calls can arrive mixed. Each call is collected whole
+      // and written once, at the end; the pings keep the line alive until then.
+      for (const piece of delta.tool_calls ?? []) {
+        const key = piece.index ?? piece.id ?? calls.at(-1)?.key ?? 0;
+        let call = calls.find((c) => c.key === key);
+        if (!call) {
+          call = { key, id: piece.id || `call_${Date.now()}_${calls.length}`, name: piece.function?.name ?? "", args: "" };
+          calls.push(call);
+        }
+        call.args += piece.function?.arguments ?? "";
+        begin().ping();
+      }
+      if (choice.finish_reason) {
+        stop = STOP_REASON[choice.finish_reason] ?? "";
+        // Any other reason (DeepSeek's "insufficient_system_resource") is a cut answer.
+        if (!stop) throw new Error(CUT_OFF);
+      }
     }
-    if (choice.finish_reason) stop = STOP_REASON[choice.finish_reason] ?? "end_turn";
+    // So is a stream that ends without a reason. Half a story must not pass as a whole one.
+    if (!stop) throw new Error(CUT_OFF);
+  } catch (err) {
+    signal.throwIfAborted();
+    if (!answer && input.tryNext.size) return false;
+    throw err;
   }
-  // A stream that ends without a reason was cut off. Half a story must not pass as a whole one.
-  if (!stop) throw new Error("The source stopped in the middle of its answer.");
-  answer.finish(calls.size && stop === "end_turn" ? "tool_use" : stop, usage);
+  for (const call of calls) {
+    const args = call.args || "{}";
+    try {
+      JSON.parse(args);
+    } catch {
+      // Out of room in the middle of a call: the stop reason says so, and the half call is not run.
+      if (stop === "max_tokens") continue;
+      throw new Error(CUT_OFF);
+    }
+    begin().addInput(begin().start({ type: "tool_use", id: call.id, name: call.name, input: {} }), args);
+    input.onToolUse?.(call.id, call.name);
+  }
+  begin().finish(calls.length && stop === "end_turn" ? "tool_use" : stop, usage);
   return true;
 }

@@ -147,7 +147,59 @@ describe("the research writer's road", () => {
   it("does not pass off a cut stream as a finished answer", async () => {
     reply.three = stream(delta({ content: "Half a sto" }));
     await assert.rejects(relay({ stream: true }));
-    assert.equal((await relay({})).status, 502);
+    assert.equal((await relay({})).status, 429, "the first source's own refusal");
+  });
+});
+
+describe("faults a chat source can have", () => {
+  const callPiece = (index: number | undefined, id: string | undefined, name: string | undefined, args: string) =>
+    ({ index, id, function: { name, arguments: args } });
+  it("takes an unknown stop reason for a cut answer", async () => {
+    reply.three = stream(delta({ content: "Half a story" }), delta({}, "insufficient_system_resource"));
+    assert.equal((await relay({})).status, 429);
+    await assert.rejects(relay({ stream: true }));
+  });
+  it("keeps mixed pieces of two tool calls apart, with or without an index", async () => {
+    for (const [a, b] of [[0, 1], [undefined, undefined]] as const) {
+      reply.three = stream(
+        delta({ tool_calls: [callPiece(a, "c1", "Read", '{"p":')] }),
+        ...(a === undefined ? [delta({ tool_calls: [callPiece(a, "c1", undefined, '"one"}')] })] : []),
+        delta({ tool_calls: [callPiece(b, "c2", "Read", '{"p":"[DONE]')] }),
+        ...(a === undefined ? [] : [delta({ tool_calls: [callPiece(a, undefined, undefined, '"one"}')] })]),
+        delta({ tool_calls: [callPiece(b, undefined, undefined, '"}')] }, "tool_calls"),
+      );
+      const body = JSON.parse((await relay({})).text);
+      assert.deepEqual(body.content.map((c: { input: unknown }) => c.input), [{ p: "one" }, { p: "[DONE]" }]);
+      const starts = events((await relay({ stream: true })).text) as unknown as { type: string; index: number }[];
+      assert.deepEqual(starts.filter((e) => /block/.test(e.type)).map((e) => `${e.type.slice(14)}${e.index}`),
+        ["start0", "delta0", "stop0", "start1", "delta1", "stop1"]);
+    }
+  });
+  it("goes to the next source when the refusal hides in a 200 answer", async () => {
+    set({ SOURCE_4_BASE_URL: url.four!.replace("http://", ""), SOURCE_4_MODEL: "four/deepseek" });
+    reply.four = (res) => void res.writeHead(200).end("answer from four");
+    for (const hidden of [stream({ error: { message: "usage limit" } }), say("not a stream")]) {
+      reply.three = hidden;
+      assert.equal((await relay({ stream: true })).text, "answer from four");
+    }
+  });
+  it("leaves out a tool call that ran out of room", async () => {
+    reply.three = stream(delta({ content: "Saving." }), delta({ tool_calls: [callPiece(0, "c1", "Write", '{"text":"Hal')] }, "length"));
+    const body = JSON.parse((await relay({})).text);
+    assert.equal(body.stop_reason, "max_tokens");
+    assert.deepEqual(body.content.map((c: { type: string }) => c.type), ["text"]);
+  });
+  it("says what the first source said when the last one cannot be reached", async () => {
+    for (const format of ["chat", "messages"]) {
+      set({ SOURCE_3_BASE_URL: "http://127.0.0.1:9", SOURCE_3_FORMAT: format });
+      const got = await relay({});
+      assert.equal(got.status, 429);
+      assert.match(got.text, /first DeepSeek server refused \(429\)/);
+    }
+  });
+  it("does not use a source whose address is no address", () => {
+    set({ SOURCE_3_BASE_URL: "http://", SECOND_BASE_URL: "127.0.0.1:8095/v1" });
+    assert.deepEqual(deepSeekBackupHomes().map((h) => h.baseUrl), ["http://127.0.0.1:8095"]);
   });
 });
 
